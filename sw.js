@@ -1,0 +1,27 @@
+// Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
+const CACHE = 'homm-proto-v1';
+const ASSETS = [
+  './', './index.html', './manifest.json',
+  './icons/icon-192.png', './icons/icon-512.png',
+  './src/main.js',
+  './src/core/state-machine.js', './src/core/pathfinding.js', './src/core/adventure.js',
+  './src/data/mapgen.js', './src/render/adventure-view.js', './src/core/turn-system.js', './src/core/save.js',
+  './src/data/types.js', './src/data/terrain.js', './src/data/creatures.js',
+  './src/rules/formulas.js'
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+    const copy = res.clone();
+    caches.open(CACHE).then(c => c.put(e.request, copy));
+    return res;
+  }).catch(() => caches.match('./index.html'))));
+});

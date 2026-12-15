@@ -1,12 +1,24 @@
 // @ts-check
-// Canvas-рендер карты приключений: камера (drag), тап по тайлу, превью пути, ресурсы, шахты, город, герой.
+// Canvas-рендер карты приключений: детальный ландшафт, берега, мощёные дороги/мостики,
+// спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
-import { RESOURCES } from '../data/resources.js';
+import {
+  drawHeroSprite,
+  drawMineSprite,
+  drawResourceSprite,
+  drawTownSprite,
+  drawUnitSprite,
+  roundRectPath
+} from './sprites.js';
 
 function ownerFlagColor(owner) {
   if (owner === 0) return '#d9483b';
   if (typeof owner === 'number' && owner > 0) return '#3b82f6';
   return '#a8a29e';
+}
+
+function tileHash(x, y) {
+  return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
 }
 
 export class AdventureView {
@@ -15,10 +27,27 @@ export class AdventureView {
     this.cv = canvas; this.ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     this.getState = getState; this.tile = 48; this.cam = { x: 0, y: 0 };
     this.path = null; this.reach = 0; this.dirty = true; this.w = 0; this.h = 0; this.dpr = 1;
+    /** @type {1 | -1} */
+    this.heroFacing = 1;
+    this.heroMoving = false;
+    this.animTime = 0;
+    this.lastAmbientTick = 0;
+    this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
+    this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
     this.bind(); this.resize();
-    const loop = () => { if (this.dirty) { this.dirty = false; this.draw(); } requestAnimationFrame(loop); };
-    loop();
+    const loop = (now) => {
+      const hasActive = this.popups.length > 0 || this.heroMoving;
+      if (!this.reducedMotion && (hasActive || now - this.lastAmbientTick > 110)) {
+        this.animTime = now * 0.004;
+        this.lastAmbientTick = now;
+        this.dirty = true;
+      }
+      if (this.dirty) { this.dirty = false; this.draw(now); }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
   }
   resize() {
     this.dpr = window.devicePixelRatio || 1;
@@ -36,6 +65,19 @@ export class AdventureView {
     this.clamp(); this.dirty = true;
   }
   setPath(path, reach) { this.path = path; this.reach = reach; this.dirty = true; }
+  /** @param {number} dx */
+  setHeroFacing(dx) {
+    if (dx < 0) this.heroFacing = -1;
+    else if (dx > 0) this.heroFacing = 1;
+    this.dirty = true;
+  }
+  /** @param {boolean} active */
+  setHeroMoving(active) { this.heroMoving = active; this.dirty = true; }
+  /** @param {number} tx @param {number} ty @param {string} text @param {string} [color] */
+  addPopup(tx, ty, text, color = '#facc15') {
+    this.popups.push({ x: tx, y: ty, text, color, start: performance.now(), duration: 1500 });
+    this.dirty = true;
+  }
   bind() {
     const cv = this.cv; cv.style.touchAction = 'none';
     /** @type {null | {x:number,y:number,cx:number,cy:number,drag:boolean}} */
@@ -56,183 +98,339 @@ export class AdventureView {
     });
     cv.addEventListener('pointercancel', () => { down = null; });
   }
-  /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
-  drawResourcePile(c, o, px, py, T) {
-    const meta = RESOURCES[/** @type {import('../data/types.js').ResourceId} */ (o.resource)] ?? RESOURCES.gold;
-    const cx = px + T * 0.5, cy = py + T * 0.54;
-    c.save();
-    c.fillStyle = 'rgba(0,0,0,0.3)';
-    c.beginPath(); c.ellipse(cx, py + T * 0.78, T * 0.3, T * 0.12, 0, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#14110f'; c.lineWidth = 1.6;
 
-    if (o.resource === 'wood') {
-      c.fillStyle = meta.color;
-      for (const [ox, oy] of [[-0.16, 0.08], [0.06, 0.08], [-0.05, -0.06]]) {
-        c.fillRect(cx + ox * T - T * 0.14, cy + oy * T, T * 0.34, T * 0.14);
-        c.strokeRect(cx + ox * T - T * 0.14, cy + oy * T, T * 0.34, T * 0.14);
-      }
-    } else if (o.resource === 'gold') {
-      c.fillStyle = meta.color;
-      for (const [ox, oy, rad] of [[-0.12, 0.1, 0.13], [0.12, 0.1, 0.13], [0, -0.05, 0.14]]) {
-        c.beginPath(); c.arc(cx + ox * T, cy + oy * T, T * rad, 0, Math.PI * 2); c.fill(); c.stroke();
-      }
-      c.fillStyle = meta.accent;
-      c.beginPath(); c.arc(cx - T * 0.03, cy - T * 0.08, T * 0.05, 0, Math.PI * 2); c.fill();
-    } else if (o.resource === 'crystal' || o.resource === 'gems') {
-      c.fillStyle = meta.color;
+  /**
+   * Рисует детализированный тайл ландшафта и береговые кромки.
+   * @param {CanvasRenderingContext2D} c
+   * @param {any} m
+   * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
+   */
+  drawTerrainTile(c, m, x, y, px, py, T) {
+    const tid = m.terrain[y * m.width + x];
+    const tdef = TERRAIN[tid];
+    const h = tileHash(x, y);
+    const s = T / 48;
+
+    c.fillStyle = tdef.color;
+    c.fillRect(px, py, T + 0.8, T + 0.8);
+
+    const terrainAt = (nx, ny) => {
+      if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;
+      return m.terrain[ny * m.width + nx];
+    };
+
+    c.save();
+    if (tid === 0) {
+      // Трава: мягкие пятна, пучки травы, редкие полевые цветы
+      c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
       c.beginPath();
-      c.moveTo(cx, cy - T * 0.28);
-      c.lineTo(cx + T * 0.22, cy);
-      c.lineTo(cx + T * 0.12, cy + T * 0.2);
-      c.lineTo(cx - T * 0.14, cy + T * 0.2);
-      c.lineTo(cx - T * 0.22, cy);
-      c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = meta.accent;
-      c.beginPath(); c.moveTo(cx, cy - T * 0.22); c.lineTo(cx + T * 0.09, cy); c.lineTo(cx, cy + T * 0.08); c.closePath(); c.fill();
-    } else {
-      c.fillStyle = meta.color;
+      c.arc(px + (10 + (h % 28)) * s, py + (12 + ((h >> 4) % 24)) * s, (7 + (h % 5)) * s, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(24, 58, 16, 0.45)';
+      c.lineWidth = Math.max(1, 1.2 * s);
+      const gx = px + (10 + ((h >> 8) % 26)) * s;
+      const gy = py + (16 + ((h >> 12) % 24)) * s;
       c.beginPath();
-      c.moveTo(cx - T * 0.26, cy + T * 0.18);
-      c.lineTo(cx - T * 0.14, cy - T * 0.16);
-      c.lineTo(cx + T * 0.06, cy - T * 0.22);
-      c.lineTo(cx + T * 0.26, cy + T * 0.18);
+      c.moveTo(gx, gy); c.lineTo(gx - 2.5 * s, gy - 5 * s);
+      c.moveTo(gx, gy); c.lineTo(gx + 0.5 * s, gy - 6 * s);
+      c.moveTo(gx, gy); c.lineTo(gx + 3 * s, gy - 4.5 * s);
+      c.stroke();
+      if ((h % 5) === 0) {
+        c.fillStyle = (h % 10 === 0) ? '#fde047' : '#f8fafc';
+        c.beginPath();
+        c.arc(px + (12 + ((h >> 16) % 24)) * s, py + (10 + ((h >> 20) % 24)) * s, 1.7 * s, 0, Math.PI * 2);
+        c.fill();
+      }
+    } else if (tid === 1) {
+      // Земля: камешки и бороздки
+      c.fillStyle = 'rgba(48, 32, 16, 0.22)';
+      c.beginPath();
+      c.ellipse(px + (12 + (h % 24)) * s, py + (14 + ((h >> 5) % 22)) * s, 5 * s, 3 * s, 0.3, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(180, 145, 100, 0.28)';
+      c.fillRect(px + (8 + ((h >> 9) % 28)) * s, py + (10 + ((h >> 14) % 26)) * s, 3 * s, 2.5 * s);
+    } else if (tid === 2) {
+      // Песок: волнистые барханы
+      c.strokeStyle = 'rgba(150, 114, 48, 0.35)';
+      c.lineWidth = 1.4 * s;
+      const dy = py + (14 + (h % 18)) * s;
+      c.beginPath();
+      c.moveTo(px + 4 * s, dy);
+      c.quadraticCurveTo(px + T * 0.5, dy - 5 * s, px + T - 4 * s, dy + 2 * s);
+      c.stroke();
+      c.fillStyle = 'rgba(255, 244, 200, 0.22)';
+      c.beginPath(); c.arc(px + (16 + (h % 16)) * s, py + (32 + ((h >> 6) % 8)) * s, 2 * s, 0, Math.PI * 2); c.fill();
+    } else if (tid === 3) {
+      // Снег: сугробы и ледяные блики
+      c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      c.beginPath();
+      c.ellipse(px + (18 + (h % 14)) * s, py + (22 + ((h >> 4) % 12)) * s, 11 * s, 4 * s, -0.2, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(120, 165, 195, 0.45)';
+      c.lineWidth = 1.1 * s;
+      const sx = px + (10 + ((h >> 8) % 26)) * s, sy = py + (10 + ((h >> 13) % 24)) * s;
+      c.beginPath(); c.moveTo(sx - 3 * s, sy); c.lineTo(sx + 3 * s, sy); c.moveTo(sx, sy - 3 * s); c.lineTo(sx, sy + 3 * s); c.stroke();
+    } else if (tid === 4) {
+      // Болото: тёмная лужица и камыши
+      c.fillStyle = 'rgba(22, 38, 30, 0.45)';
+      c.beginPath();
+      c.ellipse(px + (16 + (h % 16)) * s, py + (28 + ((h >> 5) % 10)) * s, 9 * s, 4.5 * s, 0.1, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#657c4b';
+      c.lineWidth = 1.4 * s;
+      const rx = px + (10 + ((h >> 9) % 24)) * s, ry = py + (20 + ((h >> 14) % 16)) * s;
+      c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx - 2 * s, ry - 9 * s); c.moveTo(rx + 3 * s, ry); c.lineTo(rx + 4 * s, ry - 8 * s); c.stroke();
+      c.fillStyle = '#5c3a21';
+      c.fillRect(rx - 3 * s, ry - 11 * s, 2.2 * s, 4 * s);
+    } else if (tid === 5) {
+      // Бездорожье: каменистые валуны и трещины
+      c.fillStyle = '#685b44';
+      c.strokeStyle = '#292218';
+      c.lineWidth = 1 * s;
+      const vx = px + (14 + (h % 20)) * s, vy = py + (16 + ((h >> 6) % 18)) * s;
+      c.beginPath();
+      c.moveTo(vx - 5 * s, vy + 3 * s); c.lineTo(vx - 2 * s, vy - 4 * s); c.lineTo(vx + 5 * s, vy - 2 * s); c.lineTo(vx + 6 * s, vy + 4 * s);
       c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = meta.accent;
-      c.beginPath(); c.arc(cx + T * 0.02, cy - T * 0.04, T * 0.07, 0, Math.PI * 2); c.fill();
+    } else if (tid === 6) {
+      // Вода: лёгкие волны + песчано-пенная кромка у берегов
+      const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.2 * s;
+      c.strokeStyle = 'rgba(147, 197, 253, 0.34)';
+      c.lineWidth = 1.4 * s;
+      c.beginPath();
+      c.moveTo(px + 9 * s + waveOff, py + 16 * s);
+      c.quadraticCurveTo(px + 18 * s + waveOff, py + 13 * s, px + 26 * s + waveOff, py + 16 * s);
+      c.moveTo(px + 18 * s - waveOff, py + 32 * s);
+      c.quadraticCurveTo(px + 27 * s - waveOff, py + 29 * s, px + 36 * s - waveOff, py + 32 * s);
+      c.stroke();
+
+      // Береговая кромка при переходе на сушу
+      c.fillStyle = 'rgba(205, 179, 106, 0.55)';
+      if (terrainAt(x, y - 1) !== 6) c.fillRect(px, py, T, 4 * s);
+      if (terrainAt(x, y + 1) !== 6) c.fillRect(px, py + T - 4 * s, T, 4 * s);
+      if (terrainAt(x - 1, y) !== 6) c.fillRect(px, py, 4 * s, T);
+      if (terrainAt(x + 1, y) !== 6) c.fillRect(px + T - 4 * s, py, 4 * s, T);
+    }
+
+    // Ненавязчивая тактическая сетка поверх суши
+    if (tid !== 6) {
+      c.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+      c.lineWidth = 1;
+      c.strokeRect(px + 0.5, py + 0.5, T, T);
     }
     c.restore();
   }
-  /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
-  drawMine(c, o, px, py, T) {
-    const meta = RESOURCES[/** @type {import('../data/types.js').ResourceId} */ (o.resource)] ?? RESOURCES.ore;
+
+  /**
+   * Мощёная дорога с обочиной и деревянными мостиками возле воды.
+   * @param {CanvasRenderingContext2D} c
+   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
+   */
+  drawRoads(c, m, x0, y0, x1, y1, T, cam) {
+    const hasRoad = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.roads[y * m.width + x];
+    const nearWater = (x, y) => {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < m.width && ny < m.height && m.terrain[ny * m.width + nx] === 6) return true;
+      }
+      return false;
+    };
+
     c.save();
-    // основа шахты (горка / свод)
-    c.fillStyle = '#5c534a'; c.strokeStyle = '#14110f'; c.lineWidth = 1.6;
-    c.beginPath();
-    c.moveTo(px + T * 0.1, py + T * 0.84);
-    c.lineTo(px + T * 0.2, py + T * 0.34);
-    c.lineTo(px + T * 0.5, py + T * 0.2);
-    c.lineTo(px + T * 0.8, py + T * 0.34);
-    c.lineTo(px + T * 0.9, py + T * 0.84);
-    c.closePath(); c.fill(); c.stroke();
-    // вход в штольню
-    c.fillStyle = '#181411';
-    c.beginPath();
-    c.arc(px + T * 0.5, py + T * 0.68, T * 0.18, Math.PI, 0);
-    c.lineTo(px + T * 0.68, py + T * 0.84);
-    c.lineTo(px + T * 0.32, py + T * 0.84);
-    c.closePath(); c.fill();
-    // эмблема ресурса над входом
-    c.fillStyle = meta.color;
-    c.beginPath(); c.arc(px + T * 0.5, py + T * 0.38, T * 0.12, 0, Math.PI * 2); c.fill(); c.stroke();
-    // флаг владельца
-    c.strokeStyle = '#e8dcc0'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(px + T * 0.78, py + T * 0.42); c.lineTo(px + T * 0.78, py + T * 0.08); c.stroke();
-    c.fillStyle = ownerFlagColor(o.owner);
-    c.beginPath();
-    c.moveTo(px + T * 0.78, py + T * 0.08);
-    c.lineTo(px + T * 0.96, py + T * 0.15);
-    c.lineTo(px + T * 0.78, py + T * 0.23);
-    c.closePath(); c.fill();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    // Подложка-обочина
+    c.strokeStyle = '#5e4629';
+    c.lineWidth = T * 0.34;
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      if (!hasRoad(x, y)) continue;
+      const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+        if (!hasRoad(x + dx, y + dy)) continue;
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
+      }
+    }
+    // Внутреннее полотно дороги
+    c.strokeStyle = '#c5a876';
+    c.lineWidth = T * 0.22;
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      if (!hasRoad(x, y)) continue;
+      const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+        if (!hasRoad(x + dx, y + dy)) continue;
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
+      }
+    }
+    // Деревянный настил / гать на участках дороги рядом с водой
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!hasRoad(x, y) || !nearWater(x, y)) continue;
+      const px = x * T - cam.x, py = y * T - cam.y;
+      c.fillStyle = '#7c4d27';
+      c.strokeStyle = '#2e1a0b';
+      c.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        const by = py + T * (0.28 + i * 0.17);
+        c.fillRect(px + T * 0.28, by, T * 0.44, T * 0.11);
+        c.strokeRect(px + T * 0.28, by, T * 0.44, T * 0.11);
+      }
+    }
     c.restore();
   }
+
   /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
   drawMonster(c, o, px, py, T) {
-    const cx = px + T * 0.5, cy = py + T * 0.48;
-    const palette = {
-      spearman: '#b45309',
-      archer: '#15803d',
-      griffin: '#ca8a04',
-      swordsman: '#1d4ed8'
-    };
-    const fill = palette[/** @type {keyof typeof palette} */ (o.creatureId)] ?? '#7c2d12';
-    const label = ({ spearman: 'К', archer: 'С', griffin: 'Г', swordsman: 'М' })[o.creatureId] ?? '?';
+    const cx = px + T * 0.5, cy = py + T * 0.44;
     c.save();
-    c.fillStyle = 'rgba(0,0,0,0.35)';
-    c.beginPath(); c.ellipse(cx, py + T * 0.8, T * 0.28, T * 0.1, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = fill; c.strokeStyle = '#14110f'; c.lineWidth = 2;
+    // Пьедестал/аура угрозы
+    c.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+    c.lineWidth = 1.4;
     c.beginPath();
-    c.moveTo(cx, py + T * 0.14);
-    c.lineTo(px + T * 0.82, py + T * 0.34);
-    c.lineTo(px + T * 0.74, py + T * 0.74);
-    c.lineTo(cx, py + T * 0.84);
-    c.lineTo(px + T * 0.26, py + T * 0.74);
-    c.lineTo(px + T * 0.18, py + T * 0.34);
-    c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#f8f0dc';
-    c.font = `bold ${Math.round(T * 0.34)}px sans-serif`;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(label, cx, cy);
-    // бейдж численности
+    c.ellipse(cx, py + T * 0.72, T * 0.34, T * 0.14, 0, 0, Math.PI * 2);
+    c.stroke();
+
+    drawUnitSprite(c, o.creatureId, cx, cy, T * 0.86, -1, { side: 'defender' });
+
+    // Свиток численности в правом нижнем углу тайла
     const txt = String(o.count ?? '');
-    c.font = `bold ${Math.round(T * 0.24)}px sans-serif`;
-    const bw = Math.max(T * 0.34, c.measureText(txt).width + 6);
-    c.fillStyle = '#14110f';
-    c.fillRect(px + T - bw - 2, py + T - T * 0.32, bw, T * 0.3);
-    c.fillStyle = '#e6c981';
-    c.fillText(txt, px + T - bw / 2 - 2, py + T - T * 0.17);
+    c.font = `bold ${Math.max(10, Math.round(T * 0.24))}px sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const bw = Math.max(T * 0.38, c.measureText(txt).width + 8);
+    const bh = Math.round(T * 0.3);
+    const bx = px + T - bw - 2;
+    const by = py + T - bh - 2;
+    c.fillStyle = '#1b1612';
+    c.strokeStyle = '#c8a45a';
+    c.lineWidth = 1.2;
+    roundRectPath(c, bx, by, bw, bh, 4);
+    c.fill(); c.stroke();
+    c.fillStyle = '#fde68a';
+    c.fillText(txt, bx + bw / 2, by + bh / 2 + 0.5);
     c.restore();
   }
-  draw() {
+
+  /** @param {CanvasRenderingContext2D} c @param {any} m @param {number} T @param {any} cam */
+  drawPath(c, m, T, cam) {
+    if (!this.path || !this.path.tiles.length) return;
+    const tiles = this.path.tiles;
+    c.save();
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i];
+      const cx = t.x * T + T / 2 - cam.x;
+      const cy = t.y * T + T / 2 - cam.y;
+      const ok = i < this.reach;
+      const isLast = i === tiles.length - 1;
+
+      if (!isLast) {
+        // Шаг пути: кайма + яркая точка
+        c.fillStyle = '#14110f';
+        c.beginPath(); c.arc(cx, cy, T * 0.14, 0, Math.PI * 2); c.fill();
+        c.fillStyle = ok ? '#82e678' : '#ef6456';
+        c.beginPath(); c.arc(cx, cy, T * 0.1, 0, Math.PI * 2); c.fill();
+      } else {
+        // Конечная точка: проверяем, есть ли монстр/город на цели
+        const targetObj = m.objects.find((/** @type {any} */ o) => o.x === t.x && o.y === t.y);
+        const col = ok ? '#82e678' : '#ef6456';
+
+        c.strokeStyle = col;
+        c.lineWidth = 2.2;
+        c.beginPath(); c.arc(cx, cy, T * 0.34, 0, Math.PI * 2); c.stroke();
+
+        c.fillStyle = '#14110f';
+        c.beginPath(); c.arc(cx, cy, T * 0.2, 0, Math.PI * 2); c.fill();
+
+        if (targetObj?.type === 'monster') {
+          // Скрещённые мечи на враге
+          c.strokeStyle = col;
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(cx - T * 0.14, cy - T * 0.14); c.lineTo(cx + T * 0.14, cy + T * 0.14);
+          c.moveTo(cx + T * 0.14, cy - T * 0.14); c.lineTo(cx - T * 0.14, cy + T * 0.14);
+          c.stroke();
+        } else {
+          // Крестик / маркер прибытия
+          c.strokeStyle = col;
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.moveTo(cx - T * 0.11, cy - T * 0.11); c.lineTo(cx + T * 0.11, cy + T * 0.11);
+          c.moveTo(cx + T * 0.11, cy - T * 0.11); c.lineTo(cx - T * 0.11, cy + T * 0.11);
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+
+  /** @param {CanvasRenderingContext2D} c @param {number} T @param {any} cam @param {number} now */
+  drawPopups(c, T, cam, now) {
+    if (!this.popups.length) return;
+    c.save();
+    c.font = 'bold 13px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const next = [];
+    for (const p of this.popups) {
+      const elapsed = now - p.start;
+      if (elapsed >= p.duration) continue;
+      next.push(p);
+      const t = elapsed / p.duration;
+      const alpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+      const cx = p.x * T + T / 2 - cam.x;
+      const cy = p.y * T - cam.y - t * 28;
+      c.globalAlpha = Math.max(0, alpha);
+      const w = c.measureText(p.text).width + 12;
+      c.fillStyle = 'rgba(20, 17, 15, 0.88)';
+      c.strokeStyle = p.color;
+      c.lineWidth = 1.2;
+      roundRectPath(c, cx - w / 2, cy - 11, w, 22, 5);
+      c.fill(); c.stroke();
+      c.fillStyle = p.color;
+      c.fillText(p.text, cx, cy + 0.5);
+    }
+    this.popups = next;
+    c.restore();
+  }
+
+  draw(now = performance.now()) {
     const st = this.getState(), m = st.map, T = this.tile, c = this.ctx, cam = this.cam;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = '#0b0908'; c.fillRect(0, 0, this.w, this.h);
     const x0 = Math.max(0, Math.floor(cam.x / T)), y0 = Math.max(0, Math.floor(cam.y / T));
     const x1 = Math.min(m.width - 1, Math.floor((cam.x + this.w) / T)), y1 = Math.min(m.height - 1, Math.floor((cam.y + this.h) / T));
+
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const px = x * T - cam.x, py = y * T - cam.y;
-      c.fillStyle = TERRAIN[m.terrain[y * m.width + x]].color; c.fillRect(px, py, T + 1, T + 1);
-      const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; // детерминированные «крапинки»
-      c.fillStyle = 'rgba(0,0,0,0.12)';
-      c.fillRect(px + (h % 30) + 4, py + ((h >> 5) % 30) + 4, 4, 3);
-      c.fillRect(px + ((h >> 10) % 30) + 4, py + ((h >> 15) % 30) + 4, 3, 3);
-      c.strokeStyle = 'rgba(0,0,0,0.10)'; c.strokeRect(px + 0.5, py + 0.5, T, T);
+      this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T);
     }
-    // дороги
-    c.strokeStyle = '#b99b6a'; c.lineWidth = T * 0.26; c.lineCap = 'round';
-    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-      if (x < 0 || y < 0 || x >= m.width || y >= m.height || !m.roads[y * m.width + x]) continue;
-      const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
-      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || !m.roads[ny * m.width + nx]) continue;
-        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
-      }
-    }
-    // объекты карты: ресурсы, шахты, отряды, города
+
+    this.drawRoads(c, m, x0, y0, x1, y1, T, cam);
+
+    // Объекты карты: ресурсы, шахты, отряды, города
     for (const o of m.objects) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const px = o.x * T - cam.x, py = o.y * T - cam.y;
+      const phase = this.animTime + o.x * 0.7 + o.y * 0.5;
       if (o.type === 'resource') {
-        this.drawResourcePile(c, o, px, py, T);
+        drawResourceSprite(c, o.resource, px + T * 0.5, py + T * 0.52, T);
       } else if (o.type === 'mine') {
-        this.drawMine(c, o, px, py, T);
+        drawMineSprite(c, o.resource, px, py, T, ownerFlagColor(o.owner), phase);
       } else if (o.type === 'monster') {
         this.drawMonster(c, o, px, py, T);
       } else if (o.type === 'town') {
-        c.fillStyle = '#e8dcc0'; c.fillRect(px + T * .18, py + T * .4, T * .64, T * .42);
-        c.fillStyle = '#8f2d2d'; c.beginPath(); c.moveTo(px + T * .1, py + T * .42); c.lineTo(px + T * .5, py + T * .1); c.lineTo(px + T * .9, py + T * .42); c.closePath(); c.fill();
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
-        c.fillStyle = ownerFlagColor(town?.owner ?? null);
-        c.fillRect(px + T * .48, py + T * .04, T * .14, T * .09);
+        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase);
       }
     }
-    // путь
-    if (this.path) {
-      this.path.tiles.forEach((t, i) => {
-        const cx = t.x * T + T / 2 - cam.x, cy = t.y * T + T / 2 - cam.y, ok = i < this.reach;
-        c.fillStyle = ok ? 'rgba(130,230,120,0.95)' : 'rgba(230,90,80,0.95)';
-        c.beginPath(); c.arc(cx, cy, T * (i === this.path.tiles.length - 1 ? 0.2 : 0.11), 0, 7); c.fill();
-      });
-    }
-    // герои
+
+    this.drawPath(c, m, T, cam);
+
+    // Герои
     for (const h of st.heroes) {
       const cx = h.x * T + T / 2 - cam.x, cy = h.y * T + T / 2 - cam.y;
-      c.fillStyle = '#c8a45a'; c.strokeStyle = '#14110f'; c.lineWidth = 3;
-      c.beginPath(); c.arc(cx, cy, T * 0.34, 0, 7); c.fill(); c.stroke();
-      c.fillStyle = '#14110f'; c.font = `bold ${T * 0.38}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(h.name[0], cx, cy + 1);
+      const phase = this.heroMoving ? this.animTime * 4 : this.animTime * 0.7;
+      drawHeroSprite(c, cx, cy, T, this.heroFacing, ownerFlagColor(h.owner), phase);
     }
+
+    this.drawPopups(c, T, cam, now);
   }
 }

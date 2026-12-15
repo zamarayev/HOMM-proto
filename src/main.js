@@ -267,23 +267,29 @@ function go() {
   const steps = reachableSteps(p.tiles, h.movementPoints);
   if (steps === 0) return say('Не хватает очков хода. Заверши ход.');
   moving = true; let i = 0;
+  view.setHeroMoving(true);
   /** @type {string[]} */
   const stepNotes = [];
   const tick = () => {
     const prevPos = { x: h.x, y: h.y };
     if (i < steps && stepHero(h, p.tiles[i])) {
+      view.setHeroFacing(h.x - prevPos.x);
       i++;
       const events = visitTile(state, h);
       for (const ev of events) {
         if (ev.type === 'pickup') {
+          const msg = `+${ev.amount} ${RESOURCES[ev.resource].short}`;
+          view.addPopup(h.x, h.y, msg, '#fde047');
           stepNotes.push(`+${ev.amount} ${RESOURCES[ev.resource].name.toLowerCase()}`);
         } else if (ev.type === 'capture_mine') {
+          view.addPopup(h.x, h.y, `Шахта +${ev.dailyIncome}/д`, '#86efac');
           stepNotes.push(`захвачена ${RESOURCES[ev.resource].mineName.toLowerCase()} (+${ev.dailyIncome}/д)`);
         }
       }
       const enc = events.find(ev => ev.type === 'encounter');
       if (enc) {
         moving = false;
+        view.setHeroMoving(false);
         save(state);
         setPending(null);
         hud();
@@ -295,6 +301,7 @@ function go() {
       hud(); view.centerOn(h.x, h.y);
       if (entered) {
         moving = false;
+        view.setHeroMoving(false);
         save(state);
         setPending(null);
         machine.transition(MODES.TOWN_SCREEN, { townId: entered.townId });
@@ -305,7 +312,7 @@ function go() {
       view.setPath({ tiles: p.tiles.slice(i) }, Math.max(0, steps - i));
       setTimeout(tick, 110);
     } else {
-      moving = false; save(state);
+      moving = false; view.setHeroMoving(false); save(state);
       if (h.x === p.target.x && h.y === p.target.y) {
         setPending(null);
         say(stepNotes.length ? `События: ${stepNotes.join(' · ')}.` : 'Герой прибыл.');

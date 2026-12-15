@@ -3,5 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test", "serve": "npx serve ." }
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check src/main.js",
+    "lint": "node --check server.js && node --check src/main.js",
+    "test": "node --test",
+    "serve": "npx serve ."
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
 }

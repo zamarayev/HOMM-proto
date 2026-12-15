@@ -1,6 +1,13 @@
 // @ts-check
-// Canvas-рендер карты приключений: камера (drag), тап по тайлу, превью пути, герой, город.
+// Canvas-рендер карты приключений: камера (drag), тап по тайлу, превью пути, ресурсы, шахты, город, герой.
 import { TERRAIN } from '../data/terrain.js';
+import { RESOURCES } from '../data/resources.js';
+
+function ownerFlagColor(owner) {
+  if (owner === 0) return '#d9483b';
+  if (typeof owner === 'number' && owner > 0) return '#3b82f6';
+  return '#a8a29e';
+}
 
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
@@ -49,6 +56,86 @@ export class AdventureView {
     });
     cv.addEventListener('pointercancel', () => { down = null; });
   }
+  /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
+  drawResourcePile(c, o, px, py, T) {
+    const meta = RESOURCES[/** @type {import('../data/types.js').ResourceId} */ (o.resource)] ?? RESOURCES.gold;
+    const cx = px + T * 0.5, cy = py + T * 0.54;
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.beginPath(); c.ellipse(cx, py + T * 0.78, T * 0.3, T * 0.12, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#14110f'; c.lineWidth = 1.6;
+
+    if (o.resource === 'wood') {
+      c.fillStyle = meta.color;
+      for (const [ox, oy] of [[-0.16, 0.08], [0.06, 0.08], [-0.05, -0.06]]) {
+        c.fillRect(cx + ox * T - T * 0.14, cy + oy * T, T * 0.34, T * 0.14);
+        c.strokeRect(cx + ox * T - T * 0.14, cy + oy * T, T * 0.34, T * 0.14);
+      }
+    } else if (o.resource === 'gold') {
+      c.fillStyle = meta.color;
+      for (const [ox, oy, rad] of [[-0.12, 0.1, 0.13], [0.12, 0.1, 0.13], [0, -0.05, 0.14]]) {
+        c.beginPath(); c.arc(cx + ox * T, cy + oy * T, T * rad, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
+      c.fillStyle = meta.accent;
+      c.beginPath(); c.arc(cx - T * 0.03, cy - T * 0.08, T * 0.05, 0, Math.PI * 2); c.fill();
+    } else if (o.resource === 'crystal' || o.resource === 'gems') {
+      c.fillStyle = meta.color;
+      c.beginPath();
+      c.moveTo(cx, cy - T * 0.28);
+      c.lineTo(cx + T * 0.22, cy);
+      c.lineTo(cx + T * 0.12, cy + T * 0.2);
+      c.lineTo(cx - T * 0.14, cy + T * 0.2);
+      c.lineTo(cx - T * 0.22, cy);
+      c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = meta.accent;
+      c.beginPath(); c.moveTo(cx, cy - T * 0.22); c.lineTo(cx + T * 0.09, cy); c.lineTo(cx, cy + T * 0.08); c.closePath(); c.fill();
+    } else {
+      c.fillStyle = meta.color;
+      c.beginPath();
+      c.moveTo(cx - T * 0.26, cy + T * 0.18);
+      c.lineTo(cx - T * 0.14, cy - T * 0.16);
+      c.lineTo(cx + T * 0.06, cy - T * 0.22);
+      c.lineTo(cx + T * 0.26, cy + T * 0.18);
+      c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = meta.accent;
+      c.beginPath(); c.arc(cx + T * 0.02, cy - T * 0.04, T * 0.07, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
+  /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
+  drawMine(c, o, px, py, T) {
+    const meta = RESOURCES[/** @type {import('../data/types.js').ResourceId} */ (o.resource)] ?? RESOURCES.ore;
+    c.save();
+    // основа шахты (горка / свод)
+    c.fillStyle = '#5c534a'; c.strokeStyle = '#14110f'; c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(px + T * 0.1, py + T * 0.84);
+    c.lineTo(px + T * 0.2, py + T * 0.34);
+    c.lineTo(px + T * 0.5, py + T * 0.2);
+    c.lineTo(px + T * 0.8, py + T * 0.34);
+    c.lineTo(px + T * 0.9, py + T * 0.84);
+    c.closePath(); c.fill(); c.stroke();
+    // вход в штольню
+    c.fillStyle = '#181411';
+    c.beginPath();
+    c.arc(px + T * 0.5, py + T * 0.68, T * 0.18, Math.PI, 0);
+    c.lineTo(px + T * 0.68, py + T * 0.84);
+    c.lineTo(px + T * 0.32, py + T * 0.84);
+    c.closePath(); c.fill();
+    // эмблема ресурса над входом
+    c.fillStyle = meta.color;
+    c.beginPath(); c.arc(px + T * 0.5, py + T * 0.38, T * 0.12, 0, Math.PI * 2); c.fill(); c.stroke();
+    // флаг владельца
+    c.strokeStyle = '#e8dcc0'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(px + T * 0.78, py + T * 0.42); c.lineTo(px + T * 0.78, py + T * 0.08); c.stroke();
+    c.fillStyle = ownerFlagColor(o.owner);
+    c.beginPath();
+    c.moveTo(px + T * 0.78, py + T * 0.08);
+    c.lineTo(px + T * 0.96, py + T * 0.15);
+    c.lineTo(px + T * 0.78, py + T * 0.23);
+    c.closePath(); c.fill();
+    c.restore();
+  }
   draw() {
     const st = this.getState(), m = st.map, T = this.tile, c = this.ctx, cam = this.cam;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -76,11 +163,21 @@ export class AdventureView {
         c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
       }
     }
-    // города
-    for (const o of m.objects) if (o.type === 'town') {
+    // объекты карты: ресурсы, шахты, города
+    for (const o of m.objects) {
+      if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const px = o.x * T - cam.x, py = o.y * T - cam.y;
-      c.fillStyle = '#e8dcc0'; c.fillRect(px + T * .18, py + T * .4, T * .64, T * .42);
-      c.fillStyle = '#8f2d2d'; c.beginPath(); c.moveTo(px + T * .1, py + T * .42); c.lineTo(px + T * .5, py + T * .1); c.lineTo(px + T * .9, py + T * .42); c.closePath(); c.fill();
+      if (o.type === 'resource') {
+        this.drawResourcePile(c, o, px, py, T);
+      } else if (o.type === 'mine') {
+        this.drawMine(c, o, px, py, T);
+      } else if (o.type === 'town') {
+        c.fillStyle = '#e8dcc0'; c.fillRect(px + T * .18, py + T * .4, T * .64, T * .42);
+        c.fillStyle = '#8f2d2d'; c.beginPath(); c.moveTo(px + T * .1, py + T * .42); c.lineTo(px + T * .5, py + T * .1); c.lineTo(px + T * .9, py + T * .42); c.closePath(); c.fill();
+        const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
+        c.fillStyle = ownerFlagColor(town?.owner ?? null);
+        c.fillRect(px + T * .48, py + T * .04, T * .14, T * .09);
+      }
     }
     // путь
     if (this.path) {

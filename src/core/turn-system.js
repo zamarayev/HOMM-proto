@@ -1,6 +1,8 @@
 // @ts-check
-import { addResources } from '../data/types.js';
+import { RESOURCE_IDS, addResources, createResourcePool } from '../data/types.js';
 import { CREATURES } from '../data/creatures.js';
+import { RESOURCES } from '../data/resources.js';
+import { townDailyGold } from '../data/buildings.js';
 
 export const DAYS_IN_WEEK = 7, WEEKS_IN_MONTH = 4;
 
@@ -14,6 +16,27 @@ export function calendar(day) {
     month: Math.floor(d / (DAYS_IN_WEEK * WEEKS_IN_MONTH)) + 1,
     isWeekStart: d % DAYS_IN_WEEK === 0
   };
+}
+
+/**
+ * Считает суммарный ежедневный доход игрока от принадлежащих ему городов и шахт.
+ * @param {import('../data/types.js').GameState | any} state
+ * @param {number} playerId
+ * @returns {import('../data/types.js').ResourcePool}
+ */
+export function calcPlayerDailyIncome(state, playerId) {
+  let total = createResourcePool();
+  for (const t of state.towns ?? []) {
+    if (t.owner !== playerId) continue;
+    total = addResources(total, { gold: townDailyGold(t) });
+  }
+  for (const o of state.map?.objects ?? []) {
+    if (o.type !== 'mine' || o.owner !== playerId) continue;
+    const res = /** @type {import('../data/types.js').ResourceId} */ (o.resource);
+    const amount = o.dailyIncome ?? RESOURCES[res]?.dailyIncome ?? 0;
+    if (amount > 0) total = addResources(total, { [res]: amount });
+  }
+  return total;
 }
 
 /** Завершает ход текущего игрока. Новый день наступает, когда походили все. Возвращает список событий. */
@@ -32,12 +55,20 @@ export function endTurn(state) {
   for (const t of state.towns) {
     t.builtToday = false;
     if (cal.isWeekStart) {
-      for (const id of Object.keys(t.dwellings)) t.dwellings[id] += CREATURES[id].growth;
+      const mult = t.buildings?.citadel ? 1.5 : 1;
+      for (const id of Object.keys(t.dwellings)) {
+        t.dwellings[id] += Math.floor(CREATURES[id].growth * mult);
+      }
       events.push({ type: 'growth', town: t.id });
     }
   }
-  const income = 1000; // временный доход за день; шахты добавим в CP-2
-  const p = state.players[0];
-  p.resources = addResources(p.resources, { gold: income });
+  state.players.forEach((p, idx) => {
+    const pid = p.id ?? idx;
+    const income = calcPlayerDailyIncome(state, pid);
+    p.resources = addResources(p.resources, income);
+    if (RESOURCE_IDS.some(id => income[id] > 0)) {
+      events.push({ type: 'income', player: pid, resources: income });
+    }
+  });
   return events;
 }

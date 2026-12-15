@@ -1,5 +1,5 @@
 // @ts-check
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const KEY = 'homm-proto-save';
 
 export function save(state) {

@@ -2,28 +2,56 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>HoMM-proto · CP-1</title>
+<title>HoMM-proto · CP-2</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14110f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <style>
+*{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#14110f;color:#e8dcc0;font:15px/1.3 system-ui,sans-serif;overscroll-behavior:none}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#hud{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;background:#2a2420;border-bottom:2px solid #3a322b}
+[hidden]{display:none !important}
+#hud{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 10px;background:#2a2420;border-bottom:2px solid #3a322b}
 #hud span{white-space:nowrap}
+#res{display:flex;flex-wrap:wrap;gap:4px 10px;color:#e6c981}
 #map{flex:1;min-height:0;width:100%;display:block}
+#town-screen{flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px;background:#1a1613}
+.town-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;background:#2a2420;border:2px solid #3a322b;border-radius:8px}
+.town-head h2{margin:0;font-size:19px;color:#e6c981}
+.town-sub{font-size:13px;color:#cbbba0;margin-top:3px}
+.town-section{background:#2a2420;border:2px solid #3a322b;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.town-section h3{margin:0;font-size:15px;color:#e6c981}
+.town-res-grid{display:flex;flex-wrap:wrap;gap:6px}
+.town-res-chip{padding:4px 8px;background:#14110f;border:1px solid #3a322b;border-radius:5px;font-size:13px}
+.town-army{display:grid;grid-template-columns:repeat(auto-fill,minmax(115px,1fr));gap:6px}
+.army-slot{min-height:48px;padding:6px 8px;background:#14110f;border:1px dashed #3a322b;border-radius:6px;display:flex;flex-direction:column;justify-content:center;font-size:13px;color:#8e806b}
+.army-slot.filled{border-style:solid;border-color:#c8a45a;color:#e8dcc0}
+.slot-name{font-weight:600}
+.slot-count{color:#e6c981;font-size:14px}
+.town-list{display:flex;flex-direction:column;gap:8px}
+.town-card{display:flex;flex-direction:column;gap:8px;padding:10px;background:#14110f;border:1px solid #3a322b;border-radius:6px}
+.town-card.built{border-color:#5a7a4a;background:#171d14}
+.card-title{font-weight:600;font-size:15px}
+.card-meta{font-size:13px;color:#cbbba0;margin-top:2px}
+.card-reason{font-size:13px;color:#e07a5f}
+.build-actions,.recruit-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.town-note{font-size:14px;color:#cbbba0}
 #msg{padding:8px 10px;background:#2a2420;border-top:2px solid #3a322b;min-height:2.6em}
 #bar{display:flex;gap:6px;padding:8px 10px;background:#2a2420}
-button{min-height:48px;padding:0 14px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:16px}
-button#end{flex:1;background:#8f2d2d;border-color:#c8a45a}
-button:active{border-color:#c8a45a}
+button{min-height:48px;padding:0 14px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:16px;cursor:pointer}
+button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
+button#end{flex:1}
+button.town-exit{background:#3a322b;border-color:#c8a45a;white-space:nowrap}
+button:disabled{opacity:0.45;cursor:not-allowed}
+button:active:not(:disabled){border-color:#c8a45a}
 button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 </style>
 </head>
 <body>
-<div id="hud"><span id="cal"></span><span id="mp"></span><span id="gold"></span></div>
+<div id="hud"><span id="cal"></span><span id="mp"></span><span id="res"></span></div>
 <canvas id="map"></canvas>
+<section id="town-screen" hidden aria-label="Экран города"></section>
 <div id="msg" aria-live="polite"></div>
 <div id="bar"><button id="center">К герою</button><button id="end">Конец хода</button><button id="reset">Заново</button></div>
 <script type="module" src="src/main.js"></script>

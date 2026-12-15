@@ -1,14 +1,14 @@
 // Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
-const CACHE = 'homm-proto-v2';
+const CACHE = 'homm-proto-v3';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png',
   './src/main.js',
   './src/core/state-machine.js', './src/core/pathfinding.js', './src/core/adventure.js',
-  './src/core/turn-system.js', './src/core/save.js', './src/core/town.js',
+  './src/core/turn-system.js', './src/core/save.js', './src/core/town.js', './src/core/combat.js',
   './src/data/mapgen.js', './src/data/types.js', './src/data/terrain.js',
   './src/data/creatures.js', './src/data/resources.js', './src/data/buildings.js',
-  './src/render/adventure-view.js', './src/render/town-view.js',
+  './src/render/adventure-view.js', './src/render/town-view.js', './src/render/combat-view.js',
   './src/rules/formulas.js'
 ];
 self.addEventListener('install', e => {

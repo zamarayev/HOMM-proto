@@ -5,12 +5,27 @@ import { RESOURCES } from './data/resources.js';
 import { createDemoMap, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
-import { planMove, stepHero, visitTile, findTownAt, endDayCycle } from './core/adventure.js';
+import {
+  applyBattleResult,
+  endDayCycle,
+  findTownAt,
+  planMove,
+  retreatFromEncounter,
+  stepHero,
+  visitTile
+} from './core/adventure.js';
 import { buildStructure, recruitCreature } from './core/town.js';
+import {
+  createBattle,
+  estimateWinChance,
+  getSurvivingAttackerStacks,
+  runToEnd
+} from './core/combat.js';
 import { reachableSteps } from './core/pathfinding.js';
 import { save, load, clearSave, SAVE_VERSION } from './core/save.js';
 import { AdventureView } from './render/adventure-view.js';
 import { TownView } from './render/town-view.js';
+import { CombatView } from './render/combat-view.js';
 
 function newGame() {
   const hero = createHero({ id: 'h1', name: 'Орин', x: HERO_START.x, y: HERO_START.y, attack: 5, defense: 4 });
@@ -39,12 +54,17 @@ const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const mapEl = /** @type {HTMLCanvasElement} */ ($('map'));
 const townEl = $('town-screen');
+const combatEl = $('combat-screen');
+const encounterEl = $('encounter-modal');
 const barEl = $('bar');
 
 const view = new AdventureView(mapEl, () => state);
 /** @type {ReturnType<typeof planMove>} */
 let pending = null;
 let moving = false;
+/** @type {{monster: any, prevPos: {x:number, y:number}} | null} */
+let activeEncounter = null;
+let oddsToken = 0;
 
 const hero = () => state.heroes[0];
 const player0 = () => state.players[0];
@@ -89,10 +109,88 @@ const townView = new TownView(townEl, {
   }
 });
 
+const combatView = new CombatView(combatEl, {
+  onSay: say,
+  onComplete: (outcome) => {
+    if (activeEncounter) {
+      applyBattleResult(state, hero(), activeEncounter.monster, outcome, outcome.survivors, HERO_START);
+      activeEncounter = null;
+    }
+    save(state);
+    machine.transition(MODES.ADVENTURE_MAP);
+    if (outcome.winner === 'attacker') {
+      say(outcome.isQuick ? 'Быстрый бой завершён победой!' : 'Победа в бою! Отряд повержен.');
+    } else {
+      say('Поражение. Герой вернулся на старт без армии.');
+    }
+  }
+});
+
+function buildEnemyArmy(monster) {
+  const def = CREATURES[monster.creatureId];
+  return [createCreatureStack(monster.creatureId, monster.count, def.hp)];
+}
+
+function openEncounterModal(monster, prevPos) {
+  activeEncounter = { monster, prevPos };
+  const def = CREATURES[monster.creatureId];
+  const h = hero();
+  const armyText = h.army
+    .filter(s => s && s.count > 0)
+    .map(s => s ? `${CREATURES[s.creatureId]?.name ?? s.creatureId} ×${s.count}` : '')
+    .join(', ') || 'нет войск';
+
+  encounterEl.innerHTML = `
+    <div class="modal-card">
+      <h2>На пути отряд: ${def?.name ?? monster.creatureId} ×${monster.count}</h2>
+      <div class="modal-meta">Ваша армия: ${armyText}</div>
+      <div id="enc-odds" class="modal-odds">Оценка шансов: расчёт…</div>
+      <div class="modal-actions">
+        <button id="enc-fight" class="primary" type="button">В бой</button>
+        <button id="enc-quick" type="button">Быстрый бой</button>
+        <button id="enc-retreat" type="button">Отступить</button>
+      </div>
+    </div>
+  `;
+  encounterEl.hidden = false;
+  say(`Обнаружен отряд: ${def?.name ?? monster.creatureId} ×${monster.count}. Выберите действие.`);
+
+  const token = ++oddsToken;
+  const enemyArmy = buildEnemyArmy(monster);
+  const schedule = typeof requestIdleCallback === 'function'
+    ? (/** @type {() => void} */ fn) => requestIdleCallback(fn)
+    : (/** @type {() => void} */ fn) => setTimeout(fn, 16);
+  schedule(() => {
+    if (token !== oddsToken || encounterEl.hidden) return;
+    const pct = estimateWinChance(h.army, enemyArmy, { attackerAttack: h.attack, attackerDefense: h.defense }, 100);
+    const oddsEl = document.getElementById('enc-odds');
+    if (oddsEl) oddsEl.textContent = `Прогноз: ~${pct}% победа`;
+  });
+
+  /** @type {HTMLButtonElement} */ (document.getElementById('enc-fight')).onclick = () => {
+    encounterEl.hidden = true;
+    machine.transition(MODES.COMBAT_SCREEN, { monster, quick: false });
+  };
+  /** @type {HTMLButtonElement} */ (document.getElementById('enc-quick')).onclick = () => {
+    encounterEl.hidden = true;
+    machine.transition(MODES.COMBAT_SCREEN, { monster, quick: true });
+  };
+  /** @type {HTMLButtonElement} */ (document.getElementById('enc-retreat')).onclick = () => {
+    encounterEl.hidden = true;
+    retreatFromEncounter(hero(), prevPos);
+    activeEncounter = null;
+    save(state);
+    hud();
+    view.centerOn(hero().x, hero().y);
+    say('Отступление на предыдущую клетку. Очки хода не возвращаются.');
+  };
+}
+
 machine
   .register(MODES.ADVENTURE_MAP, {
     enter: () => {
       townEl.hidden = true;
+      combatEl.hidden = true;
       mapEl.hidden = false;
       barEl.hidden = false;
       view.resize();
@@ -109,6 +207,7 @@ machine
     enter: (payload) => {
       mapEl.hidden = true;
       barEl.hidden = true;
+      combatEl.hidden = true;
       townEl.hidden = false;
       townView.open(payload?.townId ?? state.towns[0]?.id);
       hud();
@@ -116,10 +215,37 @@ machine
     exit: () => {
       townEl.hidden = true;
     }
+  })
+  .register(MODES.COMBAT_SCREEN, {
+    enter: ({ monster, quick }) => {
+      mapEl.hidden = true;
+      barEl.hidden = true;
+      townEl.hidden = true;
+      combatEl.hidden = false;
+      const h = hero();
+      const battle = createBattle(h.army, buildEnemyArmy(monster), Math.random, {
+        attackerAttack: h.attack,
+        attackerDefense: h.defense
+      });
+      if (quick) {
+        const result = runToEnd(battle);
+        const survivors = getSurvivingAttackerStacks(battle);
+        combatView.showOutcomeScreen(result, survivors, true);
+        say('Быстрый бой завершён.');
+      } else {
+        combatView.startManual(battle);
+        say('Тактический бой: тапни подсвеченный гекс для хода или атаки.');
+      }
+      hud();
+    },
+    exit: () => {
+      combatView.clearTimer();
+      combatEl.hidden = true;
+    }
   });
 
 view.onTap = (tx, ty) => {
-  if (moving || machine.mode !== MODES.ADVENTURE_MAP) return;
+  if (moving || !encounterEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   const h = hero();
   if (tx === h.x && ty === h.y) {
     setPending(null);
@@ -144,6 +270,7 @@ function go() {
   /** @type {string[]} */
   const stepNotes = [];
   const tick = () => {
+    const prevPos = { x: h.x, y: h.y };
     if (i < steps && stepHero(h, p.tiles[i])) {
       i++;
       const events = visitTile(state, h);
@@ -153,6 +280,16 @@ function go() {
         } else if (ev.type === 'capture_mine') {
           stepNotes.push(`захвачена ${RESOURCES[ev.resource].mineName.toLowerCase()} (+${ev.dailyIncome}/д)`);
         }
+      }
+      const enc = events.find(ev => ev.type === 'encounter');
+      if (enc) {
+        moving = false;
+        save(state);
+        setPending(null);
+        hud();
+        view.centerOn(h.x, h.y);
+        openEncounterModal(enc.monster, prevPos);
+        return;
       }
       const entered = events.find(ev => ev.type === 'enter_town');
       hud(); view.centerOn(h.x, h.y);
@@ -182,7 +319,7 @@ function go() {
 }
 
 $('end').onclick = () => {
-  if (moving || machine.mode !== MODES.ADVENTURE_MAP) return;
+  if (moving || !encounterEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   const ev = endDayCycle(state, endTurn), c = calendar(state.day);
   save(state); hud();
   if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
@@ -198,13 +335,18 @@ $('end').onclick = () => {
 $('center').onclick = () => view.centerOn(hero().x, hero().y);
 $('reset').onclick = () => {
   if (moving) return;
+  encounterEl.hidden = true;
+  activeEncounter = null;
   clearSave();
   state = newGame();
   if (machine.mode !== MODES.ADVENTURE_MAP) machine.transition(MODES.ADVENTURE_MAP);
   setPending(null); hud(); view.centerOn(hero().x, hero().y);
   say('Новая игра.');
 };
-addEventListener('resize', () => { if (machine.mode === MODES.ADVENTURE_MAP) view.resize(); });
+addEventListener('resize', () => {
+  if (machine.mode === MODES.ADVENTURE_MAP) view.resize();
+  else if (machine.mode === MODES.COMBAT_SCREEN) combatView.resize();
+});
 addEventListener('visibilitychange', () => { if (document.hidden) save(state); });
 
 hud(); view.centerOn(hero().x, hero().y);

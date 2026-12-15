@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skillModifier, calcDamage, applyDamage, initiativeOrder, stepCost, resetRetaliation, canRetaliate } from '../src/rules/formulas.js';
+import {
+  skillModifier,
+  baseDamage,
+  calcDamage,
+  applyDamage,
+  defendDefense,
+  initiativeOrder,
+  waitOrder,
+  stepCost,
+  resetRetaliation,
+  canRetaliate
+} from '../src/rules/formulas.js';
 import { calendar, endTurn } from '../src/core/turn-system.js';
 import { createResourcePool, createTown, createHero, canAfford, spend } from '../src/data/types.js';
 
@@ -10,14 +21,25 @@ test('модификатор атаки/защиты', () => {
   assert.equal(skillModifier(100, 0), 4);       // кап +300%
   assert.ok(Math.abs(skillModifier(0, 100) - 0.3) < 1e-9); // кап -70%
 });
-test('урон и потери', () => {
+test('урон и потери (FizMiG/VCMI: округление вниз, штраф стрельбы и защита)', () => {
   assert.equal(calcDamage({ count: 20, minDmg: 1, maxDmg: 3, attack: 10, defense: 5 }, () => 0.5), 50);
+  // Для >10 существ масштабирование округляется вниз: 11 * (10 + 1) / 10 = 12.1 -> 12
+  let toggle = 0;
+  const rngAlt = () => (toggle++ === 0 ? 0.99 : 0.0);
+  assert.equal(baseDamage(11, 1, 2, rngAlt), 12);
+  // Штраф -50% (penalty = 0.5)
+  assert.equal(calcDamage({ count: 20, minDmg: 1, maxDmg: 3, attack: 10, defense: 5, penalty: 0.5 }, () => 0.5), 25);
+  // Действие Защита: +20% (вниз, мин. +1)
+  assert.equal(defendDefense(3), 4);
+  assert.equal(defendDefense(10), 12);
   assert.deepEqual(applyDamage({ count: 5, topHp: 10 }, 10, 25), { count: 3, topHp: 5, killed: 2 });
   assert.equal(applyDamage({ count: 1, topHp: 4 }, 10, 99).count, 0);
 });
-test('очередь ходов', () => {
+test('очередь ходов и фаза ожидания', () => {
   const o = initiativeOrder([{ id: 'a', speed: 4, side: 'defender' }, { id: 'b', speed: 6, side: 'defender' }, { id: 'c', speed: 4, side: 'attacker' }]);
   assert.deepEqual(o.map(u => u.id), ['b', 'c', 'a']);
+  const w = waitOrder([{ id: 'fast', speed: 6, side: 'attacker' }, { id: 'slow', speed: 4, side: 'defender' }]);
+  assert.deepEqual(w.map(u => u.id), ['slow', 'fast']);
 });
 test('ответный удар раз за раунд', () => {
   const u = { count: 3, retaliationsLeft: 0 }; assert.equal(canRetaliate(u), false);

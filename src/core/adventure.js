@@ -1,5 +1,5 @@
 // @ts-check
-// Логика режима ADVENTURE_MAP без DOM: планирование пути, шаг героя и взаимодействие с объектами.
+// Логика режима ADVENTURE_MAP без DOM: планирование пути, шаг героя, взаимодействие с объектами и итоги боя.
 import { addResources } from '../data/types.js';
 import { RESOURCES } from '../data/resources.js';
 import { findPath, reachableSteps } from './pathfinding.js';
@@ -24,8 +24,42 @@ export function findTownAt(state, x, y) {
   return (state.towns ?? []).find(t => t.x === x && t.y === y) ?? null;
 }
 
+/** Находит нейтральный отряд на клетке (x, y), если он есть. */
+export function findMonsterAt(state, x, y) {
+  return (state.map?.objects ?? []).find(o => o.type === 'monster' && o.x === x && o.y === y) ?? null;
+}
+
+/** Отступление с клетки с отрядом: герой возвращается на предыдущий тайл, очки хода не возвращаются. */
+export function retreatFromEncounter(hero, prevPos) {
+  hero.x = prevPos.x;
+  hero.y = prevPos.y;
+}
+
 /**
- * Обрабатывает взаимодействие героя с объектами на текущей клетке (ресурсы, шахты, город).
+ * Применяет итоги боя к армии героя и объектам карты.
+ * При победе записываются потери (пустые стеки обнуляются) и отряд убирается с карты.
+ * При поражении герой возвращается на fallbackPos без армии.
+ */
+export function applyBattleResult(state, hero, monster, result, survivors, fallbackPos) {
+  if (result.winner === 'attacker') {
+    for (let i = 0; i < 7; i++) {
+      const s = survivors?.[i] ?? null;
+      hero.army[i] = s && s.count > 0 ? { creatureId: s.creatureId, count: s.count, topHp: s.topHp } : null;
+    }
+    if (state.map?.objects && monster) {
+      state.map.objects = state.map.objects.filter(o => o.id !== monster.id);
+    }
+  } else {
+    hero.army = Array(7).fill(null);
+    if (fallbackPos) {
+      hero.x = fallbackPos.x;
+      hero.y = fallbackPos.y;
+    }
+  }
+}
+
+/**
+ * Обрабатывает взаимодействие героя с объектами на текущей клетке (ресурсы, шахты, отряды, город).
  * @param {import('../data/types.js').GameState | any} state
  * @param {import('../data/types.js').Hero} hero
  */
@@ -52,6 +86,8 @@ export function visitTile(state, hero) {
         const dailyIncome = o.dailyIncome ?? RESOURCES[res]?.dailyIncome ?? 0;
         events.push({ type: 'capture_mine', id: o.id, resource: res, dailyIncome, owner: hero.owner, x: hero.x, y: hero.y });
       }
+    } else if (o.type === 'monster') {
+      events.push({ type: 'encounter', monster: o, x: hero.x, y: hero.y });
     }
   }
 

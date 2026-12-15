@@ -136,6 +136,43 @@ export class AdventureView {
     c.closePath(); c.fill();
     c.restore();
   }
+  /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */
+  drawMonster(c, o, px, py, T) {
+    const cx = px + T * 0.5, cy = py + T * 0.48;
+    const palette = {
+      spearman: '#b45309',
+      archer: '#15803d',
+      griffin: '#ca8a04',
+      swordsman: '#1d4ed8'
+    };
+    const fill = palette[/** @type {keyof typeof palette} */ (o.creatureId)] ?? '#7c2d12';
+    const label = ({ spearman: 'К', archer: 'С', griffin: 'Г', swordsman: 'М' })[o.creatureId] ?? '?';
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,0.35)';
+    c.beginPath(); c.ellipse(cx, py + T * 0.8, T * 0.28, T * 0.1, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = fill; c.strokeStyle = '#14110f'; c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(cx, py + T * 0.14);
+    c.lineTo(px + T * 0.82, py + T * 0.34);
+    c.lineTo(px + T * 0.74, py + T * 0.74);
+    c.lineTo(cx, py + T * 0.84);
+    c.lineTo(px + T * 0.26, py + T * 0.74);
+    c.lineTo(px + T * 0.18, py + T * 0.34);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#f8f0dc';
+    c.font = `bold ${Math.round(T * 0.34)}px sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(label, cx, cy);
+    // бейдж численности
+    const txt = String(o.count ?? '');
+    c.font = `bold ${Math.round(T * 0.24)}px sans-serif`;
+    const bw = Math.max(T * 0.34, c.measureText(txt).width + 6);
+    c.fillStyle = '#14110f';
+    c.fillRect(px + T - bw - 2, py + T - T * 0.32, bw, T * 0.3);
+    c.fillStyle = '#e6c981';
+    c.fillText(txt, px + T - bw / 2 - 2, py + T - T * 0.17);
+    c.restore();
+  }
   draw() {
     const st = this.getState(), m = st.map, T = this.tile, c = this.ctx, cam = this.cam;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -163,7 +200,7 @@ export class AdventureView {
         c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
       }
     }
-    // объекты карты: ресурсы, шахты, города
+    // объекты карты: ресурсы, шахты, отряды, города
     for (const o of m.objects) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const px = o.x * T - cam.x, py = o.y * T - cam.y;
@@ -171,6 +208,8 @@ export class AdventureView {
         this.drawResourcePile(c, o, px, py, T);
       } else if (o.type === 'mine') {
         this.drawMine(c, o, px, py, T);
+      } else if (o.type === 'monster') {
+        this.drawMonster(c, o, px, py, T);
       } else if (o.type === 'town') {
         c.fillStyle = '#e8dcc0'; c.fillRect(px + T * .18, py + T * .4, T * .64, T * .42);
         c.fillStyle = '#8f2d2d'; c.beginPath(); c.moveTo(px + T * .1, py + T * .42); c.lineTo(px + T * .5, py + T * .1); c.lineTo(px + T * .9, py + T * .42); c.closePath(); c.fill();

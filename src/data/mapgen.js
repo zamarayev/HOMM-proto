@@ -131,5 +131,27 @@ export function createDemoMap(seed = 7) {
     });
   });
 
+  /** @type {{creatureId: string, count: number, near?: boolean}[]} */
+  const monsterSpecs = [
+    { creatureId: 'spearman', count: 10, near: true },
+    { creatureId: 'archer', count: 7, near: true },
+    { creatureId: 'spearman', count: 16 },
+    { creatureId: 'archer', count: 11 },
+    { creatureId: 'griffin', count: 5 },
+    { creatureId: 'swordsman', count: 4 }
+  ];
+  monsterSpecs.forEach((spec, idx) => {
+    const pos = spec.near ? pickSpot(2, 6, HERO_START) : pickSpot(7, 28, HERO_START);
+    if (!pos) return;
+    map.objects.push({
+      type: 'monster',
+      id: `mon_${spec.creatureId}_${idx + 1}`,
+      x: pos.x,
+      y: pos.y,
+      creatureId: spec.creatureId,
+      count: spec.count
+    });
+  });
+
   return map;
 }

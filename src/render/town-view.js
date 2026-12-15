@@ -1,10 +1,34 @@
 // @ts-check
-// DOM-экран города (TOWN_SCREEN): постройки, ресурсы, армия героя и найм существ.
+// DOM-экран города (TOWN_SCREEN): интерактивная панорама замка, казна с иконками,
+// армия героя с портретами существ, найм и постройки.
 import { RESOURCE_IDS } from '../data/types.js';
 import { RESOURCES } from '../data/resources.js';
 import { BUILDINGS, BUILDING_ORDER, townDailyGold } from '../data/buildings.js';
 import { CREATURES } from '../data/creatures.js';
 import { canBuild, canRecruit, maxRecruitCount, recruitCost } from '../core/town.js';
+import { drawHeroPortrait, drawResourceSprite, drawTownPanorama, drawUnitSprite } from './sprites.js';
+
+/**
+ * Создаёт HiDPI-миниатюру Canvas.
+ * @param {number} w @param {number} h
+ * @param {(c: CanvasRenderingContext2D, w: number, h: number) => void} painter
+ * @param {string} [cls]
+ */
+function createSpriteCanvas(w, h, painter, cls = 'mini-sprite') {
+  const cv = document.createElement('canvas');
+  const dpr = window.devicePixelRatio || 1;
+  cv.className = cls;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  cv.style.width = `${w}px`;
+  cv.style.height = `${h}px`;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    painter(ctx, w, h);
+  }
+  return cv;
+}
 
 /**
  * Форматирует стоимость в читаемую русскую строку.
@@ -26,7 +50,10 @@ export class TownView {
    *   getState: () => any,
    *   onBuild: (townId: string, buildingId: string) => void,
    *   onRecruit: (townId: string, creatureId: string, count: number) => void,
-   *   onExit: () => void
+   *   onExit: () => void,
+   *   onSendHero?: (townId: string) => void,
+   *   onOpenHero?: (heroId: string) => void,
+   *   onSay?: (text: string) => void
    * }} hooks
    */
   constructor(root, hooks) {
@@ -36,12 +63,31 @@ export class TownView {
     this.townId = null;
     /** @type {Record<string, number>} */
     this.amounts = {};
+    /** @type {Array<{id:string, x:number, y:number, w:number, h:number}>} */
+    this.hitboxes = [];
+    /** @type {HTMLCanvasElement | null} */
+    this.panoCanvas = null;
   }
 
   /** @param {string} townId */
   open(townId) {
     this.townId = townId;
     this.render();
+  }
+
+  paintPanorama(town) {
+    if (!this.panoCanvas) return;
+    const w = Math.max(280, this.panoCanvas.clientWidth || this.root.clientWidth - 20 || 340);
+    const h = 156;
+    const dpr = window.devicePixelRatio || 1;
+    this.panoCanvas.width = Math.round(w * dpr);
+    this.panoCanvas.height = Math.round(h * dpr);
+    this.panoCanvas.style.height = `${h}px`;
+    const ctx = this.panoCanvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.hitboxes = drawTownPanorama(ctx, w, h, town.buildings ?? {}, '#d9483b');
+    }
   }
 
   render() {
@@ -72,7 +118,37 @@ export class TownView {
     header.append(titleBox, exitBtn);
     this.root.append(header);
 
-    // Ресурсы игрока внутри экрана города
+    // Интерактивная панорама замка
+    const panoWrap = document.createElement('div');
+    panoWrap.className = 'town-pano-wrap';
+    const pano = document.createElement('canvas');
+    pano.className = 'town-panorama';
+    pano.setAttribute('aria-label', 'Панорама города');
+    this.panoCanvas = pano;
+    pano.addEventListener('pointerup', e => {
+      const r = pano.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      for (let i = this.hitboxes.length - 1; i >= 0; i--) {
+        const b = this.hitboxes[i];
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+          const def = BUILDINGS[b.id];
+          if (!def) break;
+          const targetId = def.creatureId ? `recruit-${def.creatureId}` : `build-${b.id}`;
+          const el = document.getElementById(targetId) ?? document.getElementById(`build-${b.id}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('town-flash');
+            setTimeout(() => el.classList.remove('town-flash'), 900);
+          }
+          this.hooks.onSay?.(`${def.name}: ${def.desc}`);
+          break;
+        }
+      }
+    });
+    panoWrap.append(pano);
+    this.root.append(panoWrap);
+
+    // Ресурсы игрока с мини-иконками
     const resPanel = document.createElement('div');
     resPanel.className = 'town-section';
     const resTitle = document.createElement('h3');
@@ -80,10 +156,15 @@ export class TownView {
     const resGrid = document.createElement('div');
     resGrid.className = 'town-res-grid';
     for (const id of RESOURCE_IDS) {
-      const chip = document.createElement('span');
-      chip.className = 'town-res-chip';
-      chip.textContent = `${RESOURCES[id].name}: ${player.resources[id] ?? 0}`;
-      resGrid.append(chip);
+      const item = document.createElement('div');
+      item.className = 'town-res-item';
+      const icon = createSpriteCanvas(22, 22, (c) => drawResourceSprite(c, id, 11, 10, 20), 'res-icon');
+      const label = document.createElement('span');
+      label.className = 'town-res-val';
+      label.textContent = `${RESOURCES[id].short}: ${player.resources[id] ?? 0}`;
+      label.title = RESOURCES[id].name;
+      item.append(icon, label);
+      resGrid.append(item);
     }
     resPanel.append(resTitle, resGrid);
     this.root.append(resPanel);
@@ -91,8 +172,29 @@ export class TownView {
     // Армия героя (7 слотов)
     const armySec = document.createElement('div');
     armySec.className = 'town-section';
+    const armyHead = document.createElement('div');
+    armyHead.className = 'army-head';
+    if (hero) {
+      armyHead.append(createSpriteCanvas(38, 38, (c) => drawHeroPortrait(c, 19, 19, 36, '#b91c1c'), 'hero-avatar'));
+    }
     const armyTitle = document.createElement('h3');
-    armyTitle.textContent = hero ? `Армия героя (${hero.name}, 7 слотов)` : 'Армия героя (герой не в городе)';
+    armyTitle.style.flex = '1';
+    armyTitle.textContent = hero ? `Армия героя: ${hero.name}` : 'Армия героя (герой не в городе)';
+    armyHead.append(armyTitle);
+    if (hero && this.hooks.onOpenHero) {
+      const hBtn = document.createElement('button');
+      hBtn.type = 'button';
+      hBtn.textContent = 'Герой';
+      hBtn.onclick = () => this.hooks.onOpenHero?.(hero.id);
+      armyHead.append(hBtn);
+    } else if (!hero && this.hooks.onSendHero) {
+      const marchBtn = document.createElement('button');
+      marchBtn.type = 'button';
+      marchBtn.textContent = 'Вести героя сюда';
+      marchBtn.onclick = () => this.hooks.onSendHero?.(town.id);
+      armyHead.append(marchBtn);
+    }
+
     const armyGrid = document.createElement('div');
     armyGrid.className = 'town-army';
     for (let i = 0; i < 7; i++) {
@@ -100,19 +202,24 @@ export class TownView {
       const cell = document.createElement('div');
       cell.className = slot ? 'army-slot filled' : 'army-slot';
       if (slot && CREATURES[slot.creatureId]) {
+        const cdef = CREATURES[slot.creatureId];
+        const icon = createSpriteCanvas(34, 34, (c) => drawUnitSprite(c, slot.creatureId, 17, 18, 30, 1, { side: 'attacker' }));
+        const info = document.createElement('div');
+        info.className = 'slot-info';
         const nameEl = document.createElement('div');
         nameEl.className = 'slot-name';
-        nameEl.textContent = CREATURES[slot.creatureId].name;
+        nameEl.textContent = cdef.name;
         const cntEl = document.createElement('div');
         cntEl.className = 'slot-count';
-        cntEl.textContent = `${slot.count}`;
-        cell.append(nameEl, cntEl);
+        cntEl.textContent = `×${slot.count}`;
+        info.append(nameEl, cntEl);
+        cell.append(icon, info);
       } else {
         cell.textContent = `${i + 1}. Пусто`;
       }
       armyGrid.append(cell);
     }
-    armySec.append(armyTitle, armyGrid);
+    armySec.append(armyHead, armyGrid);
     this.root.append(armySec);
 
     // Найм существ
@@ -141,6 +248,12 @@ export class TownView {
 
         const card = document.createElement('div');
         card.className = 'town-card';
+        card.id = `recruit-${cid}`;
+
+        const topRow = document.createElement('div');
+        topRow.className = 'card-row';
+        const portrait = createSpriteCanvas(46, 46, (c) => drawUnitSprite(c, cid, 23, 24, 40, 1, { side: 'attacker' }), 'unit-portrait');
+
         const info = document.createElement('div');
         info.className = 'card-info';
         const name = document.createElement('div');
@@ -148,8 +261,9 @@ export class TownView {
         name.textContent = `${cdef.name} · доступно: ${avail}`;
         const stats = document.createElement('div');
         stats.className = 'card-meta';
-        stats.textContent = `Атк ${cdef.attack} · Защ ${cdef.defense} · Урон ${cdef.minDmg}-${cdef.maxDmg} · ОЗ ${cdef.hp} · Цена: ${formatCost(cdef.cost)}`;
+        stats.textContent = `Атк ${cdef.attack} · Защ ${cdef.defense} · Урон ${cdef.minDmg}–${cdef.maxDmg} · ОЗ ${cdef.hp} · Скор ${cdef.speed} · Цена: ${formatCost(cdef.cost)}`;
         info.append(name, stats);
+        topRow.append(portrait, info);
 
         const controls = document.createElement('div');
         controls.className = 'recruit-controls';
@@ -177,7 +291,7 @@ export class TownView {
         hireBtn.onclick = () => this.hooks.onRecruit(town.id, cid, count);
 
         controls.append(minusBtn, plusBtn, maxBtn, hireBtn);
-        card.append(info, controls);
+        card.append(topRow, controls);
         if (!check.ok && count > 0 && check.reason) {
           const err = document.createElement('div');
           err.className = 'card-reason';
@@ -206,6 +320,7 @@ export class TownView {
 
       const card = document.createElement('div');
       card.className = built ? 'town-card built' : 'town-card';
+      card.id = `build-${bid}`;
 
       const info = document.createElement('div');
       info.className = 'card-info';
@@ -239,5 +354,7 @@ export class TownView {
     }
     buildSec.append(buildTitle, buildList);
     this.root.append(buildSec);
+
+    requestAnimationFrame(() => this.paintPanorama(town));
   }
 }

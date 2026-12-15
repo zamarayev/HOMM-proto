@@ -15,62 +15,119 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 #hud{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 10px;background:#2a2420;border-bottom:2px solid #3a322b}
 #hud span{white-space:nowrap}
 #res{display:flex;flex-wrap:wrap;gap:4px 10px;color:#e6c981}
-#map{flex:1;min-height:0;width:100%;display:block}
+#map{flex:1;min-height:0;width:100%;display:block;touch-action:none}
 #town-screen{flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px;background:#1a1613}
+.town-pano-wrap{background:#14110f;border:2px solid #c8a45a;border-radius:8px;overflow:hidden;line-height:0}
+.town-panorama{width:100%;display:block;cursor:pointer;touch-action:manipulation}
 .town-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;background:#2a2420;border:2px solid #3a322b;border-radius:8px}
 .town-head h2{margin:0;font-size:19px;color:#e6c981}
-.town-sub{font-size:13px;color:#cbbba0;margin-top:3px}
+.town-sub{font-size:13px;color:#cbbba0;margin-top:3px;font-variant-numeric:tabular-nums}
 .town-section{background:#2a2420;border:2px solid #3a322b;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .town-section h3{margin:0;font-size:15px;color:#e6c981}
-.town-res-grid{display:flex;flex-wrap:wrap;gap:6px}
-.town-res-chip{padding:4px 8px;background:#14110f;border:1px solid #3a322b;border-radius:5px;font-size:13px}
-.town-army{display:grid;grid-template-columns:repeat(auto-fill,minmax(115px,1fr));gap:6px}
-.army-slot{min-height:48px;padding:6px 8px;background:#14110f;border:1px dashed #3a322b;border-radius:6px;display:flex;flex-direction:column;justify-content:center;font-size:13px;color:#8e806b}
+.town-res-grid{display:flex;flex-wrap:wrap;gap:6px 12px}
+.town-res-item{display:flex;align-items:center;gap:5px;font-size:13px;font-variant-numeric:tabular-nums}
+.army-head{display:flex;align-items:center;gap:8px}
+.town-army{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:6px}
+.army-slot{min-height:48px;padding:6px 8px;background:#14110f;border:1px dashed #3a322b;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:13px;color:#8e806b}
 .army-slot.filled{border-style:solid;border-color:#c8a45a;color:#e8dcc0}
-.slot-name{font-weight:600}
-.slot-count{color:#e6c981;font-size:14px}
+.slot-info{display:flex;flex-direction:column;min-width:0;text-align:left}
+.slot-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot-count{color:#e6c981;font-size:14px;font-variant-numeric:tabular-nums}
 .town-list{display:flex;flex-direction:column;gap:8px}
-.town-card{display:flex;flex-direction:column;gap:8px;padding:10px;background:#14110f;border:1px solid #3a322b;border-radius:6px}
+.town-card{display:flex;flex-direction:column;gap:8px;padding:10px;background:#14110f;border:1px solid #3a322b;border-radius:6px;transition:border-color 0.2s ease,background-color 0.2s ease}
 .town-card.built{border-color:#5a7a4a;background:#171d14}
+.town-card.town-flash{border-color:#facc15;background:#2b2314}
+.card-row{display:flex;align-items:center;gap:10px}
+.mini-sprite,.unit-portrait,.res-icon,.hero-avatar,.loss-icon,.enc-icon,.skill-cv{flex-shrink:0;display:block}
 .card-title{font-weight:600;font-size:15px}
-.card-meta{font-size:13px;color:#cbbba0;margin-top:2px}
+.card-meta{font-size:13px;color:#cbbba0;margin-top:2px;font-variant-numeric:tabular-nums}
 .card-reason{font-size:13px;color:#e07a5f}
 .build-actions,.recruit-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .town-note{font-size:14px;color:#cbbba0}
 #combat-screen{flex:1;min-height:0;display:flex;flex-direction:column;background:#14110f}
 .combat-queue{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:6px 8px;background:#2a2420;border-bottom:1px solid #3a322b;align-items:center}
 .q-round{font-weight:700;color:#e6c981;white-space:nowrap;font-size:13px;margin-right:4px}
-.q-chip{padding:3px 7px;border-radius:5px;border:1px solid #3a322b;background:#14110f;font-size:12px;white-space:nowrap}
+.q-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 4px;border-radius:5px;border:1px solid #3a322b;background:#14110f;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .q-chip.attacker{border-color:#c88a3a}
 .q-chip.defender{border-color:#4b7bec}
 .q-chip.active{background:#c8a45a;color:#14110f;font-weight:700;border-color:#facc15}
 .q-chip.waited{opacity:0.75;border-style:dashed}
+.combat-unit-info{display:flex;align-items:center;gap:8px;padding:4px 10px;background:#1e1916;border-bottom:1px solid #3a322b;font-size:12px;color:#cbbba0;min-height:30px;overflow-x:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.combat-unit-info b{color:#e6c981}
 .combat-canvas{flex:1;min-height:0;width:100%;display:block}
 .combat-bar{display:flex;gap:6px;padding:8px 10px;background:#2a2420;border-top:1px solid #3a322b}
 .combat-bar button{flex:1;padding:0 6px;font-size:15px}
 .combat-result{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;align-items:center;justify-content:center}
-.result-card,.modal-card{width:100%;max-width:460px;background:#2a2420;border:2px solid #c8a45a;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.result-card,.modal-card{width:100%;max-width:480px;max-height:92vh;overflow-y:auto;background:#2a2420;border:2px solid #c8a45a;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .result-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .result-head h2,.modal-card h2{margin:0;font-size:20px;color:#e6c981}
 .result-badge{padding:3px 8px;border-radius:5px;background:#3a322b;border:1px solid #c8a45a;font-size:12px;color:#e6c981}
-.result-meta,.modal-meta{font-size:14px;color:#cbbba0}
+.result-meta,.modal-meta{font-size:13px;color:#cbbba0;font-variant-numeric:tabular-nums}
 .result-cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .result-box{background:#14110f;border:1px solid #3a322b;border-radius:6px;padding:8px}
 .result-box h3{margin:0 0 6px;font-size:14px;color:#e6c981}
-.result-box ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px}
-.result-box li{display:flex;flex-direction:column}
-.modal-overlay{position:fixed;inset:0;background:rgba(10,8,7,0.82);display:flex;align-items:center;justify-content:center;padding:14px;z-index:20}
+.result-box ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.loss-row{display:flex;align-items:center;gap:8px}
+.loss-info{display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.modal-overlay{position:fixed;inset:0;background:rgba(10,8,7,0.84);display:flex;align-items:center;justify-content:center;padding:12px;z-index:20}
+.enc-versus{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.enc-side{background:#14110f;border:1px solid #3a322b;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.enc-side-head{display:flex;align-items:center;gap:8px}
+.enc-side-title{font-weight:600;font-size:14px;color:#e6c981}
+.enc-side-sub{font-size:12px;color:#cbbba0;font-variant-numeric:tabular-nums}
+.enc-stacks{display:flex;flex-direction:column;gap:4px}
+.enc-stack-row{display:flex;align-items:center;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
+.odds-wrap{display:flex;flex-direction:column;gap:5px}
+.modal-odds{font-size:14px;color:#e8dcc0;font-weight:600;font-variant-numeric:tabular-nums}
+.odds-track{height:8px;background:#14110f;border:1px solid #3a322b;border-radius:4px;overflow:hidden}
+.odds-fill{height:100%;width:0;background:#82e678;transition:width 0.25s ease}
+.homm-hero-card{border-color:#d4af37;background:linear-gradient(180deg,#2d251e 0%,#211b16 100%)}
+.homm-hero-head{display:flex;align-items:center;gap:10px}
+.homm-hero-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.close-x{min-width:48px;min-height:48px;padding:0;font-size:18px;border-color:#5a4b3c}
+.mp-bar-wrap{display:flex;align-items:center;gap:8px;margin-top:2px}
+.mp-bar-track{flex:1;height:7px;background:#14110f;border:1px solid #3a322b;border-radius:4px;overflow:hidden}
+.mp-bar-fill{height:100%;background:linear-gradient(90deg,#65a30d,#a3e635)}
+.mp-bar-txt{font-size:12px;color:#cbbba0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.skill-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.skill-box{display:flex;align-items:center;gap:8px;background:#14110f;border:1px solid #524334;border-radius:6px;padding:6px 8px}
+.skill-text{display:flex;flex-direction:column;min-width:0}
+.skill-label{font-size:12px;color:#cbbba0}
+.skill-val{font-size:16px;color:#fde68a;font-variant-numeric:tabular-nums}
+.hero-sec-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 10px;background:#14110f;border:1px solid #3a322b;border-radius:6px;padding:6px 10px;font-size:12px;color:#cbbba0;font-variant-numeric:tabular-nums}
+.hero-sec-bar b{color:#e6c981}
+.hero-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hero-tabs button{min-height:44px;font-size:14px;background:#181411;color:#cbbba0}
+.hero-tabs button.active{border-color:#c8a45a;background:#3a2f22;color:#fde68a;font-weight:600}
+.hero-army-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:6px}
+.hero-army-slot{min-height:48px;padding:6px 8px;background:#14110f;border:1px dashed #3a322b;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:13px;color:#8e806b;width:100%}
+.hero-army-slot.filled{border-style:solid;border-color:#8a7244;color:#e8dcc0}
+.hero-army-slot.selected{border-style:solid;border-color:#facc15;background:#2f2514;box-shadow:0 0 0 1px #facc15}
+.slot-empty-num{font-size:12px;color:#786c5a}
+.hero-stack-card{background:#14110f;border:1px solid #c8a45a;border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.mini-btn{min-height:40px;padding:0 10px;font-size:13px;border-color:#c8a45a}
+.hero-hint{font-size:12px;color:#a89984}
+.hero-subhead{font-size:13px;font-weight:600;color:#e6c981}
+.equip-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.equip-slot{background:#14110f;border:1px solid #3a322b;border-radius:6px;padding:7px 8px;display:flex;flex-direction:column;gap:2px}
+.equip-name{font-size:11px;color:#cbbba0}
+.equip-empty{font-size:12px;color:#6c5f4e}
+.equip-val{font-size:12px;color:#fde68a;font-weight:600}
+.hero-sec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .modal-actions{display:flex;flex-direction:column;gap:8px}
-.modal-odds{font-size:14px;color:#82e678;font-weight:600}
 #msg{padding:8px 10px;background:#2a2420;border-top:2px solid #3a322b;min-height:2.6em}
-#bar{display:flex;gap:6px;padding:8px 10px;background:#2a2420}
-button{min-height:48px;padding:0 14px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:16px;cursor:pointer}
+#bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#2a2420}
+button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer}
 button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
-button#end{flex:1}
+button.ctx-btn{min-width:72px}
+button#btn-hero.ctx-active{border-color:#c8a45a;background:#322818;color:#fde68a;font-weight:600}
+button#btn-town.ctx-active{border-color:#60a5fa;background:#192538;color:#dbeafe;font-weight:600}
+button#end{flex:1;min-width:110px}
 button.town-exit{background:#3a322b;border-color:#c8a45a;white-space:nowrap}
 button:disabled{opacity:0.45;cursor:not-allowed}
 button:active:not(:disabled){border-color:#c8a45a}
 button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
+@media (max-width:460px){.enc-versus,.result-cols,.hero-sec-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -79,8 +136,9 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <section id="town-screen" hidden aria-label="Экран города"></section>
 <section id="combat-screen" hidden aria-label="Тактический бой"></section>
 <div id="encounter-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Встреча с отрядом"></div>
+<div id="hero-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Меню героя"></div>
 <div id="msg" aria-live="polite"></div>
-<div id="bar"><button id="center">К герою</button><button id="end">Конец хода</button><button id="reset">Заново</button></div>
+<div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

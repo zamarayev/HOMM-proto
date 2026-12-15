@@ -700,3 +700,343 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
 
   c.restore();
 }
+
+/**
+ * Портрет рыцаря-героя для экрана города и окна встречи.
+ * @param {CanvasRenderingContext2D} c
+ * @param {number} cx @param {number} cy @param {number} size
+ * @param {string} [bannerColor]
+ */
+export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
+  const s = size / 48;
+  c.save();
+  c.translate(cx, cy);
+  c.scale(s, s);
+
+  // Фон медальона
+  const bg = c.createRadialGradient(0, -4, 3, 0, 0, 22);
+  bg.addColorStop(0, '#4a3525');
+  bg.addColorStop(1, '#1a1410');
+  c.fillStyle = bg;
+  c.beginPath(); c.arc(0, 0, 21, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#c8a45a';
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Плащ и плечи
+  c.strokeStyle = '#14110f';
+  c.lineWidth = 1.4;
+  c.fillStyle = bannerColor;
+  c.beginPath();
+  c.moveTo(-15, 16); c.quadraticCurveTo(-13, 4, 0, 4); c.quadraticCurveTo(13, 4, 15, 16);
+  c.closePath(); c.fill(); c.stroke();
+
+  // Нагрудник
+  c.fillStyle = '#94a3b8';
+  c.beginPath();
+  c.moveTo(-10, 17); c.lineTo(-9, 5); c.lineTo(9, 5); c.lineTo(10, 17); c.closePath();
+  c.fill(); c.stroke();
+  c.fillStyle = '#facc15';
+  c.fillRect(-3, 7, 6, 3);
+
+  // Лицо и борода
+  c.fillStyle = '#eab68c';
+  c.beginPath(); c.arc(0, -3, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#5c3a1f';
+  c.beginPath(); c.arc(0, -1, 7.2, 0.15, Math.PI - 0.15); c.fill();
+
+  // Шлем-корона с плюмажем
+  c.fillStyle = '#cbd5e1';
+  c.beginPath(); c.arc(0, -6, 8, Math.PI, 0); c.lineTo(8, -4); c.lineTo(-8, -4); c.closePath();
+  c.fill(); c.stroke();
+  c.fillStyle = '#facc15';
+  c.fillRect(-8, -6, 16, 2.2);
+  c.fillStyle = bannerColor;
+  c.beginPath(); c.moveTo(-2, -14); c.quadraticCurveTo(0, -21, 5, -15); c.lineTo(2, -12); c.closePath(); c.fill(); c.stroke();
+
+  c.restore();
+}
+
+/**
+ * Панорама города на Canvas для TOWN_SCREEN: рисует природу и все построенные здания.
+ * Возвращает список прямоугольников построек в CSS-пикселях для тапа.
+ * @param {CanvasRenderingContext2D} c
+ * @param {number} w
+ * @param {number} h
+ * @param {Record<string, boolean>} buildings
+ * @param {string} [flagColor]
+ * @returns {Array<{id:string, x:number, y:number, w:number, h:number}>}
+ */
+export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b') {
+  /** @type {Array<{id:string, x:number, y:number, w:number, h:number}>} */
+  const hitboxes = [];
+  c.save();
+
+  // Небо на закате
+  const sky = c.createLinearGradient(0, 0, 0, h * 0.65);
+  sky.addColorStop(0, '#1e293b');
+  sky.addColorStop(0.55, '#5b4b5c');
+  sky.addColorStop(1, '#c2855c');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h);
+
+  // Мягкое солнце и облака
+  c.fillStyle = 'rgba(253, 224, 71, 0.25)';
+  c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.17, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(254, 240, 138, 0.75)';
+  c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.08, 0, Math.PI * 2); c.fill();
+
+  // Дальние горы и холмы
+  c.fillStyle = '#2d3748';
+  c.beginPath();
+  c.moveTo(0, h * 0.56);
+  c.lineTo(w * 0.14, h * 0.35);
+  c.lineTo(w * 0.32, h * 0.52);
+  c.lineTo(w * 0.54, h * 0.28);
+  c.lineTo(w * 0.74, h * 0.46);
+  c.lineTo(w * 0.9, h * 0.24);
+  c.lineTo(w, h * 0.42);
+  c.lineTo(w, h * 0.65);
+  c.lineTo(0, h * 0.65);
+  c.closePath();
+  c.fill();
+
+  // Зелёная поляна и холм города
+  const ground = c.createLinearGradient(0, h * 0.54, 0, h);
+  ground.addColorStop(0, '#3f622c');
+  ground.addColorStop(1, '#283d1c');
+  c.fillStyle = ground;
+  c.fillRect(0, h * 0.55, w, h * 0.45);
+
+  // Дорога к городу и пруд спереди слева
+  c.fillStyle = '#24486e';
+  c.beginPath(); c.ellipse(w * 0.16, h * 0.87, w * 0.15, h * 0.09, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#b99b6a';
+  c.beginPath();
+  c.moveTo(w * 0.44, h * 0.76);
+  c.lineTo(w * 0.56, h * 0.76);
+  c.lineTo(w * 0.64, h);
+  c.lineTo(w * 0.38, h);
+  c.closePath();
+  c.fill();
+
+  c.strokeStyle = '#14110f';
+  c.lineWidth = 1.5;
+  c.lineJoin = 'round';
+
+  const reg = (id, x, y, bw, bh) => {
+    hitboxes.push({ id, x, y, w: bw, h: bh });
+  };
+
+  // 1. Гнездовье грифонов (высокая скала справа на дальнем плане)
+  if (buildings.dwelling_griffin) {
+    const gx = w * 0.82, gy = h * 0.44;
+    c.fillStyle = '#6b635b';
+    c.beginPath();
+    c.moveTo(gx - 28, gy + 36); c.lineTo(gx - 18, gy - 26); c.lineTo(gx + 16, gy - 28); c.lineTo(gx + 28, gy + 36);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#a16207';
+    c.beginPath(); c.ellipse(gx, gy - 27, 17, 6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    drawUnitSprite(c, 'griffin', gx, gy - 36, 26, -1, { side: 'attacker' });
+    reg('dwelling_griffin', gx - 28, gy - 46, 56, 82);
+  }
+
+  // 2. Стрельбище (слева за стеной)
+  if (buildings.dwelling_archer) {
+    const ax = w * 0.15, ay = h * 0.62;
+    c.fillStyle = '#7c4d27';
+    c.fillRect(ax - 20, ay - 18, 40, 26); c.strokeRect(ax - 20, ay - 18, 40, 26);
+    c.fillStyle = '#15803d';
+    c.beginPath(); c.moveTo(ax - 24, ay - 18); c.lineTo(ax, ay - 36); c.lineTo(ax + 24, ay - 18); c.closePath(); c.fill(); c.stroke();
+    // Мишень
+    c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(ax + 26, ay + 2, 7, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#dc2626'; c.beginPath(); c.arc(ax + 26, ay + 2, 3.5, 0, Math.PI * 2); c.fill();
+    reg('dwelling_archer', ax - 24, ay - 36, 58, 46);
+  }
+
+  // 3. Ратуша / Магистрат / Капитолий (главное административное здание в центре)
+  const hallTier = buildings.capitol ? 4 : buildings.city_hall ? 3 : buildings.town_hall ? 2 : 1;
+  const hallId = hallTier === 4 ? 'capitol' : hallTier === 3 ? 'city_hall' : hallTier === 2 ? 'town_hall' : 'village_hall';
+  const hx = w * 0.5, hy = h * 0.58;
+  const hw = 44 + hallTier * 10;
+  const hh = 24 + hallTier * 7;
+  c.fillStyle = hallTier >= 2 ? '#dcd0b8' : '#9c6b43';
+  c.fillRect(hx - hw / 2, hy - hh, hw, hh);
+  c.strokeRect(hx - hw / 2, hy - hh, hw, hh);
+  c.fillStyle = hallTier === 4 ? '#d97706' : hallTier === 3 ? '#1e40af' : '#8f2d2d';
+  c.beginPath();
+  c.moveTo(hx - hw / 2 - 6, hy - hh);
+  c.lineTo(hx, hy - hh - (14 + hallTier * 4));
+  c.lineTo(hx + hw / 2 + 6, hy - hh);
+  c.closePath(); c.fill(); c.stroke();
+  if (hallTier === 4) {
+    c.fillStyle = '#facc15';
+    c.beginPath(); c.arc(hx, hy - hh - 20, 8, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (hallTier >= 2) {
+    c.fillStyle = '#fef3c7';
+    c.beginPath(); c.arc(hx, hy - hh + 10, 5, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  reg(hallId, hx - hw / 2 - 6, hy - hh - 28, hw + 12, hh + 28);
+
+  // 4. Оружейная палата (справа в глубине)
+  if (buildings.dwelling_swordsman) {
+    const sx = w * 0.72, sy = h * 0.62;
+    c.fillStyle = '#94a3b8';
+    c.fillRect(sx - 24, sy - 24, 48, 30); c.strokeRect(sx - 24, sy - 24, 48, 30);
+    c.fillStyle = '#1e3a8a';
+    c.beginPath(); c.moveTo(sx - 26, sy - 24); c.lineTo(sx - 12, sy - 42); c.lineTo(sx, sy - 24); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(sx, sy - 24); c.lineTo(sx + 12, sy - 42); c.lineTo(sx + 26, sy - 24); c.closePath(); c.fill(); c.stroke();
+    reg('dwelling_swordsman', sx - 26, sy - 42, 52, 48);
+  }
+
+  // 5. Частокол / Цитадель (стена и башни перед ратушей)
+  if (buildings.fort || buildings.citadel) {
+    const wy = h * 0.72;
+    const isCitadel = !!buildings.citadel;
+    c.fillStyle = isCitadel ? '#b8ad99' : '#7c4d27';
+    c.fillRect(w * 0.28, wy - 14, w * 0.44, 18);
+    c.strokeRect(w * 0.28, wy - 14, w * 0.44, 18);
+    for (const tx of [w * 0.28, w * 0.72]) {
+      c.fillStyle = isCitadel ? '#cfc2aa' : '#8b5a2b';
+      c.fillRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
+      c.strokeRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
+      c.fillStyle = '#8f2d2d';
+      c.beginPath();
+      c.moveTo(tx - 13, wy - (isCitadel ? 32 : 24));
+      c.lineTo(tx, wy - (isCitadel ? 46 : 36));
+      c.lineTo(tx + 13, wy - (isCitadel ? 32 : 24));
+      c.closePath(); c.fill(); c.stroke();
+    }
+    // Ворота
+    c.fillStyle = '#291a0f';
+    c.beginPath(); c.arc(w * 0.5, wy - 2, 10, Math.PI, 0); c.lineTo(w * 0.5 + 10, wy + 4); c.lineTo(w * 0.5 - 10, wy + 4); c.closePath();
+    c.fill(); c.stroke();
+    reg(isCitadel ? 'citadel' : 'fort', w * 0.27, wy - 44, w * 0.46, 48);
+  }
+
+  // 6. Казарма копейщиков (передний план слева)
+  if (buildings.dwelling_spearman) {
+    const kx = w * 0.34, ky = h * 0.82;
+    c.fillStyle = '#c8bca6';
+    c.fillRect(kx - 22, ky - 18, 44, 22); c.strokeRect(kx - 22, ky - 18, 44, 22);
+    c.fillStyle = '#991b1b';
+    c.beginPath(); c.moveTo(kx - 25, ky - 18); c.lineTo(kx, ky - 32); c.lineTo(kx + 25, ky - 18); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = flagColor;
+    c.fillRect(kx - 2, ky - 42, 10, 6);
+    reg('dwelling_spearman', kx - 25, ky - 42, 50, 46);
+  }
+
+  // 7. Трактир (передний план справа от ворот)
+  if (buildings.tavern) {
+    const tx = w * 0.67, ty = h * 0.83;
+    c.fillStyle = '#8b5a2b';
+    c.fillRect(tx - 18, ty - 16, 36, 20); c.strokeRect(tx - 18, ty - 16, 36, 20);
+    c.fillStyle = '#4d3319';
+    c.beginPath(); c.moveTo(tx - 21, ty - 16); c.lineTo(tx, ty - 29); c.lineTo(tx + 21, ty - 16); c.closePath(); c.fill(); c.stroke();
+    // Тёплые светящиеся окна
+    c.fillStyle = '#facc15';
+    c.fillRect(tx - 11, ty - 10, 6, 6);
+    c.fillRect(tx + 5, ty - 10, 6, 6);
+    reg('tavern', tx - 21, ty - 29, 42, 33);
+  }
+
+  // 8. Рынок (торговые шатры справа)
+  if (buildings.marketplace) {
+    const mx = w * 0.85, my = h * 0.84;
+    for (const ox of [-11, 11]) {
+      c.fillStyle = '#e8dcc0';
+      c.fillRect(mx + ox - 8, my - 10, 16, 12); c.strokeRect(mx + ox - 8, my - 10, 16, 12);
+      c.fillStyle = ox < 0 ? '#dc2626' : '#2563eb';
+      c.beginPath(); c.moveTo(mx + ox - 10, my - 10); c.lineTo(mx + ox, my - 21); c.lineTo(mx + ox + 10, my - 10); c.closePath();
+      c.fill(); c.stroke();
+    }
+    reg('marketplace', mx - 21, my - 21, 42, 25);
+  }
+
+  c.restore();
+  return hitboxes;
+}
+
+/**
+ * Иконки 4 первичных навыков героя в стиле HoMM 3 (атака, защита, сила магии, знания).
+ * @param {CanvasRenderingContext2D} c
+ * @param {'attack'|'defense'|'power'|'knowledge'} skill
+ * @param {number} size
+ */
+export function drawPrimarySkillIcon(c, skill, size = 28) {
+  const s = size / 28;
+  c.save();
+  c.translate(size / 2, size / 2);
+  c.scale(s, s);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+
+  // Подложка-медальон
+  const bgColors = {
+    attack: '#7f1d1d',
+    defense: '#1e3a8a',
+    power: '#581c87',
+    knowledge: '#14532d'
+  };
+  c.fillStyle = bgColors[skill] ?? '#2a2420';
+  c.strokeStyle = '#c8a45a';
+  c.lineWidth = 1.6;
+  roundRectPath(c, -12, -12, 24, 24, 5);
+  c.fill();
+  c.stroke();
+
+  if (skill === 'attack') {
+    // Скрещённые мечи / клинок
+    c.strokeStyle = '#e2e8f0';
+    c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(-7, 7); c.lineTo(7, -7); c.stroke();
+    c.strokeStyle = '#facc15';
+    c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-7, 3); c.lineTo(-3, 7); c.stroke();
+    c.fillStyle = '#facc15';
+    c.beginPath(); c.arc(-7.5, 7.5, 1.8, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#94a3b8';
+    c.lineWidth = 1.8;
+    c.beginPath(); c.moveTo(7, 7); c.lineTo(-4, -4); c.stroke();
+  } else if (skill === 'defense') {
+    // Щит с золотой каймой
+    c.fillStyle = '#94a3b8';
+    c.strokeStyle = '#facc15';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(-7, -7); c.lineTo(7, -7); c.lineTo(7, 1);
+    c.quadraticCurveTo(0, 9, -7, 1);
+    c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#1e3a8a';
+    c.fillRect(-1.5, -5, 3, 9);
+    c.fillRect(-4.5, -2.5, 9, 2.5);
+  } else if (skill === 'power') {
+    // Магическая сфера и разряд молнии
+    c.fillStyle = '#c084fc';
+    c.strokeStyle = '#fef08a';
+    c.lineWidth = 1.4;
+    c.beginPath(); c.arc(0, 1, 6, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = '#fef08a';
+    c.lineWidth = 2;
+    c.beginPath(); c.moveTo(2, -9); c.lineTo(-3, 0); c.lineTo(2, 0); c.lineTo(-2, 8); c.stroke();
+  } else {
+    // Раскрытая книга знаний
+    c.fillStyle = '#fef3c7';
+    c.strokeStyle = '#14110f';
+    c.lineWidth = 1.3;
+    c.beginPath(); c.moveTo(0, -5); c.lineTo(-8, -7); c.lineTo(-8, 6); c.lineTo(0, 8); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0, -5); c.lineTo(8, -7); c.lineTo(8, 6); c.lineTo(0, 8); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = '#92400e';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-6, -2); c.lineTo(-2, -1);
+    c.moveTo(-6, 2); c.lineTo(-2, 3);
+    c.moveTo(2, -1); c.lineTo(6, -2);
+    c.moveTo(2, 3); c.lineTo(6, 2);
+    c.stroke();
+  }
+
+  c.restore();
+}
+

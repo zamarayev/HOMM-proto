@@ -30,12 +30,15 @@ export class AdventureView {
     /** @type {1 | -1} */
     this.heroFacing = 1;
     this.heroMoving = false;
+    /** @type {{type: 'hero'|'town', id: string} | null} */
+    this.selection = null;
     this.animTime = 0;
     this.lastAmbientTick = 0;
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
+    this.onPan = () => {};
     this.bind(); this.resize();
     const loop = (now) => {
       const hasActive = this.popups.length > 0 || this.heroMoving;
@@ -49,10 +52,21 @@ export class AdventureView {
     };
     requestAnimationFrame(loop);
   }
+  getZoomBounds() {
+    const m = this.getState().map;
+    const minByScreen = (this.w > 0 && this.h > 0)
+      ? Math.max(this.w / m.width, this.h / m.height)
+      : 28;
+    const minTile = Math.max(24, minByScreen);
+    const maxTile = Math.max(108, minTile * 2.4);
+    return { minTile, maxTile };
+  }
   resize() {
     this.dpr = window.devicePixelRatio || 1;
     this.w = this.cv.clientWidth; this.h = this.cv.clientHeight;
     this.cv.width = Math.round(this.w * this.dpr); this.cv.height = Math.round(this.h * this.dpr);
+    const { minTile, maxTile } = this.getZoomBounds();
+    this.tile = Math.max(minTile, Math.min(maxTile, this.tile));
     this.clamp(); this.dirty = true;
   }
   clamp() {
@@ -60,10 +74,41 @@ export class AdventureView {
     this.cam.x = ww <= this.w ? -(this.w - ww) / 2 : Math.max(0, Math.min(ww - this.w, this.cam.x));
     this.cam.y = wh <= this.h ? -(this.h - wh) / 2 : Math.max(0, Math.min(wh - this.h, this.cam.y));
   }
-  centerOn(tx, ty) {
-    this.cam.x = (tx + 0.5) * this.tile - this.w / 2; this.cam.y = (ty + 0.5) * this.tile - this.h / 2;
-    this.clamp(); this.dirty = true;
+  /** @param {number} newTile @param {number} mx @param {number} my */
+  setZoomAt(newTile, mx, my) {
+    const { minTile, maxTile } = this.getZoomBounds();
+    const clamped = Math.max(minTile, Math.min(maxTile, newTile));
+    if (Math.abs(clamped - this.tile) < 0.05) return;
+    const worldX = (this.cam.x + mx) / this.tile;
+    const worldY = (this.cam.y + my) / this.tile;
+    this.tile = clamped;
+    this.cam.x = worldX * clamped - mx;
+    this.cam.y = worldY * clamped - my;
+    this.clamp();
+    this.dirty = true;
   }
+  /** @param {number} tx @param {number} ty */
+  clampedCamFor(tx, ty) {
+    const m = this.getState().map, ww = m.width * this.tile, wh = m.height * this.tile;
+    const rawX = (tx + 0.5) * this.tile - this.w / 2;
+    const rawY = (ty + 0.5) * this.tile - this.h / 2;
+    return {
+      x: ww <= this.w ? -(this.w - ww) / 2 : Math.max(0, Math.min(ww - this.w, rawX)),
+      y: wh <= this.h ? -(this.h - wh) / 2 : Math.max(0, Math.min(wh - this.h, rawY))
+    };
+  }
+  centerOn(tx, ty) {
+    const t = this.clampedCamFor(tx, ty);
+    this.cam.x = t.x; this.cam.y = t.y;
+    this.dirty = true;
+  }
+  /** @param {number} tx @param {number} ty @param {number} [tol] */
+  isCenteredOn(tx, ty, tol = 20) {
+    const t = this.clampedCamFor(tx, ty);
+    return Math.hypot(this.cam.x - t.x, this.cam.y - t.y) <= tol;
+  }
+  /** @param {{type: 'hero'|'town', id: string} | null} sel */
+  setSelection(sel) { this.selection = sel; this.dirty = true; }
   setPath(path, reach) { this.path = path; this.reach = reach; this.dirty = true; }
   /** @param {number} dx */
   setHeroFacing(dx) {
@@ -80,23 +125,88 @@ export class AdventureView {
   }
   bind() {
     const cv = this.cv; cv.style.touchAction = 'none';
-    /** @type {null | {x:number,y:number,cx:number,cy:number,drag:boolean}} */
+    /** @type {Map<number, {x:number, y:number}>} */
+    const pointers = new Map();
+    /** @type {null | {x:number,y:number,cx:number,cy:number}} */
     let down = null;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, drag: false }; });
+    let drag = false;
+    let pinching = false;
+    let lastPinchDist = 0;
+
+    cv.addEventListener('pointerdown', e => {
+      try { cv.setPointerCapture(e.pointerId); } catch {}
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        drag = false;
+        pinching = false;
+        lastPinchDist = 0;
+        down = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y };
+      } else if (pointers.size >= 2) {
+        pinching = true;
+        drag = true;
+        down = null;
+        const pts = [...pointers.values()];
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+    });
+
     cv.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size >= 2) {
+        const pts = [...pointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (lastPinchDist > 4 && dist > 4) {
+          const r = cv.getBoundingClientRect();
+          const mx = (pts[0].x + pts[1].x) / 2 - r.left;
+          const my = (pts[0].y + pts[1].y) / 2 - r.top;
+          this.setZoomAt(this.tile * (dist / lastPinchDist), mx, my);
+        }
+        lastPinchDist = dist;
+        this.onPan();
+        return;
+      }
       if (!down) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
-      if (!down.drag && Math.hypot(dx, dy) > 8) down.drag = true;
-      if (down.drag) { this.cam.x = down.cx - dx; this.cam.y = down.cy - dy; this.clamp(); this.dirty = true; }
-    });
-    cv.addEventListener('pointerup', e => {
-      if (down && !down.drag) {
-        const r = cv.getBoundingClientRect();
-        this.onTap(Math.floor((e.clientX - r.left + this.cam.x) / this.tile), Math.floor((e.clientY - r.top + this.cam.y) / this.tile));
+      if (!drag && Math.hypot(dx, dy) > 8) {
+        drag = true;
+        this.onPan();
       }
-      down = null;
+      if (drag) { this.cam.x = down.cx - dx; this.cam.y = down.cy - dy; this.clamp(); this.dirty = true; }
     });
-    cv.addEventListener('pointercancel', () => { down = null; });
+
+    const onEnd = (/** @type {PointerEvent} */ e) => {
+      const wasTap = e.type === 'pointerup' && !drag && !pinching && pointers.size === 1 && !!down;
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) {
+        down = null;
+        drag = false;
+        pinching = false;
+        lastPinchDist = 0;
+      } else if (pointers.size === 1) {
+        const [rem] = pointers.values();
+        down = { x: rem.x, y: rem.y, cx: this.cam.x, cy: this.cam.y };
+        drag = true;
+        lastPinchDist = 0;
+      }
+      if (wasTap) {
+        const r = cv.getBoundingClientRect();
+        const tx = Math.floor((e.clientX - r.left + this.cam.x) / this.tile);
+        const ty = Math.floor((e.clientY - r.top + this.cam.y) / this.tile);
+        const m = this.getState().map;
+        if (tx >= 0 && ty >= 0 && tx < m.width && ty < m.height) this.onTap(tx, ty);
+      }
+    };
+    cv.addEventListener('pointerup', onEnd);
+    cv.addEventListener('pointercancel', onEnd);
+
+    cv.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      this.setZoomAt(this.tile * factor, e.clientX - r.left, e.clientY - r.top);
+      this.onPan();
+    }, { passive: false });
   }
 
   /**
@@ -419,6 +529,22 @@ export class AdventureView {
       } else if (o.type === 'town') {
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
         drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase);
+      }
+    }
+
+    // Подсветка выбранного контекста (герой или замок)
+    if (this.selection) {
+      const entity = this.selection.type === 'town'
+        ? st.towns?.find((/** @type {any} */ t) => t.id === this.selection?.id)
+        : st.heroes?.find((/** @type {any} */ h) => h.id === this.selection?.id);
+      if (entity) {
+        const px = entity.x * T - cam.x, py = entity.y * T - cam.y;
+        c.save();
+        c.strokeStyle = this.selection.type === 'town' ? '#60a5fa' : '#facc15';
+        c.lineWidth = 2.4;
+        roundRectPath(c, px + 2, py + 2, T - 4, T - 4, 7);
+        c.stroke();
+        c.restore();
       }
     }
 

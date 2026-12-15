@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check src/main.js",
-    "lint": "node --check server.js && node --check src/main.js",
+    "build": "node --check server.js && node --check src/main.js && node scripts/build.mjs",
+    "lint": "node --check server.js && node --check src/main.js && node --check scripts/build.mjs",
     "test": "node --test",
     "serve": "npx serve ."
   },

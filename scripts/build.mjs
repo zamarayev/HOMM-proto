@@ -11,3 +11,5 @@ mkdirSync(distDir, { recursive: true });
 for (const entry of ['index.html', 'manifest.json', 'sw.js', 'icons', 'src']) {
   cpSync(path.join(rootDir, entry), path.join(distDir, entry), { recursive: true });
 }
+
+cpSync(path.join(rootDir, 'public', 'assets'), path.join(distDir, 'assets'), { recursive: true });

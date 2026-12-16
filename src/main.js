@@ -215,6 +215,38 @@ const combatView = new CombatView(combatEl, {
 });
 
 /**
+ * Перерисовка только canvas-элементов открытого окна встречи (без пересоздания DOM и обработчиков).
+ */
+function paintEncounterCanvases() {
+  if (!encounterEl || encounterEl.hidden || !activeEncounter?.monster) return;
+  const monster = activeEncounter.monster;
+  const dpr = window.devicePixelRatio || 1;
+  /** @param {HTMLCanvasElement | null} cv @param {number} size @param {(ctx: CanvasRenderingContext2D) => void} fn */
+  const paintBox = (cv, size, fn) => {
+    if (!cv) return;
+    cv.width = Math.round(size * dpr);
+    cv.height = Math.round(size * dpr);
+    cv.style.width = `${size}px`;
+    cv.style.height = `${size}px`;
+    const ctx = cv.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      fn(ctx);
+    }
+  };
+  paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-hero-cv')), 42,
+    (ctx) => drawHeroPortrait(ctx, 21, 21, 40, '#b91c1c'));
+  paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-enemy-cv')), 46,
+    (ctx) => drawUnitSprite(ctx, monster.creatureId, 23, 24, 40, -1, { side: 'defender' }));
+  encounterEl.querySelectorAll('canvas.enc-icon').forEach((node) => {
+    const cv = /** @type {HTMLCanvasElement} */ (node);
+    const cid = cv.dataset.cid ?? 'spearman';
+    paintBox(cv, 26, (ctx) => drawUnitSprite(ctx, cid, 13, 14, 24, 1, { side: 'attacker' }));
+  });
+}
+
+/**
  * Перерисовка активного экрана после загрузки атласа спрайтов.
  */
 function requestRedraw() {
@@ -222,6 +254,7 @@ function requestRedraw() {
   else if (machine.mode === MODES.TOWN_SCREEN) townView.render();
   else if (machine.mode === MODES.COMBAT_SCREEN && !combatView.cv.hidden) combatView.render();
   if (heroModalEl && !heroModalEl.hidden) heroView.render();
+  if (encounterEl && !encounterEl.hidden && activeEncounter) paintEncounterCanvases();
 }
 
 onAssetReady(requestRedraw);
@@ -279,26 +312,7 @@ function openEncounterModal(monster, prevPos) {
     </div>
   `;
   encounterEl.hidden = false;
-
-  const dpr = window.devicePixelRatio || 1;
-  const paintBox = (/** @type {HTMLCanvasElement | null} */ cv, /** @type {number} */ size, /** @type {(ctx: CanvasRenderingContext2D) => void} */ fn) => {
-    if (!cv) return;
-    cv.width = Math.round(size * dpr);
-    cv.height = Math.round(size * dpr);
-    cv.style.width = `${size}px`;
-    cv.style.height = `${size}px`;
-    const ctx = cv.getContext('2d');
-    if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); fn(ctx); }
-  };
-  paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-hero-cv')), 42,
-    (ctx) => drawHeroPortrait(ctx, 21, 21, 40, '#b91c1c'));
-  paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-enemy-cv')), 46,
-    (ctx) => drawUnitSprite(ctx, monster.creatureId, 23, 24, 40, -1, { side: 'defender' }));
-  encounterEl.querySelectorAll('canvas.enc-icon').forEach((node) => {
-    const cv = /** @type {HTMLCanvasElement} */ (node);
-    const cid = cv.dataset.cid ?? 'spearman';
-    paintBox(cv, 26, (ctx) => drawUnitSprite(ctx, cid, 13, 14, 24, 1, { side: 'attacker' }));
-  });
+  paintEncounterCanvases();
 
   say(`Обнаружен отряд: ${def?.name ?? monster.creatureId} ×${monster.count}. Выберите действие.`);
 

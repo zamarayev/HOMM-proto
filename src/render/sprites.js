@@ -5,6 +5,7 @@ import { drawAsset } from './assets.js';
 // Масштабы PNG-спрайтов относительно размера клетки. Подбираются визуально.
 const ASSET_SCALE = {
   res: 0.4,           // ресурсы на карте
+  mine: 1.15,         // шахты на карте
   town: 1.3,          // замок города
   unitMap: 1.08,      // существа на карте приключений
   unitCombat: 1.05,   // существа на гексах боя
@@ -217,6 +218,28 @@ export function drawResourceSprite(c, resource, cx, cy, T) {
 }
 
 /**
+ * Флагшток с развевающимся знаменем владельца шахты.
+ * @param {CanvasRenderingContext2D} c
+ * @param {string} flagColor
+ * @param {number} swayPhase
+ */
+function drawMineFlag(c, flagColor, swayPhase) {
+  const wave = Math.sin(swayPhase) * 1.4;
+  c.strokeStyle = '#e8dcc0';
+  c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(14, 3); c.lineTo(14, -20); c.stroke();
+  c.fillStyle = flagColor;
+  c.strokeStyle = '#14110f';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(14, -20);
+  c.quadraticCurveTo(19, -18 + wave, 24, -16.5 + wave * 0.6);
+  c.quadraticCurveTo(19, -13 + wave, 14, -12);
+  c.closePath();
+  c.fill(); c.stroke();
+}
+
+/**
  * Детализированная шахта для каждого из 7 ресурсов.
  * @param {CanvasRenderingContext2D} c
  * @param {string} resource
@@ -236,6 +259,12 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   // Тень
   c.fillStyle = 'rgba(0,0,0,0.34)';
   c.beginPath(); c.ellipse(0, 18, 20, 6, 0, 0, Math.PI * 2); c.fill();
+
+  if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * ASSET_SCALE.mine)) {
+    drawMineFlag(c, flagColor, swayPhase);
+    c.restore();
+    return;
+  }
 
   if (resource === 'wood') {
     // Лесопилка: деревянный навес и штабель брёвен
@@ -330,19 +359,7 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   }
 
   // Флагшток с развевающимся знаменем владельца
-  const wave = Math.sin(swayPhase) * 1.4;
-  c.strokeStyle = '#e8dcc0';
-  c.lineWidth = 1.6;
-  c.beginPath(); c.moveTo(14, 3); c.lineTo(14, -20); c.stroke();
-  c.fillStyle = flagColor;
-  c.strokeStyle = '#14110f';
-  c.lineWidth = 1;
-  c.beginPath();
-  c.moveTo(14, -20);
-  c.quadraticCurveTo(19, -18 + wave, 24, -16.5 + wave * 0.6);
-  c.quadraticCurveTo(19, -13 + wave, 14, -12);
-  c.closePath();
-  c.fill(); c.stroke();
+  drawMineFlag(c, flagColor, swayPhase);
 
   c.restore();
 }

@@ -2,6 +2,14 @@
 // Процедурная 2D-графика на Canvas для карты приключений, отрядов, замка, шахт и ресурсов.
 import { drawAsset } from './assets.js';
 
+// Масштабы PNG-спрайтов относительно размера клетки. Подбираются визуально.
+const ASSET_SCALE = {
+  res: 0.7,      // ресурсы на карте
+  town: 1.3,     // замок города
+  unit: 2.4,     // юниты (когда будет CP-A5)
+  portrait: 1.1  // портреты героев (когда будет CP-A4)
+};
+
 /**
  * Рисует скруглённый прямоугольник (совместимо со старыми WebView без ctx.roundRect).
  * @param {CanvasRenderingContext2D} c
@@ -31,7 +39,7 @@ export function roundRectPath(c, x, y, w, h, r) {
  * @param {number} T
  */
 export function drawResourceSprite(c, resource, cx, cy, T) {
-  if (drawAsset(c, 'res.' + resource, cx, cy, T * 1.2)) return;
+  if (drawAsset(c, 'res.' + resource, cx, cy, T * ASSET_SCALE.res)) return;
   const s = T / 48;
   c.save();
   c.translate(cx, cy);

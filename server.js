@@ -7,6 +7,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.static(__dirname, { index: 'index.html' }));
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.use((req, res) => {
   if (path.extname(req.path)) {

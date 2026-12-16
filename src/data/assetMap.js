@@ -1,53 +1,23 @@
 // @ts-check
-// Загрузчик спрайтов из атласов. Публичный API не меняется:
-//   drawAsset(c, key, cx, cy, size, facing) и onAssetReady(fn).
-// Если атлас ещё не загрузился или ключа нет в карте, drawAsset вернёт false,
-// и вызывающий код рисует процедурную графику как раньше.
-import { ASSET_MAP } from '../data/assetMap.js';
+// Карта ключей игры -> место спрайта в атласе (public/assets/atlas/<atlas>.png).
+// Координаты x, y, w, h — в пикселях атласа.
+// Ключ, которого нет в карте, отрисовывается процедурно, как раньше.
 
-/** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
-const atlases = new Map();
-
-/** @type {Array<() => void>} */
-const readyListeners = [];
-
-/** @param {() => void} fn */
-export function onAssetReady(fn) {
-  readyListeners.push(fn);
-}
-
-/** @param {string} name */
-function getAtlas(name) {
-  let entry = atlases.get(name);
-  if (!entry) {
-    const img = new Image();
-    entry = { img, ok: false };
-    img.onload = () => {
-      entry.ok = true;
-      for (const fn of readyListeners) fn();
-    };
-    img.src = `/assets/atlas/${name}.png`;
-    atlases.set(name, entry);
-  }
-  return entry;
-}
-
-/**
- * @param {CanvasRenderingContext2D} c
- * @param {string} key
- * @param {number} cx @param {number} cy @param {number} size
- * @param {1 | -1} [facing=1]
- * @returns {boolean}
- */
-export function drawAsset(c, key, cx, cy, size, facing = 1) {
-  const f = ASSET_MAP[key];
-  if (!f) return false;
-  const atlas = getAtlas(f.atlas);
-  if (!atlas.ok) return false;
-  c.save();
-  c.translate(cx, cy);
-  c.scale(facing, 1);
-  c.drawImage(atlas.img, f.x, f.y, f.w, f.h, -size / 2, -size / 2, size, size);
-  c.restore();
-  return true;
-}
+/** @type {Record<string, { atlas: string, x: number, y: number, w: number, h: number }>} */
+export const ASSET_MAP = {
+  'unit.spearman': { atlas: 'units', x: 384, y: 0, w: 128, h: 128 },
+  'unit.archer': { atlas: 'units', x: 128, y: 0, w: 128, h: 128 },
+  'unit.swordsman': { atlas: 'units', x: 256, y: 0, w: 128, h: 128 },
+  'unit.griffin': { atlas: 'units', x: 512, y: 0, w: 128, h: 128 },
+  'res.mercury': { atlas: 'objects', x: 512, y: 512, w: 64, h: 64 },
+  'res.gold': { atlas: 'objects', x: 384, y: 640, w: 64, h: 64 },
+  'res.ore': { atlas: 'objects', x: 768, y: 512, w: 64, h: 64 },
+  'res.crystal': { atlas: 'objects', x: 0, y: 640, w: 64, h: 64 },
+  'res.wood': { atlas: 'objects', x: 256, y: 640, w: 64, h: 64 },
+  'town.castle': { atlas: 'buildings', x: 256, y: 0, w: 256, h: 256 },
+  'portrait.default': { atlas: 'interface', x: 64, y: 192, w: 64, h: 64 },
+  'skill.attack': { atlas: 'icons', x: 0, y: 0, w: 64, h: 64 },
+  'skill.defense': { atlas: 'icons', x: 128, y: 0, w: 64, h: 64 },
+  'skill.power': { atlas: 'icons', x: 512, y: 256, w: 64, h: 64 },
+  'skill.knowledge': { atlas: 'icons', x: 128, y: 128, w: 64, h: 64 },
+};

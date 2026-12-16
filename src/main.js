@@ -27,6 +27,7 @@ import { AdventureView } from './render/adventure-view.js';
 import { TownView } from './render/town-view.js';
 import { CombatView } from './render/combat-view.js';
 import { HeroView } from './render/hero-view.js';
+import { onAssetReady } from './render/assets.js';
 import { drawHeroPortrait, drawUnitSprite } from './render/sprites.js';
 import { sfx } from './audio/sfx.js';
 
@@ -212,6 +213,18 @@ const combatView = new CombatView(combatEl, {
     }
   }
 });
+
+/**
+ * Перерисовка активного экрана после загрузки атласа спрайтов.
+ */
+function requestRedraw() {
+  if (machine.mode === MODES.ADVENTURE_MAP) view.dirty = true;
+  else if (machine.mode === MODES.TOWN_SCREEN) townView.render();
+  else if (machine.mode === MODES.COMBAT_SCREEN && !combatView.cv.hidden) combatView.render();
+  if (heroModalEl && !heroModalEl.hidden) heroView.render();
+}
+
+onAssetReady(requestRedraw);
 
 function buildEnemyArmy(monster) {
   const def = CREATURES[monster.creatureId];

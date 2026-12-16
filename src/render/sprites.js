@@ -1,5 +1,6 @@
 // @ts-check
 // Процедурная 2D-графика на Canvas для карты приключений, отрядов, замка, шахт и ресурсов.
+import { drawAsset } from './assets.js';
 
 /**
  * Рисует скруглённый прямоугольник (совместимо со старыми WebView без ctx.roundRect).
@@ -30,6 +31,7 @@ export function roundRectPath(c, x, y, w, h, r) {
  * @param {number} T
  */
 export function drawResourceSprite(c, resource, cx, cy, T) {
+  if (drawAsset(c, 'res.' + resource, cx, cy, T * 1.2)) return;
   const s = T / 48;
   c.save();
   c.translate(cx, cy);

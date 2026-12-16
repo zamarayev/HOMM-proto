@@ -399,7 +399,7 @@ export class AdventureView {
     c.ellipse(cx, py + T * 0.72, T * 0.34, T * 0.14, 0, 0, Math.PI * 2);
     c.stroke();
 
-    drawUnitSprite(c, o.creatureId, cx, cy, T * 0.86, -1, { side: 'defender' });
+    drawUnitSprite(c, o.creatureId, cx, cy, T * 0.86, -1, { side: 'defender', context: 'map' });
 
     // Свиток численности в правом нижнем углу тайла
     const txt = String(o.count ?? '');

@@ -4,10 +4,19 @@ import { drawAsset } from './assets.js';
 
 // Масштабы PNG-спрайтов относительно размера клетки. Подбираются визуально.
 const ASSET_SCALE = {
-  res: 0.4,      // ресурсы на карте
-  town: 1.3,     // замок города
-  unit: 2.4,     // юниты (когда будет CP-A5)
-  portrait: 1.1  // портреты героев (когда будет CP-A4)
+  res: 0.4,           // ресурсы на карте
+  town: 1.3,          // замок города
+  unitMap: 1.08,      // существа на карте приключений
+  unitCombat: 1.05,   // существа на гексах боя
+  unitPortrait: 0.98, // портреты/иконки очереди/найма/окна героя/панорамы
+  portrait: 1.1       // портреты героев
+};
+
+const UNIT_ASSET_KEYS = {
+  spearman: 'unit.spearman',
+  archer: 'unit.archer',
+  swordsman: 'unit.swordsman',
+  griffin: 'unit.griffin'
 };
 
 /**
@@ -449,10 +458,51 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
  * @param {number} cy
  * @param {number} size Диаметр/масштаб (~36-44 на карте, ~R*1.6 в бою)
  * @param {1 | -1} facing 1 = вправо, -1 = влево
- * @param {{ side?: 'attacker'|'defender', defending?: boolean }} [opts]
+ * @param {{ side?: 'attacker'|'defender', defending?: boolean, context?: 'map'|'combat'|'portrait' }} [opts]
  */
 export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {}) {
   const s = size / 40;
+  const assetKey = UNIT_ASSET_KEYS[creatureId];
+  if (assetKey) {
+    const scale = opts.context === 'combat'
+      ? ASSET_SCALE.unitCombat
+      : opts.context === 'map'
+        ? ASSET_SCALE.unitMap
+        : ASSET_SCALE.unitPortrait;
+    const drawSize = size * scale;
+    if (opts.context === 'combat' || opts.context === 'map') {
+      c.save();
+      c.translate(cx, cy);
+      c.fillStyle = opts.context === 'combat'
+        ? (opts.side === 'defender' ? 'rgba(30, 58, 138, 0.45)' : 'rgba(127, 29, 29, 0.42)')
+        : 'rgba(10, 8, 6, 0.3)';
+      c.beginPath();
+      c.ellipse(0, drawSize * 0.39, drawSize * (creatureId === 'griffin' ? 0.36 : 0.28), drawSize * 0.09, 0, 0, Math.PI * 2);
+      c.fill();
+      if (opts.context === 'combat') {
+        c.strokeStyle = opts.side === 'defender' ? 'rgba(96, 165, 250, 0.85)' : 'rgba(248, 113, 113, 0.8)';
+        c.lineWidth = Math.max(1.2, drawSize * 0.032);
+        c.stroke();
+      }
+      c.restore();
+    }
+    if (drawAsset(c, assetKey, cx, cy, drawSize, facing)) {
+      if (opts.defending) {
+        c.save();
+        c.translate(cx, cy);
+        c.scale(facing * s, s);
+        c.fillStyle = '#3b82f6';
+        c.strokeStyle = '#eff6ff';
+        c.lineWidth = 1.3;
+        c.beginPath();
+        c.moveTo(-15, -15); c.lineTo(-8, -15); c.lineTo(-8, -9); c.quadraticCurveTo(-11.5, -5, -15, -9); c.closePath();
+        c.fill(); c.stroke();
+        c.restore();
+      }
+      return;
+    }
+  }
+
   const isEnemy = opts.side === 'defender';
   const clothMain = isEnemy
     ? ({ spearman: '#64748b', archer: '#1f6f5b', swordsman: '#2563eb', griffin: '#7c3aed' }[creatureId] ?? '#475569')

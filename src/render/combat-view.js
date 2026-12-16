@@ -628,7 +628,8 @@ export class CombatView {
       const facing = u.side === 'attacker' ? 1 : -1;
       drawUnitSprite(c, u.creatureId, drawX, drawY - R * 0.06, spriteSize, facing, {
         side: u.side,
-        defending: !!u.defending
+        defending: !!u.defending,
+        context: 'combat'
       });
 
       // Иконка штрафа −50% в углу доступной вплотную цели

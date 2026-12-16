@@ -140,7 +140,12 @@ function hud() {
   const c = calendar(state.day), h = hero(), r = player0().resources;
   $('cal').textContent = `День ${c.dayOfWeek} · нед. ${c.week} · мес. ${c.month}`;
   $('mp').textContent = `Ходы: ${h.movementPoints}/${h.movementMax}`;
-  $('res').textContent = RESOURCE_IDS.map(id => `${RESOURCES[id].short}: ${r[id]}`).join(' · ');
+  const resEl = $('res');
+  resEl.replaceChildren(...RESOURCE_IDS.map((id) => {
+    const item = document.createElement('span');
+    item.textContent = `${RESOURCES[id].short}: ${r[id]}`;
+    return item;
+  }));
 }
 
 function setPending(p) {

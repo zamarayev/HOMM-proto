@@ -720,6 +720,7 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
  * @param {string} [bannerColor]
  */
 export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
+  if (drawAsset(c, 'portrait.default', cx, cy, size * ASSET_SCALE.portrait)) return;
   const s = size / 48;
   c.save();
   c.translate(cx, cy);
@@ -976,6 +977,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
  * @param {number} size
  */
 export function drawPrimarySkillIcon(c, skill, size = 28) {
+  if (drawAsset(c, 'skill.' + skill, size / 2, size / 2, size)) return;
   const s = size / 28;
   c.save();
   c.translate(size / 2, size / 2);

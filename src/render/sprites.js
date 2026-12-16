@@ -348,6 +348,8 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
  * @param {number} swayPhase
  */
 export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0) {
+  const cxT = px + T / 2, cyT = py + T / 2;
+  if (drawAsset(c, 'town.castle', cxT, cyT, T * ASSET_SCALE.town)) return;
   const s = T / 48;
   c.save();
   c.translate(px + T / 2, py + T / 2);

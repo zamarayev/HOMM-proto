@@ -3,15 +3,15 @@
 // Постоянные значения хранятся здесь; временный Scale Tuner (?tune=1) переопределяет их только в памяти на время настройки.
 
 export const DEFAULT_SCALE_CONFIG = Object.freeze({
-  resourceMap: 0.4,   // ресурсы на карте приключений (исходный ASSET_SCALE.res)
-  mineMap: 1.15,      // шахты и производственные объекты (исходный ASSET_SCALE.mine)
-  townMap: 1.3,       // замки и городские объекты на карте (исходный ASSET_SCALE.town)
-  heroMap: 1.0,       // герои на карте (процедурный масштаб T / 48)
-  unitMap: 1.08,      // отряды на карте приключений (исходный ASSET_SCALE.unitMap)
-  unitCombat: 1.05,   // существа на поле боя (исходный ASSET_SCALE.unitCombat)
-  unitPortrait: 0.98, // портреты существ в UI и очереди (исходный ASSET_SCALE.unitPortrait)
-  heroPortrait: 1.1,  // портреты героев в UI (исходный ASSET_SCALE.portrait)
-  townPanorama: 1.0   // масштаб архитектуры на панораме города
+  resourceMap: 0.3,
+  mineMap: 1.55,
+  townMap: 3.5,
+  heroMap: 0.85,
+  unitMap: 0.98,
+  unitCombat: 2.0,
+  unitPortrait: 0.98,
+  heroPortrait: 1.1,
+  townPanorama: 1.15
 });
 
 /** Базовые геометрические множители привязки к клетке/гексу (зафиксированы централизованно). */

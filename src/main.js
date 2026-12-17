@@ -29,7 +29,6 @@ import { CombatView } from './render/combat-view.js';
 import { HeroView } from './render/hero-view.js';
 import { onAssetReady } from './render/assets.js';
 import { drawHeroPortrait, drawUnitSprite } from './render/sprites.js';
-import { initScaleTuner } from './render/scale-tuner.js';
 import { sfx } from './audio/sfx.js';
 
 function newGame() {
@@ -297,7 +296,11 @@ function requestRedraw() {
 
 onAssetReady(requestRedraw);
 addEventListener('homm-asset-loaded', requestRedraw);
-initScaleTuner({ onChange: requestRedraw });
+if (typeof location === 'object' && new URLSearchParams(location.search).get('tune') === '1') {
+  import('./render/scale-tuner.js')
+    .then(({ initScaleTuner }) => initScaleTuner({ onChange: requestRedraw }))
+    .catch(() => {});
+}
 
 function buildEnemyArmy(monster) {
   const def = CREATURES[monster.creatureId];

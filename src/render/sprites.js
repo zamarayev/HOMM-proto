@@ -1005,24 +1005,32 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   c.fillStyle = ground;
   c.fillRect(0, h * 0.55, w, h * 0.45);
 
-  // Здания и передний план масштабируются централизованным коэффициентом townPanorama относительно центра панорамы.
+  // Здания и передний план масштабируются централизованным коэффициентом townPanorama относительно опорного горизонта.
   const panoScale = getScale('townPanorama');
+  const baseH = panoScale > 1 ? h / panoScale : h;
   const panoCx = w * 0.5;
   const panoCy = h * 0.68;
+  const baseCy = baseH * 0.68;
+  const clampX = (frac, halfW = 26) => {
+    const d = w * frac - panoCx;
+    const maxD = Math.max(0, (w * 0.5 - 4) / panoScale - halfW);
+    return panoCx + Math.sign(d) * Math.min(Math.abs(d), maxD);
+  };
   c.save();
   c.translate(panoCx, panoCy);
   c.scale(panoScale, panoScale);
-  c.translate(-panoCx, -panoCy);
+  c.translate(-panoCx, -baseCy);
 
   // Дорога к городу и пруд спереди слева
+  const pondCx = clampX(0.16, w * 0.14);
   c.fillStyle = isTower ? '#0284c7' : '#24486e';
-  c.beginPath(); c.ellipse(w * 0.16, h * 0.87, w * 0.15, h * 0.09, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(pondCx, baseH * 0.87, w * 0.15, baseH * 0.09, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = isTower ? '#94a3b8' : '#b99b6a';
   c.beginPath();
-  c.moveTo(w * 0.44, h * 0.76);
-  c.lineTo(w * 0.56, h * 0.76);
-  c.lineTo(w * 0.64, h);
-  c.lineTo(w * 0.38, h);
+  c.moveTo(w * 0.44, baseH * 0.76);
+  c.lineTo(w * 0.56, baseH * 0.76);
+  c.lineTo(w * 0.64, baseH);
+  c.lineTo(w * 0.38, baseH);
   c.closePath();
   c.fill();
 
@@ -1034,7 +1042,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
     hitboxes.push({
       id,
       x: panoCx + (x - panoCx) * panoScale,
-      y: panoCy + (y - panoCy) * panoScale,
+      y: panoCy + (y - baseCy) * panoScale,
       w: bw * panoScale,
       h: bh * panoScale
     });
@@ -1042,7 +1050,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 1. Гнездовье грифонов (высокая скала справа на дальнем плане)
   if (buildings.dwelling_griffin) {
-    const gx = w * 0.82, gy = h * 0.44;
+    const gx = clampX(0.82, 28), gy = baseH * 0.44;
     c.fillStyle = isTower ? '#64748b' : '#6b635b';
     c.beginPath();
     c.moveTo(gx - 28, gy + 36); c.lineTo(gx - 18, gy - 26); c.lineTo(gx + 16, gy - 28); c.lineTo(gx + 28, gy + 36);
@@ -1055,7 +1063,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 2. Стрельбище (слева за стеной)
   if (buildings.dwelling_archer) {
-    const ax = w * 0.15, ay = h * 0.62;
+    const ax = clampX(0.15, 34), ay = baseH * 0.62;
     c.fillStyle = isTower ? '#cbd5e1' : '#7c4d27';
     c.fillRect(ax - 20, ay - 18, 40, 26); c.strokeRect(ax - 20, ay - 18, 40, 26);
     c.fillStyle = isTower ? '#0284c7' : '#15803d';
@@ -1069,7 +1077,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   // 3. Ратуша / Магистрат / Капитолий (главное административное здание в центре)
   const hallTier = buildings.capitol ? 4 : buildings.city_hall ? 3 : buildings.town_hall ? 2 : 1;
   const hallId = hallTier === 4 ? 'capitol' : hallTier === 3 ? 'city_hall' : hallTier === 2 ? 'town_hall' : 'village_hall';
-  const hx = w * 0.5, hy = h * 0.58;
+  const hx = panoCx, hy = baseH * 0.58;
   const hw = 44 + hallTier * 10;
   const hh = 24 + hallTier * 7;
   c.fillStyle = hallTier >= 2 || isTower ? wallLight : '#9c6b43';
@@ -1094,7 +1102,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 4. Оружейная палата (справа в глубине)
   if (buildings.dwelling_swordsman) {
-    const sx = w * 0.72, sy = h * 0.62;
+    const sx = clampX(0.72, 26), sy = baseH * 0.62;
     c.fillStyle = isTower ? '#cbd5e1' : '#94a3b8';
     c.fillRect(sx - 24, sy - 24, 48, 30); c.strokeRect(sx - 24, sy - 24, 48, 30);
     c.fillStyle = isTower ? '#1d4ed8' : '#1e3a8a';
@@ -1105,12 +1113,14 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 5. Частокол / Цитадель (стена и башни перед ратушей)
   if (buildings.fort || buildings.citadel) {
-    const wy = h * 0.72;
+    const wy = baseH * 0.72;
     const isCitadel = !!buildings.citadel;
+    const wallLeft = clampX(0.28, 13);
+    const wallRight = clampX(0.72, 13);
     c.fillStyle = isTower ? '#cbd5e1' : (isCitadel ? '#b8ad99' : '#7c4d27');
-    c.fillRect(w * 0.28, wy - 14, w * 0.44, 18);
-    c.strokeRect(w * 0.28, wy - 14, w * 0.44, 18);
-    for (const tx of [w * 0.28, w * 0.72]) {
+    c.fillRect(wallLeft, wy - 14, wallRight - wallLeft, 18);
+    c.strokeRect(wallLeft, wy - 14, wallRight - wallLeft, 18);
+    for (const tx of [wallLeft, wallRight]) {
       c.fillStyle = isTower ? '#e2e8f0' : (isCitadel ? '#cfc2aa' : '#8b5a2b');
       c.fillRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
       c.strokeRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
@@ -1123,14 +1133,14 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
     }
     // Ворота
     c.fillStyle = '#291a0f';
-    c.beginPath(); c.arc(w * 0.5, wy - 2, 10, Math.PI, 0); c.lineTo(w * 0.5 + 10, wy + 4); c.lineTo(w * 0.5 - 10, wy + 4); c.closePath();
+    c.beginPath(); c.arc(panoCx, wy - 2, 10, Math.PI, 0); c.lineTo(panoCx + 10, wy + 4); c.lineTo(panoCx - 10, wy + 4); c.closePath();
     c.fill(); c.stroke();
-    reg(isCitadel ? 'citadel' : 'fort', w * 0.27, wy - 44, w * 0.46, 48);
+    reg(isCitadel ? 'citadel' : 'fort', wallLeft - 13, wy - 44, (wallRight - wallLeft) + 26, 48);
   }
 
   // 6. Казарма копейщиков (передний план слева)
   if (buildings.dwelling_spearman) {
-    const kx = w * 0.34, ky = h * 0.82;
+    const kx = clampX(0.34, 25), ky = baseH * 0.82;
     c.fillStyle = wallStone;
     c.fillRect(kx - 22, ky - 18, 44, 22); c.strokeRect(kx - 22, ky - 18, 44, 22);
     c.fillStyle = isTower ? '#1e40af' : '#991b1b';
@@ -1142,7 +1152,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 7. Трактир (передний план справа от ворот)
   if (buildings.tavern) {
-    const tx = w * 0.67, ty = h * 0.83;
+    const tx = clampX(0.67, 21), ty = baseH * 0.83;
     c.fillStyle = '#8b5a2b';
     c.fillRect(tx - 18, ty - 16, 36, 20); c.strokeRect(tx - 18, ty - 16, 36, 20);
     c.fillStyle = '#4d3319';
@@ -1156,7 +1166,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
 
   // 8. Рынок (торговые шатры справа)
   if (buildings.marketplace) {
-    const mx = w * 0.85, my = h * 0.84;
+    const mx = clampX(0.85, 21), my = baseH * 0.84;
     for (const ox of [-11, 11]) {
       c.fillStyle = '#e8dcc0';
       c.fillRect(mx + ox - 8, my - 10, 16, 12); c.strokeRect(mx + ox - 8, my - 10, 16, 12);

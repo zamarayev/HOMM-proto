@@ -7,6 +7,7 @@ import { BUILDINGS, BUILDING_ORDER, townDailyGold } from '../data/buildings.js';
 import { CREATURES } from '../data/creatures.js';
 import { canBuild, canRecruit, maxRecruitCount, recruitCost } from '../core/town.js';
 import { drawHeroPortrait, drawResourceSprite, drawTownPanorama, drawUnitSprite } from './sprites.js';
+import { getScale } from './scale-config.js';
 
 /**
  * Создаёт HiDPI-миниатюру Canvas.
@@ -76,10 +77,15 @@ export class TownView {
     this.render();
   }
 
+  getPanoramaHeight() {
+    const panoScale = getScale('townPanorama');
+    return panoScale > 1 ? Math.round(156 * panoScale) : 156;
+  }
+
   paintPanorama(town) {
     if (!this.panoCanvas) return;
     const w = Math.max(280, this.panoCanvas.clientWidth || this.root.clientWidth - 20 || 340);
-    const h = 156;
+    const h = this.getPanoramaHeight();
     const dpr = window.devicePixelRatio || 1;
     this.panoCanvas.width = Math.round(w * dpr);
     this.panoCanvas.height = Math.round(h * dpr);
@@ -125,7 +131,7 @@ export class TownView {
     panoWrap.className = 'town-pano-wrap';
     const pano = document.createElement('canvas');
     pano.className = 'town-panorama';
-    pano.style.height = '156px';
+    pano.style.height = `${this.getPanoramaHeight()}px`;
     pano.setAttribute('aria-label', 'Панорама города');
     this.panoCanvas = pano;
     pano.addEventListener('pointerup', e => {

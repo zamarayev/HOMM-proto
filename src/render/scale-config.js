@@ -34,7 +34,14 @@ export const SCALE_CATEGORIES = Object.freeze([
     note: 'Расширен вниз (от 0.25), так как исходный масштаб равен 0.40'
   },
   { key: 'mineMap', label: 'Шахты', min: 0.5, max: 2.0, step: 0.05 },
-  { key: 'townMap', label: 'Замки на карте', min: 0.5, max: 2.0, step: 0.05 },
+  {
+    key: 'townMap',
+    label: 'Замки на карте',
+    min: 0.5,
+    max: 3.5,
+    step: 0.05,
+    note: 'Повышен до 3.50 для компенсации прозрачных полей в buildings.png'
+  },
   { key: 'heroMap', label: 'Герои на карте', min: 0.5, max: 2.0, step: 0.05 },
   { key: 'unitMap', label: 'Отряды на карте', min: 0.5, max: 2.0, step: 0.05 },
   { key: 'unitCombat', label: 'Существа в бою', min: 0.5, max: 2.0, step: 0.05 },
@@ -58,9 +65,9 @@ export const SCALE_CATEGORIES = Object.freeze([
     key: 'townPanorama',
     label: 'Панорама города',
     min: 0.65,
-    max: 1.5,
+    max: 2.5,
     step: 0.05,
-    note: 'Диапазон 0.65–1.50 сохраняет постройки в границах 156px'
+    note: 'Высота панорамы расширяется автоматически при масштабе > 1.00 без обрезки крыш'
   }
 ]);
 

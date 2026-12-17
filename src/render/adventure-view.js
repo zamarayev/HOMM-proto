@@ -35,13 +35,24 @@ export class AdventureView {
     this.animTime = 0;
     this.lastAmbientTick = 0;
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.debugTap = typeof location === 'object' && new URLSearchParams(location.search).get('debug') === '1';
+    /** @type {{ sx: number, sy: number, tx: number, ty: number, until: number } | null} */
+    this.debugMarker = null;
+    this._resizeRaf = 0;
+    /** @type {ResizeObserver | null} */
+    this._ro = null;
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
     this.onPan = () => {};
-    this.bind(); this.resize();
+    this.bind(); this.resize(); this.observeResize();
     const loop = (now) => {
-      const hasActive = this.popups.length > 0 || this.heroMoving;
+      if (this.debugMarker && now >= this.debugMarker.until) {
+        this.debugMarker = null;
+        this.dirty = true;
+      }
+      const markerActive = this.debugMarker !== null && now < this.debugMarker.until;
+      const hasActive = this.popups.length > 0 || this.heroMoving || markerActive;
       if (!this.reducedMotion && (hasActive || now - this.lastAmbientTick > 110)) {
         this.animTime = now * 0.004;
         this.lastAmbientTick = now;
@@ -51,6 +62,29 @@ export class AdventureView {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+  observeResize() {
+    if (typeof ResizeObserver !== 'function') return;
+    this._ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden) return;
+      if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
+      this._resizeRaf = requestAnimationFrame(() => {
+        this._resizeRaf = 0;
+        this.resize();
+      });
+    });
+    this._ro.observe(this.cv);
+  }
+  destroy() {
+    if (this._ro) {
+      this._ro.disconnect();
+      this._ro = null;
+    }
+    if (this._resizeRaf) {
+      cancelAnimationFrame(this._resizeRaf);
+      this._resizeRaf = 0;
+    }
   }
   getZoomBounds() {
     const m = this.getState().map;
@@ -62,12 +96,29 @@ export class AdventureView {
     return { minTile, maxTile };
   }
   resize() {
+    const w = this.cv.clientWidth;
+    const h = this.cv.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    // Сохраняем мировую точку центра экрана до изменения размеров
+    const hadSize = this.w > 0 && this.h > 0 && this.tile > 0;
+    const worldCenterX = hadSize ? (this.cam.x + this.w / 2) / this.tile : 0;
+    const worldCenterY = hadSize ? (this.cam.y + this.h / 2) / this.tile : 0;
+
     this.dpr = window.devicePixelRatio || 1;
-    this.w = this.cv.clientWidth; this.h = this.cv.clientHeight;
-    this.cv.width = Math.round(this.w * this.dpr); this.cv.height = Math.round(this.h * this.dpr);
+    this.w = w; this.h = h;
+    this.cv.width = Math.round(w * this.dpr);
+    this.cv.height = Math.round(h * this.dpr);
+
     const { minTile, maxTile } = this.getZoomBounds();
     this.tile = Math.max(minTile, Math.min(maxTile, this.tile));
-    this.clamp(); this.dirty = true;
+    if (hadSize) {
+      this.cam.x = worldCenterX * this.tile - this.w / 2;
+      this.cam.y = worldCenterY * this.tile - this.h / 2;
+    }
+    this.clamp();
+    this.dirty = false;
+    this.draw();
   }
   clamp() {
     const m = this.getState().map, ww = m.width * this.tile, wh = m.height * this.tile;
@@ -158,9 +209,11 @@ export class AdventureView {
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         if (lastPinchDist > 4 && dist > 4) {
           const r = cv.getBoundingClientRect();
-          const mx = (pts[0].x + pts[1].x) / 2 - r.left;
-          const my = (pts[0].y + pts[1].y) / 2 - r.top;
-          this.setZoomAt(this.tile * (dist / lastPinchDist), mx, my);
+          if (r.width > 0 && r.height > 0) {
+            const mx = ((pts[0].x + pts[1].x) / 2 - r.left) * (this.w / r.width);
+            const my = ((pts[0].y + pts[1].y) / 2 - r.top) * (this.h / r.height);
+            this.setZoomAt(this.tile * (dist / lastPinchDist), mx, my);
+          }
         }
         lastPinchDist = dist;
         this.onPan();
@@ -191,8 +244,15 @@ export class AdventureView {
       }
       if (wasTap) {
         const r = cv.getBoundingClientRect();
-        const tx = Math.floor((e.clientX - r.left + this.cam.x) / this.tile);
-        const ty = Math.floor((e.clientY - r.top + this.cam.y) / this.tile);
+        if (r.width <= 0 || r.height <= 0) return;
+        const sx = (e.clientX - r.left) * (this.w / r.width);
+        const sy = (e.clientY - r.top) * (this.h / r.height);
+        const tx = Math.floor((sx + this.cam.x) / this.tile);
+        const ty = Math.floor((sy + this.cam.y) / this.tile);
+        if (this.debugTap) {
+          this.debugMarker = { sx, sy, tx, ty, until: performance.now() + 600 };
+          this.dirty = true;
+        }
         const m = this.getState().map;
         if (tx >= 0 && ty >= 0 && tx < m.width && ty < m.height) this.onTap(tx, ty);
       }
@@ -203,8 +263,11 @@ export class AdventureView {
     cv.addEventListener('wheel', e => {
       e.preventDefault();
       const r = cv.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      this.setZoomAt(this.tile * factor, e.clientX - r.left, e.clientY - r.top);
+      const mx = (e.clientX - r.left) * (this.w / r.width);
+      const my = (e.clientY - r.top) * (this.h / r.height);
+      this.setZoomAt(this.tile * factor, mx, my);
       this.onPan();
     }, { passive: false });
   }
@@ -528,7 +591,7 @@ export class AdventureView {
         this.drawMonster(c, o, px, py, T);
       } else if (o.type === 'town') {
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
-        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase);
+        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
       }
     }
 
@@ -554,9 +617,56 @@ export class AdventureView {
     for (const h of st.heroes) {
       const cx = h.x * T + T / 2 - cam.x, cy = h.y * T + T / 2 - cam.y;
       const phase = this.heroMoving ? this.animTime * 4 : this.animTime * 0.7;
-      drawHeroSprite(c, cx, cy, T, this.heroFacing, ownerFlagColor(h.owner), phase);
+      drawHeroSprite(c, cx, cy, T, this.heroFacing, ownerFlagColor(h.owner), phase, h.gender);
     }
 
     this.drawPopups(c, T, cam, now);
+    if (this.debugTap && this.debugMarker && now < this.debugMarker.until) {
+      this.drawDebugTap(c, T, cam, this.debugMarker);
+    }
+  }
+
+  /**
+   * Временный оверлей диагностики тапов (активен только при ?debug=1).
+   * @param {CanvasRenderingContext2D} c
+   * @param {number} T @param {any} cam
+   * @param {{ sx: number, sy: number, tx: number, ty: number }} marker
+   */
+  drawDebugTap(c, T, cam, marker) {
+    c.save();
+    // Контур целевого тайла
+    const px = marker.tx * T - cam.x;
+    const py = marker.ty * T - cam.y;
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 2;
+    c.setLineDash([4, 3]);
+    c.strokeRect(px + 1, py + 1, T - 2, T - 2);
+    c.setLineDash([]);
+
+    // Перекрестие в точке физического тапа
+    c.strokeStyle = '#fde047';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(marker.sx - 12, marker.sy); c.lineTo(marker.sx + 12, marker.sy);
+    c.moveTo(marker.sx, marker.sy - 12); c.lineTo(marker.sx, marker.sy + 12);
+    c.stroke();
+    c.fillStyle = '#38bdf8';
+    c.beginPath(); c.arc(marker.sx, marker.sy, 3, 0, Math.PI * 2); c.fill();
+
+    const label = `(${marker.tx},${marker.ty}) ${Math.round(marker.sx)},${Math.round(marker.sy)}`;
+    c.font = 'bold 11px monospace';
+    const tw = c.measureText(label).width + 10;
+    const lx = Math.max(4, Math.min(this.w - tw - 4, marker.sx - tw / 2));
+    const ly = Math.max(4, marker.sy - 28);
+    c.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 1.2;
+    roundRectPath(c, lx, ly, tw, 18, 4);
+    c.fill(); c.stroke();
+    c.fillStyle = '#f8fafc';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(label, lx + tw / 2, ly + 9.5);
+    c.restore();
   }
 }

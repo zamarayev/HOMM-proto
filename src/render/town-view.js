@@ -72,6 +72,7 @@ export class TownView {
   /** @param {string} townId */
   open(townId) {
     this.townId = townId;
+    this.root.scrollTop = 0;
     this.render();
   }
 
@@ -86,7 +87,7 @@ export class TownView {
     const ctx = this.panoCanvas.getContext('2d');
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.hitboxes = drawTownPanorama(ctx, w, h, town.buildings ?? {}, '#d9483b');
+      this.hitboxes = drawTownPanorama(ctx, w, h, town.buildings ?? {}, '#d9483b', town.faction ?? 'castle');
     }
   }
 
@@ -98,6 +99,7 @@ export class TownView {
     const player = st.players.find((/** @type {any} */ p, /** @type {number} */ i) => (p.id ?? i) === town.owner) ?? st.players[0];
     const hero = st.heroes.find((/** @type {any} */ h) => h.owner === town.owner && h.x === town.x && h.y === town.y) ?? null;
 
+    const prevScroll = this.root.scrollTop;
     this.root.innerHTML = '';
 
     // Шапка города
@@ -123,6 +125,7 @@ export class TownView {
     panoWrap.className = 'town-pano-wrap';
     const pano = document.createElement('canvas');
     pano.className = 'town-panorama';
+    pano.style.height = '156px';
     pano.setAttribute('aria-label', 'Панорама города');
     this.panoCanvas = pano;
     pano.addEventListener('pointerup', e => {
@@ -175,7 +178,7 @@ export class TownView {
     const armyHead = document.createElement('div');
     armyHead.className = 'army-head';
     if (hero) {
-      armyHead.append(createSpriteCanvas(38, 38, (c) => drawHeroPortrait(c, 19, 19, 36, '#b91c1c'), 'hero-avatar'));
+      armyHead.append(createSpriteCanvas(38, 38, (c) => drawHeroPortrait(c, 19, 19, 36, '#b91c1c', hero.gender), 'hero-avatar'));
     }
     const armyTitle = document.createElement('h3');
     armyTitle.style.flex = '1';
@@ -355,6 +358,7 @@ export class TownView {
     buildSec.append(buildTitle, buildList);
     this.root.append(buildSec);
 
+    this.root.scrollTop = prevScroll;
     requestAnimationFrame(() => this.paintPanorama(town));
   }
 }

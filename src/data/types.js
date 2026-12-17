@@ -8,6 +8,7 @@ import { TERRAIN } from './terrain.js';
 /**
  * @typedef {Object} Hero
  * @property {string} id @property {string} name @property {number} owner
+ * @property {'male'|'female'} [gender]
  * @property {number} x @property {number} y
  * @property {number} attack @property {number} defense @property {number} power @property {number} knowledge
  * @property {number} movementMax @property {number} movementPoints

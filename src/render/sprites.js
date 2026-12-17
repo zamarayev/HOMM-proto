@@ -20,6 +20,39 @@ const UNIT_ASSET_KEYS = {
   griffin: 'unit.griffin'
 };
 
+/** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
+const extraAtlasCache = new Map();
+
+/**
+ * Отрисовка дополнительного кадра из загруженного PNG-атласа с уведомлением о загрузке.
+ * @param {CanvasRenderingContext2D} c
+ * @param {string} src
+ * @param {number} fx @param {number} fy @param {number} fw @param {number} fh
+ * @param {number} cx @param {number} cy @param {number} size
+ * @param {1 | -1} [facing=1]
+ */
+function drawExtraAtlas(c, src, fx, fy, fw, fh, cx, cy, size, facing = 1) {
+  if (typeof Image === 'undefined') return false;
+  let entry = extraAtlasCache.get(src);
+  if (!entry) {
+    const img = new Image();
+    entry = { img, ok: false };
+    img.onload = () => {
+      entry.ok = true;
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('homm-asset-loaded'));
+    };
+    img.src = src;
+    extraAtlasCache.set(src, entry);
+  }
+  if (!entry.ok) return false;
+  c.save();
+  c.translate(cx, cy);
+  c.scale(facing, 1);
+  c.drawImage(entry.img, fx, fy, fw, fh, -size / 2, -size / 2, size, size);
+  c.restore();
+  return true;
+}
+
 /**
  * Рисует скруглённый прямоугольник (совместимо со старыми WebView без ctx.roundRect).
  * @param {CanvasRenderingContext2D} c
@@ -372,10 +405,16 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
  * @param {string} flagColor
  * @param {Record<string, boolean>} buildings
  * @param {number} swayPhase
+ * @param {string} [faction]
  */
-export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0) {
+export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0, faction = 'castle') {
   const cxT = px + T / 2, cyT = py + T / 2;
-  if (drawAsset(c, 'town.castle', cxT, cyT, T * ASSET_SCALE.town)) return;
+  const isTower = faction && faction !== 'castle';
+  if (isTower) {
+    if (drawExtraAtlas(c, '/assets/atlas/buildings.png', 1024, 768, 256, 256, cxT, cyT, T * ASSET_SCALE.town)) return;
+  } else {
+    if (drawAsset(c, 'town.castle', cxT, cyT, T * ASSET_SCALE.town)) return;
+  }
   const s = T / 48;
   c.save();
   c.translate(px + T / 2, py + T / 2);
@@ -391,16 +430,16 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
   // Донжон / Ратуша сзади по центру
   const hasCitadel = !!buildings.citadel;
   const hasTownHall = !!buildings.town_hall;
-  const keepH = hasCitadel ? 26 : 20;
-  c.fillStyle = '#c8bca6';
+  const keepH = hasCitadel ? 26 : (isTower ? 24 : 20);
+  c.fillStyle = isTower ? '#dbeafe' : '#c8bca6';
   c.fillRect(-10, 14 - keepH, 20, keepH);
   c.strokeRect(-10, 14 - keepH, 20, keepH);
 
   // Крыша донжона
-  c.fillStyle = hasTownHall ? '#b45309' : '#8f2d2d';
+  c.fillStyle = isTower ? '#1d4ed8' : (hasTownHall ? '#b45309' : '#8f2d2d');
   c.beginPath();
   c.moveTo(-12, 14 - keepH);
-  c.lineTo(0, 4 - keepH);
+  c.lineTo(0, (isTower ? 1 : 4) - keepH);
   c.lineTo(12, 14 - keepH);
   c.closePath();
   c.fill(); c.stroke();
@@ -420,19 +459,19 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
   }
 
   // Крепостная стена
-  c.fillStyle = '#ddd1ba';
+  c.fillStyle = isTower ? '#e2e8f0' : '#ddd1ba';
   c.fillRect(-17, 2, 34, 15); c.strokeRect(-17, 2, 34, 15);
   // Зубцы на стене
   for (let bx = -13; bx <= 10; bx += 6) {
-    c.fillStyle = '#ddd1ba';
+    c.fillStyle = isTower ? '#e2e8f0' : '#ddd1ba';
     c.fillRect(bx, -1, 4, 3); c.strokeRect(bx, -1, 4, 3);
   }
 
   // Левая и правая угловые башни
   for (const tx of [-19, 11]) {
-    c.fillStyle = '#cfc2aa';
+    c.fillStyle = isTower ? '#cbd5e1' : '#cfc2aa';
     c.fillRect(tx, -5, 8, 22); c.strokeRect(tx, -5, 8, 22);
-    c.fillStyle = '#8f2d2d';
+    c.fillStyle = isTower ? '#2563eb' : '#8f2d2d';
     c.beginPath();
     c.moveTo(tx - 1.5, -5); c.lineTo(tx + 4, -13); c.lineTo(tx + 9.5, -5); c.closePath();
     c.fill(); c.stroke();
@@ -706,10 +745,12 @@ export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {
  * @param {1 | -1} facing
  * @param {string} flagColor
  * @param {number} phase Анимация покачивания/галопа
+ * @param {'male'|'female'} [gender]
  */
-export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
+export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0, gender = 'male') {
   const s = T / 48;
   const bob = Math.sin(phase) * 1.1;
+  const isFemale = gender === 'female';
   c.save();
   c.translate(cx, cy + bob);
   c.scale(facing * s, s);
@@ -717,7 +758,7 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
   // Подсветка и тень героя
   c.fillStyle = 'rgba(0, 0, 0, 0.42)';
   c.beginPath(); c.ellipse(0, 15 - bob, 16, 5.5, 0, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+  c.strokeStyle = isFemale ? 'rgba(56, 189, 248, 0.78)' : 'rgba(250, 204, 21, 0.72)';
   c.lineWidth = 1.6;
   c.beginPath(); c.ellipse(0, 14 - bob, 16.5, 6, 0, 0, Math.PI * 2); c.stroke();
 
@@ -727,52 +768,70 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
   c.lineCap = 'round';
 
   // Хвост коня
-  c.fillStyle = '#291c12';
+  c.fillStyle = isFemale ? '#1c1917' : '#291c12';
   c.beginPath(); c.moveTo(-12, 3); c.quadraticCurveTo(-19, 4, -17, 12); c.lineTo(-12, 9); c.closePath(); c.fill(); c.stroke();
 
   // Ноги коня
-  c.fillStyle = '#d6c7b2';
+  c.fillStyle = isFemale ? '#6b3e26' : '#d6c7b2';
   c.fillRect(-10, 7, 3.2, 7); c.strokeRect(-10, 7, 3.2, 7);
   c.fillRect(6, 7, 3.2, 7); c.strokeRect(6, 7, 3.2, 7);
 
-  // Тело коня и попона цвета игрока
-  c.fillStyle = '#ede3d2';
+  // Тело коня и попона
+  c.fillStyle = isFemale ? '#7c4a2d' : '#ede3d2';
   c.beginPath(); c.ellipse(-1, 4, 12, 6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = flagColor;
+  c.fillStyle = isFemale ? '#0f766e' : flagColor;
   c.beginPath(); c.moveTo(-9, 0); c.lineTo(6, 0); c.lineTo(5, 7); c.lineTo(-8, 7); c.closePath(); c.fill(); c.stroke();
 
   // Шея и голова коня
-  c.fillStyle = '#ede3d2';
+  c.fillStyle = isFemale ? '#7c4a2d' : '#ede3d2';
   c.beginPath();
   c.moveTo(6, 3); c.lineTo(10, -7); c.lineTo(16, -5); c.lineTo(15, -1); c.lineTo(9, 4); c.closePath();
   c.fill(); c.stroke();
   // Грива
-  c.fillStyle = '#4a3525';
+  c.fillStyle = isFemale ? '#27170e' : '#4a3525';
   c.beginPath(); c.moveTo(6, 0); c.lineTo(9, -7); c.lineTo(11, -5); c.lineTo(8, 1); c.closePath(); c.fill();
 
   // Развевающийся плащ всадника
-  c.fillStyle = flagColor;
+  c.fillStyle = isFemale ? '#0d9488' : flagColor;
   c.beginPath();
   c.moveTo(-2, -9); c.quadraticCurveTo(-13, -7, -15, 1); c.lineTo(-5, 1); c.closePath();
   c.fill(); c.stroke();
 
-  // Всадник в золотых латах
-  c.fillStyle = '#d4af37';
-  c.beginPath(); c.moveTo(-5, 2); c.lineTo(-4, -9); c.lineTo(4, -9); c.lineTo(5, 2); c.closePath(); c.fill(); c.stroke();
+  if (isFemale) {
+    // Всадница Настенька: изумрудно-серебряная кираса, золотая коса и диадема
+    c.fillStyle = '#15803d';
+    c.beginPath(); c.moveTo(-4.5, 2); c.lineTo(-3.5, -9); c.lineTo(3.5, -9); c.lineTo(4.5, 2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#cbd5e1';
+    c.fillRect(-3.5, -7, 7, 3.2);
+    // Золотистые волосы / коса назад
+    c.fillStyle = '#facc15';
+    c.beginPath(); c.moveTo(-2, -13); c.quadraticCurveTo(-8, -11, -10, -4); c.lineTo(-6, -3); c.closePath(); c.fill(); c.stroke();
+    // Лицо и диадема
+    c.fillStyle = '#f4c7a1';
+    c.beginPath(); c.arc(0.5, -13, 4, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.beginPath(); c.arc(0.5, -14.8, 4.2, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#38bdf8';
+    c.fillRect(-0.5, -17, 2.2, 2);
+  } else {
+    // Всадник в золотых латах
+    c.fillStyle = '#d4af37';
+    c.beginPath(); c.moveTo(-5, 2); c.lineTo(-4, -9); c.lineTo(4, -9); c.lineTo(5, 2); c.closePath(); c.fill(); c.stroke();
 
-  // Шлем всадника
-  c.fillStyle = '#e5e7eb';
-  c.beginPath(); c.arc(0, -13, 4.5, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = '#facc15';
-  c.fillRect(-1.5, -18, 4, 2.5);
+    // Шлем всадника
+    c.fillStyle = '#e5e7eb';
+    c.beginPath(); c.arc(0, -13, 4.5, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.fillRect(-1.5, -18, 4, 2.5);
+  }
 
   // Щит и копьё со знаменем
-  c.fillStyle = '#c8a45a';
-  c.beginPath(); c.arc(2, -3, 4.2, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = isFemale ? '#38bdf8' : '#c8a45a';
+  c.beginPath(); c.arc(2, -3, 3.8, 0, Math.PI * 2); c.fill(); c.stroke();
   c.strokeStyle = '#f8f0dc';
   c.lineWidth = 1.6;
   c.beginPath(); c.moveTo(-6, 2); c.lineTo(-6, -21); c.stroke();
-  c.fillStyle = flagColor;
+  c.fillStyle = isFemale ? '#0d9488' : flagColor;
   c.strokeStyle = '#14110f';
   c.lineWidth = 1;
   c.beginPath(); c.moveTo(-6, -21); c.lineTo(3, -18); c.lineTo(-6, -15); c.closePath(); c.fill(); c.stroke();
@@ -781,13 +840,19 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0) {
 }
 
 /**
- * Портрет рыцаря-героя для экрана города и окна встречи.
+ * Портрет героя для экрана города и окна встречи.
  * @param {CanvasRenderingContext2D} c
  * @param {number} cx @param {number} cy @param {number} size
  * @param {string} [bannerColor]
+ * @param {'male'|'female'} [gender]
  */
-export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
-  if (drawAsset(c, 'portrait.default', cx, cy, size * ASSET_SCALE.portrait)) return;
+export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c', gender = 'male') {
+  const isFemale = gender === 'female';
+  if (isFemale) {
+    if (drawExtraAtlas(c, '/assets/atlas/interface.png', 128, 192, 64, 64, cx, cy, size * ASSET_SCALE.portrait)) return;
+  } else {
+    if (drawAsset(c, 'portrait.default', cx, cy, size * ASSET_SCALE.portrait)) return;
+  }
   const s = size / 48;
   c.save();
   c.translate(cx, cy);
@@ -795,7 +860,7 @@ export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
 
   // Фон медальона
   const bg = c.createRadialGradient(0, -4, 3, 0, 0, 22);
-  bg.addColorStop(0, '#4a3525');
+  bg.addColorStop(0, isFemale ? '#1e3a5f' : '#4a3525');
   bg.addColorStop(1, '#1a1410');
   c.fillStyle = bg;
   c.beginPath(); c.arc(0, 0, 21, 0, Math.PI * 2); c.fill();
@@ -806,33 +871,55 @@ export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
   // Плащ и плечи
   c.strokeStyle = '#14110f';
   c.lineWidth = 1.4;
-  c.fillStyle = bannerColor;
+  c.fillStyle = isFemale ? '#0f766e' : bannerColor;
   c.beginPath();
   c.moveTo(-15, 16); c.quadraticCurveTo(-13, 4, 0, 4); c.quadraticCurveTo(13, 4, 15, 16);
   c.closePath(); c.fill(); c.stroke();
 
-  // Нагрудник
-  c.fillStyle = '#94a3b8';
-  c.beginPath();
-  c.moveTo(-10, 17); c.lineTo(-9, 5); c.lineTo(9, 5); c.lineTo(10, 17); c.closePath();
-  c.fill(); c.stroke();
-  c.fillStyle = '#facc15';
-  c.fillRect(-3, 7, 6, 3);
+  if (isFemale) {
+    // Нагрудник воительницы и золотые косы
+    c.fillStyle = '#15803d';
+    c.beginPath();
+    c.moveTo(-10, 17); c.lineTo(-8, 5); c.lineTo(8, 5); c.lineTo(10, 17); c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.beginPath();
+    c.moveTo(-8, -8); c.quadraticCurveTo(-13, 2, -9, 13); c.lineTo(-5, 12); c.closePath(); c.fill(); c.stroke();
+    c.beginPath();
+    c.moveTo(8, -8); c.quadraticCurveTo(13, 2, 9, 13); c.lineTo(5, 12); c.closePath(); c.fill(); c.stroke();
+    // Лицо и венец
+    c.fillStyle = '#f4c7a1';
+    c.beginPath(); c.arc(0, -2.5, 7, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.beginPath(); c.arc(0, -6, 7.6, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#e2e8f0';
+    c.fillRect(-7, -7, 14, 2.2);
+    c.fillStyle = '#38bdf8';
+    c.beginPath(); c.arc(0, -6, 1.8, 0, Math.PI * 2); c.fill();
+  } else {
+    // Нагрудник рыцаря
+    c.fillStyle = '#94a3b8';
+    c.beginPath();
+    c.moveTo(-10, 17); c.lineTo(-9, 5); c.lineTo(9, 5); c.lineTo(10, 17); c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.fillRect(-3, 7, 6, 3);
 
-  // Лицо и борода
-  c.fillStyle = '#eab68c';
-  c.beginPath(); c.arc(0, -3, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = '#5c3a1f';
-  c.beginPath(); c.arc(0, -1, 7.2, 0.15, Math.PI - 0.15); c.fill();
+    // Лицо и борода
+    c.fillStyle = '#eab68c';
+    c.beginPath(); c.arc(0, -3, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#5c3a1f';
+    c.beginPath(); c.arc(0, -1, 7.2, 0.15, Math.PI - 0.15); c.fill();
 
-  // Шлем-корона с плюмажем
-  c.fillStyle = '#cbd5e1';
-  c.beginPath(); c.arc(0, -6, 8, Math.PI, 0); c.lineTo(8, -4); c.lineTo(-8, -4); c.closePath();
-  c.fill(); c.stroke();
-  c.fillStyle = '#facc15';
-  c.fillRect(-8, -6, 16, 2.2);
-  c.fillStyle = bannerColor;
-  c.beginPath(); c.moveTo(-2, -14); c.quadraticCurveTo(0, -21, 5, -15); c.lineTo(2, -12); c.closePath(); c.fill(); c.stroke();
+    // Шлем-корона с плюмажем
+    c.fillStyle = '#cbd5e1';
+    c.beginPath(); c.arc(0, -6, 8, Math.PI, 0); c.lineTo(8, -4); c.lineTo(-8, -4); c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#facc15';
+    c.fillRect(-8, -6, 16, 2.2);
+    c.fillStyle = bannerColor;
+    c.beginPath(); c.moveTo(-2, -14); c.quadraticCurveTo(0, -21, 5, -15); c.lineTo(2, -12); c.closePath(); c.fill(); c.stroke();
+  }
 
   c.restore();
 }
@@ -845,29 +932,49 @@ export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c') {
  * @param {number} h
  * @param {Record<string, boolean>} buildings
  * @param {string} [flagColor]
+ * @param {string} [faction]
  * @returns {Array<{id:string, x:number, y:number, w:number, h:number}>}
  */
-export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b') {
+export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b', faction = 'castle') {
   /** @type {Array<{id:string, x:number, y:number, w:number, h:number}>} */
   const hitboxes = [];
+  const isTower = faction && faction !== 'castle';
+  const roofMain = isTower ? '#1d4ed8' : '#8f2d2d';
+  const wallLight = isTower ? '#dbeafe' : '#dcd0b8';
+  const wallStone = isTower ? '#cbd5e1' : '#c8bca6';
   c.save();
 
-  // Небо на закате
+  // Небо (закат для замка / северное сияние и луна для башни)
   const sky = c.createLinearGradient(0, 0, 0, h * 0.65);
-  sky.addColorStop(0, '#1e293b');
-  sky.addColorStop(0.55, '#5b4b5c');
-  sky.addColorStop(1, '#c2855c');
+  if (isTower) {
+    sky.addColorStop(0, '#0f172a');
+    sky.addColorStop(0.55, '#1e3a5f');
+    sky.addColorStop(1, '#38bdf8');
+  } else {
+    sky.addColorStop(0, '#1e293b');
+    sky.addColorStop(0.55, '#5b4b5c');
+    sky.addColorStop(1, '#c2855c');
+  }
   c.fillStyle = sky;
   c.fillRect(0, 0, w, h);
 
-  // Мягкое солнце и облака
-  c.fillStyle = 'rgba(253, 224, 71, 0.25)';
-  c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.17, 0, Math.PI * 2); c.fill();
-  c.fillStyle = 'rgba(254, 240, 138, 0.75)';
-  c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.08, 0, Math.PI * 2); c.fill();
+  // Светило
+  if (isTower) {
+    c.fillStyle = 'rgba(186, 230, 253, 0.25)';
+    c.beginPath(); c.arc(w * 0.78, h * 0.26, h * 0.16, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e0f2fe';
+    c.beginPath(); c.arc(w * 0.78, h * 0.26, h * 0.08, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#162d4c';
+    c.beginPath(); c.arc(w * 0.78 + h * 0.035, h * 0.24, h * 0.07, 0, Math.PI * 2); c.fill();
+  } else {
+    c.fillStyle = 'rgba(253, 224, 71, 0.25)';
+    c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.17, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(254, 240, 138, 0.75)';
+    c.beginPath(); c.arc(w * 0.22, h * 0.32, h * 0.08, 0, Math.PI * 2); c.fill();
+  }
 
   // Дальние горы и холмы
-  c.fillStyle = '#2d3748';
+  c.fillStyle = isTower ? '#334155' : '#2d3748';
   c.beginPath();
   c.moveTo(0, h * 0.56);
   c.lineTo(w * 0.14, h * 0.35);
@@ -881,17 +988,22 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   c.closePath();
   c.fill();
 
-  // Зелёная поляна и холм города
+  // Земля и холм города
   const ground = c.createLinearGradient(0, h * 0.54, 0, h);
-  ground.addColorStop(0, '#3f622c');
-  ground.addColorStop(1, '#283d1c');
+  if (isTower) {
+    ground.addColorStop(0, '#335c67');
+    ground.addColorStop(1, '#1e3a4c');
+  } else {
+    ground.addColorStop(0, '#3f622c');
+    ground.addColorStop(1, '#283d1c');
+  }
   c.fillStyle = ground;
   c.fillRect(0, h * 0.55, w, h * 0.45);
 
   // Дорога к городу и пруд спереди слева
-  c.fillStyle = '#24486e';
+  c.fillStyle = isTower ? '#0284c7' : '#24486e';
   c.beginPath(); c.ellipse(w * 0.16, h * 0.87, w * 0.15, h * 0.09, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#b99b6a';
+  c.fillStyle = isTower ? '#94a3b8' : '#b99b6a';
   c.beginPath();
   c.moveTo(w * 0.44, h * 0.76);
   c.lineTo(w * 0.56, h * 0.76);
@@ -911,11 +1023,11 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   // 1. Гнездовье грифонов (высокая скала справа на дальнем плане)
   if (buildings.dwelling_griffin) {
     const gx = w * 0.82, gy = h * 0.44;
-    c.fillStyle = '#6b635b';
+    c.fillStyle = isTower ? '#64748b' : '#6b635b';
     c.beginPath();
     c.moveTo(gx - 28, gy + 36); c.lineTo(gx - 18, gy - 26); c.lineTo(gx + 16, gy - 28); c.lineTo(gx + 28, gy + 36);
     c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#a16207';
+    c.fillStyle = isTower ? '#0284c7' : '#a16207';
     c.beginPath(); c.ellipse(gx, gy - 27, 17, 6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
     drawUnitSprite(c, 'griffin', gx, gy - 36, 26, -1, { side: 'attacker' });
     reg('dwelling_griffin', gx - 28, gy - 46, 56, 82);
@@ -924,13 +1036,13 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   // 2. Стрельбище (слева за стеной)
   if (buildings.dwelling_archer) {
     const ax = w * 0.15, ay = h * 0.62;
-    c.fillStyle = '#7c4d27';
+    c.fillStyle = isTower ? '#cbd5e1' : '#7c4d27';
     c.fillRect(ax - 20, ay - 18, 40, 26); c.strokeRect(ax - 20, ay - 18, 40, 26);
-    c.fillStyle = '#15803d';
+    c.fillStyle = isTower ? '#0284c7' : '#15803d';
     c.beginPath(); c.moveTo(ax - 24, ay - 18); c.lineTo(ax, ay - 36); c.lineTo(ax + 24, ay - 18); c.closePath(); c.fill(); c.stroke();
     // Мишень
     c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(ax + 26, ay + 2, 7, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.fillStyle = '#dc2626'; c.beginPath(); c.arc(ax + 26, ay + 2, 3.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = isTower ? '#2563eb' : '#dc2626'; c.beginPath(); c.arc(ax + 26, ay + 2, 3.5, 0, Math.PI * 2); c.fill();
     reg('dwelling_archer', ax - 24, ay - 36, 58, 46);
   }
 
@@ -940,20 +1052,22 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   const hx = w * 0.5, hy = h * 0.58;
   const hw = 44 + hallTier * 10;
   const hh = 24 + hallTier * 7;
-  c.fillStyle = hallTier >= 2 ? '#dcd0b8' : '#9c6b43';
+  c.fillStyle = hallTier >= 2 || isTower ? wallLight : '#9c6b43';
   c.fillRect(hx - hw / 2, hy - hh, hw, hh);
   c.strokeRect(hx - hw / 2, hy - hh, hw, hh);
-  c.fillStyle = hallTier === 4 ? '#d97706' : hallTier === 3 ? '#1e40af' : '#8f2d2d';
+  c.fillStyle = isTower
+    ? (hallTier === 4 ? '#f59e0b' : '#2563eb')
+    : (hallTier === 4 ? '#d97706' : hallTier === 3 ? '#1e40af' : '#8f2d2d');
   c.beginPath();
   c.moveTo(hx - hw / 2 - 6, hy - hh);
-  c.lineTo(hx, hy - hh - (14 + hallTier * 4));
+  c.lineTo(hx, hy - hh - (14 + hallTier * 4 + (isTower ? 8 : 0)));
   c.lineTo(hx + hw / 2 + 6, hy - hh);
   c.closePath(); c.fill(); c.stroke();
   if (hallTier === 4) {
     c.fillStyle = '#facc15';
     c.beginPath(); c.arc(hx, hy - hh - 20, 8, 0, Math.PI * 2); c.fill(); c.stroke();
-  } else if (hallTier >= 2) {
-    c.fillStyle = '#fef3c7';
+  } else if (hallTier >= 2 || isTower) {
+    c.fillStyle = isTower ? '#bae6fd' : '#fef3c7';
     c.beginPath(); c.arc(hx, hy - hh + 10, 5, 0, Math.PI * 2); c.fill(); c.stroke();
   }
   reg(hallId, hx - hw / 2 - 6, hy - hh - 28, hw + 12, hh + 28);
@@ -961,9 +1075,9 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   // 4. Оружейная палата (справа в глубине)
   if (buildings.dwelling_swordsman) {
     const sx = w * 0.72, sy = h * 0.62;
-    c.fillStyle = '#94a3b8';
+    c.fillStyle = isTower ? '#cbd5e1' : '#94a3b8';
     c.fillRect(sx - 24, sy - 24, 48, 30); c.strokeRect(sx - 24, sy - 24, 48, 30);
-    c.fillStyle = '#1e3a8a';
+    c.fillStyle = isTower ? '#1d4ed8' : '#1e3a8a';
     c.beginPath(); c.moveTo(sx - 26, sy - 24); c.lineTo(sx - 12, sy - 42); c.lineTo(sx, sy - 24); c.closePath(); c.fill(); c.stroke();
     c.beginPath(); c.moveTo(sx, sy - 24); c.lineTo(sx + 12, sy - 42); c.lineTo(sx + 26, sy - 24); c.closePath(); c.fill(); c.stroke();
     reg('dwelling_swordsman', sx - 26, sy - 42, 52, 48);
@@ -973,14 +1087,14 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   if (buildings.fort || buildings.citadel) {
     const wy = h * 0.72;
     const isCitadel = !!buildings.citadel;
-    c.fillStyle = isCitadel ? '#b8ad99' : '#7c4d27';
+    c.fillStyle = isTower ? '#cbd5e1' : (isCitadel ? '#b8ad99' : '#7c4d27');
     c.fillRect(w * 0.28, wy - 14, w * 0.44, 18);
     c.strokeRect(w * 0.28, wy - 14, w * 0.44, 18);
     for (const tx of [w * 0.28, w * 0.72]) {
-      c.fillStyle = isCitadel ? '#cfc2aa' : '#8b5a2b';
+      c.fillStyle = isTower ? '#e2e8f0' : (isCitadel ? '#cfc2aa' : '#8b5a2b');
       c.fillRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
       c.strokeRect(tx - 11, wy - (isCitadel ? 32 : 24), 22, isCitadel ? 36 : 28);
-      c.fillStyle = '#8f2d2d';
+      c.fillStyle = roofMain;
       c.beginPath();
       c.moveTo(tx - 13, wy - (isCitadel ? 32 : 24));
       c.lineTo(tx, wy - (isCitadel ? 46 : 36));
@@ -997,9 +1111,9 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b')
   // 6. Казарма копейщиков (передний план слева)
   if (buildings.dwelling_spearman) {
     const kx = w * 0.34, ky = h * 0.82;
-    c.fillStyle = '#c8bca6';
+    c.fillStyle = wallStone;
     c.fillRect(kx - 22, ky - 18, 44, 22); c.strokeRect(kx - 22, ky - 18, 44, 22);
-    c.fillStyle = '#991b1b';
+    c.fillStyle = isTower ? '#1e40af' : '#991b1b';
     c.beginPath(); c.moveTo(kx - 25, ky - 18); c.lineTo(kx, ky - 32); c.lineTo(kx + 25, ky - 18); c.closePath(); c.fill(); c.stroke();
     c.fillStyle = flagColor;
     c.fillRect(kx - 2, ky - 42, 10, 6);

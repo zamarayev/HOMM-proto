@@ -224,7 +224,7 @@ export class HeroView {
         <div class="hero-subhead">Вторичные навыки и книга заклинаний</div>
         <div class="hero-sec-row">
           <div class="equip-slot"><span class="equip-name">Книга заклинаний</span><span class="equip-val">Мана ${manaMax}/${manaMax}</span></div>
-          <div class="equip-slot"><span class="equip-name">Специализация</span><span class="equip-val">Рыцарь (копейщики)</span></div>
+          <div class="equip-slot"><span class="equip-name">Специализация</span><span class="equip-val">${h.gender === 'female' ? 'Воительница (стрелки)' : 'Рыцарь (копейщики)'}</span></div>
         </div>
       `;
     }
@@ -235,7 +235,7 @@ export class HeroView {
           <canvas id="hero-modal-avatar" class="hero-avatar" width="56" height="56"></canvas>
           <div class="homm-hero-title">
             <h2>${h.name}</h2>
-            <div class="modal-meta">Рыцарь · позиция (${h.x}, ${h.y})</div>
+            <div class="modal-meta">${h.gender === 'female' ? 'Воительница' : 'Рыцарь'} · позиция (${h.x}, ${h.y})</div>
             <div class="mp-bar-wrap" title="Запас хода">
               <div class="mp-bar-track"><div class="mp-bar-fill" style="width:${mpPct}%"></div></div>
               <span class="mp-bar-txt">Ход: ${h.movementPoints}/${h.movementMax}</span>
@@ -267,7 +267,7 @@ export class HeroView {
     `;
 
     paintHiDpi(/** @type {HTMLCanvasElement | null} */ (document.getElementById('hero-modal-avatar')), 56, 56,
-      (ctx) => drawHeroPortrait(ctx, 28, 28, 52, '#b91c1c'));
+      (ctx) => drawHeroPortrait(ctx, 28, 28, 52, '#b91c1c', h.gender));
 
     this.root.querySelectorAll('canvas.skill-cv').forEach((node) => {
       const cv = /** @type {HTMLCanvasElement} */ (node);

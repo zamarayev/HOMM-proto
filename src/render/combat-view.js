@@ -51,6 +51,9 @@ export class CombatView {
     this.oy = 0;
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.rafId = 0;
+    this._resizeRaf = 0;
+    /** @type {ResizeObserver | null} */
+    this._ro = null;
 
     /** @type {Map<string, {x:number, y:number, start:number, dur:number}>} */
     this.moveAnims = new Map();
@@ -84,6 +87,33 @@ export class CombatView {
     this.fleeBtn = /** @type {HTMLButtonElement} */ (this.root.querySelector('#c-flee'));
 
     this.bindEvents();
+    this.observeResize();
+  }
+
+  observeResize() {
+    if (typeof ResizeObserver !== 'function') return;
+    this._ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden || !this.battle) return;
+      if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
+      this._resizeRaf = requestAnimationFrame(() => {
+        this._resizeRaf = 0;
+        if (this.battle && !this.cv.hidden) this.resize();
+      });
+    });
+    this._ro.observe(this.cv);
+  }
+
+  destroy() {
+    this.clearTimer();
+    if (this._ro) {
+      this._ro.disconnect();
+      this._ro = null;
+    }
+    if (this._resizeRaf) {
+      cancelAnimationFrame(this._resizeRaf);
+      this._resizeRaf = 0;
+    }
   }
 
   bindEvents() {
@@ -93,7 +123,10 @@ export class CombatView {
       const active = getActiveUnit(this.battle);
       if (!active || active.side !== 'attacker') return;
       const r = this.cv.getBoundingClientRect();
-      const hex = this.pixelToHex(e.clientX - r.left, e.clientY - r.top);
+      if (r.width <= 0 || r.height <= 0) return;
+      const px = (e.clientX - r.left) * (this.w / r.width);
+      const py = (e.clientY - r.top) * (this.h / r.height);
+      const hex = this.pixelToHex(px, py);
       if (!hex) return;
       this.handleHexTap(hex.x, hex.y);
     });

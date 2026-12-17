@@ -1,11 +1,14 @@
 // @ts-check
 // Детерминированная демо-карта: пятна ландшафта, озёра, дорога, кучи ресурсов и шахты.
-import { createTileMap, tileIndex, isPassable } from './types.js';
+import { createTileMap, tileIndex, isPassable, createHero, createTown, createCreatureStack } from './types.js';
 import { TERRAIN } from './terrain.js';
 import { RESOURCES } from './resources.js';
+import { CREATURES } from './creatures.js';
 
 export const DEMO_W = 28, DEMO_H = 20;
 export const HERO_START = { x: 3, y: 3 }, TOWN_POS = { x: 24, y: 16 };
+// Временные демонстрационные стартовые точки для CP-B1 (второй герой и второй город).
+export const HERO2_START = { x: 4, y: 16 }, TOWN2_POS = { x: 22, y: 4 };
 
 function rng(seed) {
   return () => {
@@ -62,16 +65,20 @@ export function createDemoMap(seed = 7) {
   };
   const mid = { x: Math.round(10 + r() * 8), y: Math.round(5 + r() * 8) };
   line(HERO_START, mid); line(mid, TOWN_POS);
-  for (const p of [HERO_START, TOWN_POS]) // чистая площадка 3x3 вокруг старта и города
+  line(HERO2_START, mid); line(TOWN2_POS, mid);
+  for (const p of [HERO_START, TOWN_POS, HERO2_START, TOWN2_POS]) // чистая площадка 3x3 вокруг героев и городов
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const i = tileIndex(map, p.x + dx, p.y + dy);
       if (!TERRAIN[map.terrain[i]].passable) map.terrain[i] = 0;
     }
   map.objects.push({ type: 'town', id: 't1', x: TOWN_POS.x, y: TOWN_POS.y });
+  map.objects.push({ type: 'town', id: 't2-demo', x: TOWN2_POS.x, y: TOWN2_POS.y });
 
   const occupied = new Set([
     `${HERO_START.x},${HERO_START.y}`,
-    `${TOWN_POS.x},${TOWN_POS.y}`
+    `${TOWN_POS.x},${TOWN_POS.y}`,
+    `${HERO2_START.x},${HERO2_START.y}`,
+    `${TOWN2_POS.x},${TOWN2_POS.y}`
   ]);
   const candidates = reachableTiles(map, HERO_START);
   const pickSpot = (minDist, maxDist, anchor = HERO_START) => {
@@ -154,4 +161,104 @@ export function createDemoMap(seed = 7) {
   });
 
   return map;
+}
+
+/**
+ * Создаёт второго тестового героя CP-B1 (Настенька).
+ * Временная демонстрационная сущность этапа CP-B1.
+ * @param {{x: number, y: number}} [pos]
+ */
+export function createDemoHero2(pos = HERO2_START) {
+  const hero = createHero({
+    id: 'h2-demo-nastenka',
+    name: 'Настенька',
+    owner: 0,
+    gender: 'female',
+    x: pos.x,
+    y: pos.y,
+    attack: 4,
+    defense: 4,
+    power: 2,
+    knowledge: 2
+  });
+  hero.army[0] = createCreatureStack('archer', 12, CREATURES.archer.hp);
+  hero.army[1] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  return hero;
+}
+
+/**
+ * Создаёт второй тестовый город CP-B1 (Лазурный Шпиль, отличный от Старого Брода тип).
+ * Временная демонстрационная сущность этапа CP-B1.
+ * @param {{x: number, y: number}} [pos]
+ */
+export function createDemoTown2(pos = TOWN2_POS) {
+  return createTown({
+    id: 't2-demo',
+    name: 'Лазурный Шпиль',
+    owner: 0,
+    faction: 'tower',
+    x: pos.x,
+    y: pos.y,
+    buildings: { village_hall: true, dwelling_archer: true },
+    dwellings: { archer: 9 }
+  });
+}
+
+/**
+ * Идемпотентно добавляет второго героя (Настенька) и второй город (t2-demo) в загруженное сохранение
+ * без изменения SAVE_VERSION и без дублирования или наложения на занятые клетки.
+ * @param {any} state
+ */
+export function ensureDemoCpB1Entities(state) {
+  if (!state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return state;
+  const map = state.map;
+  map.objects = Array.isArray(map.objects) ? map.objects : [];
+
+  const isOccupied = (x, y) =>
+    state.heroes.some((/** @type {any} */ h) => h.x === x && h.y === y) ||
+    state.towns.some((/** @type {any} */ t) => t.x === x && t.y === y) ||
+    map.objects.some((/** @type {any} */ o) => o.x === x && o.y === y);
+
+  /** @param {{x: number, y: number}} pref */
+  const pickFreePassable = (pref) => {
+    if (isPassable(map, pref.x, pref.y) && !isOccupied(pref.x, pref.y)) return pref;
+    const anchor = state.heroes[0] && isPassable(map, state.heroes[0].x, state.heroes[0].y)
+      ? { x: state.heroes[0].x, y: state.heroes[0].y }
+      : HERO_START;
+    const pool = isPassable(map, anchor.x, anchor.y) ? reachableTiles(map, anchor) : [];
+    const freeReach = pool.filter(p => !isOccupied(p.x, p.y));
+    if (freeReach.length) {
+      freeReach.sort((a, b) => Math.hypot(a.x - pref.x, a.y - pref.y) - Math.hypot(b.x - pref.x, b.y - pref.y));
+      return freeReach[0];
+    }
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (isPassable(map, x, y) && !isOccupied(x, y)) return { x, y };
+      }
+    }
+    return pref;
+  };
+
+  let town2 = state.towns.find((/** @type {any} */ t) => t.id === 't2-demo');
+  if (!town2) {
+    const pos = pickFreePassable(TOWN2_POS);
+    town2 = createDemoTown2(pos);
+    state.towns.push(town2);
+  } else if (!town2.faction) {
+    town2.faction = 'tower';
+  }
+  if (!map.objects.some((/** @type {any} */ o) => o.type === 'town' && o.id === town2.id)) {
+    map.objects.push({ type: 'town', id: town2.id, x: town2.x, y: town2.y });
+  }
+
+  let hero2 = state.heroes.find((/** @type {any} */ h) => h.id === 'h2-demo-nastenka');
+  if (!hero2) {
+    const pos = pickFreePassable(HERO2_START);
+    hero2 = createDemoHero2(pos);
+    state.heroes.push(hero2);
+  } else if (!hero2.gender) {
+    hero2.gender = 'female';
+  }
+
+  return state;
 }

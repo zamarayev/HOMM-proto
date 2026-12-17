@@ -9,14 +9,14 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;background:#14110f;color:#e8dcc0;font:15px/1.3 system-ui,sans-serif;overscroll-behavior:none}
+html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:#14110f;color:#e8dcc0;font:15px/1.3 system-ui,sans-serif;overscroll-behavior:none}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 [hidden]{display:none !important}
-#hud{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 10px;background:#2a2420;border-bottom:2px solid #3a322b}
+#hud{flex:0 0 68px;height:68px;min-height:68px;max-height:68px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3px 10px;padding:6px 10px;overflow:hidden;font-size:13px;line-height:1.25;background:#2a2420;border-bottom:2px solid #3a322b}
 #hud span{white-space:nowrap}
-#res{display:flex;flex-wrap:wrap;gap:4px 10px;color:#e6c981;white-space:normal;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
-#map{flex:1;min-height:0;width:100%;display:block;touch-action:none}
-#town-screen{flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px;background:#1a1613}
+#res{display:flex;flex-wrap:wrap;gap:3px 10px;color:#e6c981;white-space:normal;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+#map{flex:1 1 0;min-height:0;min-width:0;width:100%;display:block;touch-action:none}
+#town-screen{flex:1 1 0;min-height:0;min-width:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px;background:#1a1613}
 .town-pano-wrap{flex-shrink:0;background:#14110f;border:2px solid #c8a45a;border-radius:8px;overflow:hidden;line-height:0}
 .town-panorama{width:100%;display:block;cursor:pointer;touch-action:manipulation}
 .town-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;background:#2a2420;border:2px solid #3a322b;border-radius:8px}
@@ -44,7 +44,7 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .card-reason{font-size:13px;color:#e07a5f}
 .build-actions,.recruit-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .town-note{font-size:14px;color:#cbbba0}
-#combat-screen{flex:1;min-height:0;display:flex;flex-direction:column;background:#14110f}
+#combat-screen{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;background:#14110f}
 .combat-queue{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:6px 8px;background:#2a2420;border-bottom:1px solid #3a322b;align-items:center}
 .q-round{font-weight:700;color:#e6c981;white-space:nowrap;font-size:13px;margin-right:4px}
 .q-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 4px;border-radius:5px;border:1px solid #3a322b;background:#14110f;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -115,9 +115,9 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .equip-val{font-size:12px;color:#fde68a;font-weight:600}
 .hero-sec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .modal-actions{display:flex;flex-direction:column;gap:8px}
-#msg{padding:8px 10px;background:#2a2420;border-top:2px solid #3a322b;min-height:2.6em}
-#bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#2a2420}
-button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer}
+#msg{flex:0 0 36px;height:36px;min-height:36px;max-height:36px;padding:7px 10px;background:#2a2420;border-top:2px solid #3a322b;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#2a2420}
+button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer;touch-action:manipulation}
 button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
 button.ctx-btn{min-width:72px}
 button#btn-hero.ctx-active{border-color:#c8a45a;background:#322818;color:#fde68a;font-weight:600}

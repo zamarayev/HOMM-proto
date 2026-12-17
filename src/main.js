@@ -83,10 +83,30 @@ let selectedHeroId = state.heroes[0]?.id ?? 'h1';
 let selectedTownId = state.towns[0]?.id ?? 't1';
 
 const DOUBLE_TAP_MS = 350;
-/** @type {{ type: 'hero' | 'town' | null, time: number }} */
-let lastNavTap = { type: null, time: 0 };
-function resetNavTap() {
-  lastNavTap = { type: null, time: 0 };
+const CYCLE_DELAY_MS = DOUBLE_TAP_MS + 20;
+/** @type {Record<'hero'|'town', { armed: boolean, lastTapAt: number, cycleTimer: number | null }>} */
+const navTap = {
+  hero: { armed: false, lastTapAt: 0, cycleTimer: null },
+  town: { armed: false, lastTapAt: 0, cycleTimer: null }
+};
+/** @param {'hero'|'town'} [type] */
+function clearNavTimer(type) {
+  const keys = type ? [type] : /** @type {const} */ (['hero', 'town']);
+  for (const k of keys) {
+    if (navTap[k].cycleTimer !== null) {
+      clearTimeout(navTap[k].cycleTimer);
+      navTap[k].cycleTimer = null;
+    }
+  }
+}
+/** @param {'hero'|'town'} [type] */
+function resetNavTap(type) {
+  const keys = type ? [type] : /** @type {const} */ (['hero', 'town']);
+  clearNavTimer(type);
+  for (const k of keys) {
+    navTap[k].armed = false;
+    navTap[k].lastTapAt = 0;
+  }
 }
 
 const playerHeroes = () => state.heroes.filter(h => h.owner === 0);
@@ -583,65 +603,95 @@ $('end').onclick = () => {
 btnHero.onclick = () => {
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   sfx.play('click');
+  resetNavTap('town');
   const heroes = playerHeroes();
   const curHero = hero();
   if (!curHero) return;
 
+  const slot = navTap.hero;
   const now = performance.now();
-  const sameBtn = lastNavTap.type === 'hero';
-  const dt = now - lastNavTap.time;
+  const dt = now - slot.lastTapAt;
 
-  if (sameBtn && dt <= DOUBLE_TAP_MS) {
-    resetNavTap();
+  // Быстрый повторный тап (<= 350 мс): отменяем ожидающее переключение и открываем уже выбранного героя.
+  if (slot.lastTapAt > 0 && dt <= DOUBLE_TAP_MS) {
+    resetNavTap('hero');
     setPending(null);
     openHeroModal(curHero);
     return say(`Меню героя: ${curHero.name}.`);
   }
 
-  if (sameBtn) {
-    setPending(null);
-    const idx = heroes.findIndex(x => x.id === curHero.id);
-    const next = heroes.length > 1 ? heroes[(idx + 1) % heroes.length] : curHero;
-    selectContext('hero', next.id, true);
-    lastNavTap = { type: 'hero', time: now };
-    return say(`Герой: ${next.name} (2× — меню)`);
+  // Первое нажатие (или переключение фокуса с замка): выбираем и центрируем текущего героя.
+  if (!slot.armed || selectedContext.type !== 'hero') {
+    clearNavTimer('hero');
+    slot.armed = true;
+    slot.lastTapAt = now;
+    selectContext('hero', curHero.id, true);
+    return say(`Герой ${curHero.name}: тап — след., 2× — меню`);
   }
 
-  selectContext('hero', curHero.id, true);
-  lastNavTap = { type: 'hero', time: now };
-  say(`Герой ${curHero.name}: тап — след., 2× — меню`);
+  // Кнопка уже активна: ждём окно двойного тапа, и только затем переключаем по кругу.
+  clearNavTimer('hero');
+  slot.lastTapAt = now;
+  const tappedId = curHero.id;
+  slot.cycleTimer = window.setTimeout(() => {
+    slot.cycleTimer = null;
+    if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
+    if (!slot.armed || selectedContext.type !== 'hero') return;
+    const list = playerHeroes();
+    if (!list.length) return;
+    const idx = list.findIndex(x => x.id === tappedId);
+    const next = list.length > 1 ? list[(idx >= 0 ? idx + 1 : 0) % list.length] : list[0];
+    setPending(null);
+    selectContext('hero', next.id, true);
+    say(`Герой: ${next.name} (2× — меню)`);
+  }, CYCLE_DELAY_MS);
 };
 
 btnTown.onclick = () => {
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   sfx.play('click');
+  resetNavTap('hero');
   setPending(null);
   const towns = playerTowns();
   const curTown = activeTown();
   if (!towns.length || !curTown) return say('Нет замков.');
 
+  const slot = navTap.town;
   const now = performance.now();
-  const sameBtn = lastNavTap.type === 'town';
-  const dt = now - lastNavTap.time;
+  const dt = now - slot.lastTapAt;
 
-  if (sameBtn && dt <= DOUBLE_TAP_MS) {
-    resetNavTap();
+  // Быстрый повторный тап (<= 350 мс): отменяем ожидающее переключение и входим в уже выбранный замок.
+  if (slot.lastTapAt > 0 && dt <= DOUBLE_TAP_MS) {
+    resetNavTap('town');
     selectContext('town', curTown.id, false);
     machine.transition(MODES.TOWN_SCREEN, { townId: curTown.id });
     return say(`Город ${curTown.name}: постройка и найм.`);
   }
 
-  if (sameBtn) {
-    const idx = towns.findIndex(t => t.id === curTown.id);
-    const next = towns.length > 1 ? towns[(idx + 1) % towns.length] : curTown;
-    selectContext('town', next.id, true);
-    lastNavTap = { type: 'town', time: now };
-    return say(`Замок: ${next.name} (2× — войти)`);
+  // Первое нажатие (или возврат с героя): выбираем и центрируем текущий замок.
+  if (!slot.armed || selectedContext.type !== 'town') {
+    clearNavTimer('town');
+    slot.armed = true;
+    slot.lastTapAt = now;
+    selectContext('town', curTown.id, true);
+    return say(`Замок ${curTown.name}: тап — след., 2× — войти`);
   }
 
-  selectContext('town', curTown.id, true);
-  lastNavTap = { type: 'town', time: now };
-  say(`Замок ${curTown.name}: тап — след., 2× — войти`);
+  // Кнопка уже активна: ждём окно двойного тапа, и только затем переключаем замок по кругу.
+  clearNavTimer('town');
+  slot.lastTapAt = now;
+  const tappedId = curTown.id;
+  slot.cycleTimer = window.setTimeout(() => {
+    slot.cycleTimer = null;
+    if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
+    if (!slot.armed || selectedContext.type !== 'town') return;
+    const list = playerTowns();
+    if (!list.length) return;
+    const idx = list.findIndex(t => t.id === tappedId);
+    const next = list.length > 1 ? list[(idx >= 0 ? idx + 1 : 0) % list.length] : list[0];
+    selectContext('town', next.id, true);
+    say(`Замок: ${next.name} (2× — войти)`);
+  }, CYCLE_DELAY_MS);
 };
 
 const soundBtn = /** @type {HTMLButtonElement} */ ($('sound'));

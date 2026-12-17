@@ -18,6 +18,7 @@ import {
   unitsAdjacent
 } from '../core/combat.js';
 import { drawUnitSprite, roundRectPath } from './sprites.js';
+import { BASE_LAYOUT_RATIOS } from './scale-config.js';
 import { sfx } from '../audio/sfx.js';
 
 const SQRT3 = Math.sqrt(3);
@@ -256,7 +257,7 @@ export class CombatView {
       const ctx = cv.getContext('2d');
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawUnitSprite(ctx, cid, 16, 17, 28, side === 'attacker' ? 1 : -1, { side });
+        drawUnitSprite(ctx, cid, 16, 17, 28, side === 'attacker' ? 1 : -1, { side, context: 'portrait' });
       }
     });
     const btn = /** @type {HTMLButtonElement} */ (this.resultEl.querySelector('#c-return'));
@@ -503,7 +504,7 @@ export class CombatView {
       const ctx = cv.getContext('2d');
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawUnitSprite(ctx, cid, 10, 11, 18, side === 'attacker' ? 1 : -1, { side });
+        drawUnitSprite(ctx, cid, 10, 11, 18, side === 'attacker' ? 1 : -1, { side, context: 'portrait' });
       }
     });
   }
@@ -657,7 +658,7 @@ export class CombatView {
         drawY = fromMid.cy + (targetMid.cy - fromMid.cy) * ease - Math.sin(t * Math.PI) * R * 0.25;
       }
 
-      const spriteSize = u.size === 2 ? R * 2.15 : R * 1.62;
+      const spriteSize = R * (u.size === 2 ? BASE_LAYOUT_RATIOS.unitCombatHexLarge : BASE_LAYOUT_RATIOS.unitCombatHex);
       const facing = u.side === 'attacker' ? 1 : -1;
       drawUnitSprite(c, u.creatureId, drawX, drawY - R * 0.06, spriteSize, facing, {
         side: u.side,

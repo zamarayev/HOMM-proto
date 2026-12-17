@@ -161,7 +161,7 @@ export class TownView {
     for (const id of RESOURCE_IDS) {
       const item = document.createElement('div');
       item.className = 'town-res-item';
-      const icon = createSpriteCanvas(22, 22, (c) => drawResourceSprite(c, id, 11, 10, 20), 'res-icon');
+      const icon = createSpriteCanvas(22, 22, (c) => drawResourceSprite(c, id, 11, 10, 20, { context: 'ui' }), 'res-icon');
       const label = document.createElement('span');
       label.className = 'town-res-val';
       label.textContent = `${RESOURCES[id].short}: ${player.resources[id] ?? 0}`;
@@ -206,7 +206,7 @@ export class TownView {
       cell.className = slot ? 'army-slot filled' : 'army-slot';
       if (slot && CREATURES[slot.creatureId]) {
         const cdef = CREATURES[slot.creatureId];
-        const icon = createSpriteCanvas(34, 34, (c) => drawUnitSprite(c, slot.creatureId, 17, 18, 30, 1, { side: 'attacker' }));
+        const icon = createSpriteCanvas(34, 34, (c) => drawUnitSprite(c, slot.creatureId, 17, 18, 30, 1, { side: 'attacker', context: 'portrait' }));
         const info = document.createElement('div');
         info.className = 'slot-info';
         const nameEl = document.createElement('div');
@@ -255,7 +255,7 @@ export class TownView {
 
         const topRow = document.createElement('div');
         topRow.className = 'card-row';
-        const portrait = createSpriteCanvas(46, 46, (c) => drawUnitSprite(c, cid, 23, 24, 40, 1, { side: 'attacker' }), 'unit-portrait');
+        const portrait = createSpriteCanvas(46, 46, (c) => drawUnitSprite(c, cid, 23, 24, 40, 1, { side: 'attacker', context: 'portrait' }), 'unit-portrait');
 
         const info = document.createElement('div');
         info.className = 'card-info';

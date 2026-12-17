@@ -29,6 +29,7 @@ import { CombatView } from './render/combat-view.js';
 import { HeroView } from './render/hero-view.js';
 import { onAssetReady } from './render/assets.js';
 import { drawHeroPortrait, drawUnitSprite } from './render/sprites.js';
+import { initScaleTuner } from './render/scale-tuner.js';
 import { sfx } from './audio/sfx.js';
 
 function newGame() {
@@ -275,11 +276,11 @@ function paintEncounterCanvases() {
   paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-hero-cv')), 42,
     (ctx) => drawHeroPortrait(ctx, 21, 21, 40, '#b91c1c', hero().gender));
   paintBox(/** @type {HTMLCanvasElement | null} */ (document.getElementById('enc-enemy-cv')), 46,
-    (ctx) => drawUnitSprite(ctx, monster.creatureId, 23, 24, 40, -1, { side: 'defender' }));
+    (ctx) => drawUnitSprite(ctx, monster.creatureId, 23, 24, 40, -1, { side: 'defender', context: 'portrait' }));
   encounterEl.querySelectorAll('canvas.enc-icon').forEach((node) => {
     const cv = /** @type {HTMLCanvasElement} */ (node);
     const cid = cv.dataset.cid ?? 'spearman';
-    paintBox(cv, 26, (ctx) => drawUnitSprite(ctx, cid, 13, 14, 24, 1, { side: 'attacker' }));
+    paintBox(cv, 26, (ctx) => drawUnitSprite(ctx, cid, 13, 14, 24, 1, { side: 'attacker', context: 'portrait' }));
   });
 }
 
@@ -296,6 +297,7 @@ function requestRedraw() {
 
 onAssetReady(requestRedraw);
 addEventListener('homm-asset-loaded', requestRedraw);
+initScaleTuner({ onChange: requestRedraw });
 
 function buildEnemyArmy(monster) {
   const def = CREATURES[monster.creatureId];

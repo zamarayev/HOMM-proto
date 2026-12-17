@@ -278,13 +278,13 @@ export class HeroView {
     this.root.querySelectorAll('canvas.hero-unit-cv').forEach((node) => {
       const cv = /** @type {HTMLCanvasElement} */ (node);
       const cid = cv.dataset.cid ?? 'spearman';
-      paintHiDpi(cv, 32, 32, (ctx) => drawUnitSprite(ctx, cid, 16, 17, 28, 1, { side: 'attacker' }));
+      paintHiDpi(cv, 32, 32, (ctx) => drawUnitSprite(ctx, cid, 16, 17, 28, 1, { side: 'attacker', context: 'portrait' }));
     });
 
     const inspectCv = /** @type {HTMLCanvasElement | null} */ (document.getElementById('hs-inspect-cv'));
     if (inspectCv && this.selectedSlot !== null && h.army[this.selectedSlot]) {
       const cid = h.army[this.selectedSlot]?.creatureId ?? 'spearman';
-      paintHiDpi(inspectCv, 42, 42, (ctx) => drawUnitSprite(ctx, cid, 21, 22, 36, 1, { side: 'attacker' }));
+      paintHiDpi(inspectCv, 42, 42, (ctx) => drawUnitSprite(ctx, cid, 21, 22, 36, 1, { side: 'attacker', context: 'portrait' }));
     }
 
     this.root.querySelectorAll('.hero-army-slot').forEach((btn) => {

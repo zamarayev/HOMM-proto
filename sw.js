@@ -1,5 +1,5 @@
 // Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
-const CACHE = 'homm-proto-v15';
+const CACHE = 'homm-proto-v16';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png',
@@ -14,7 +14,7 @@ const ASSETS = [
   './src/core/turn-system.js', './src/core/save.js', './src/core/town.js', './src/core/combat.js',
   './src/data/mapgen.js', './src/data/types.js', './src/data/terrain.js',
   './src/data/creatures.js', './src/data/resources.js', './src/data/buildings.js', './src/data/assetMap.js',
-  './src/render/sprites.js', './src/render/assets.js', './src/render/adventure-view.js', './src/render/town-view.js', './src/render/combat-view.js', './src/render/hero-view.js',
+  './src/render/sprites.js', './src/render/assets.js', './src/render/scale-config.js', './src/render/scale-tuner.js', './src/render/adventure-view.js', './src/render/town-view.js', './src/render/combat-view.js', './src/render/hero-view.js',
   './src/rules/formulas.js'
 ];
 self.addEventListener('install', e => {

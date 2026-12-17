@@ -1,17 +1,7 @@
 // @ts-check
 // Процедурная 2D-графика на Canvas для карты приключений, отрядов, замка, шахт и ресурсов.
 import { drawAsset } from './assets.js';
-
-// Масштабы PNG-спрайтов относительно размера клетки. Подбираются визуально.
-const ASSET_SCALE = {
-  res: 0.4,           // ресурсы на карте
-  mine: 1.15,         // шахты на карте
-  town: 1.3,          // замок города
-  unitMap: 1.08,      // существа на карте приключений
-  unitCombat: 1.05,   // существа на гексах боя
-  unitPortrait: 0.98, // портреты/иконки очереди/найма/окна героя/панорамы
-  portrait: 1.1       // портреты героев
-};
+import { DEFAULT_SCALE_CONFIG, getScale } from './scale-config.js';
 
 const UNIT_ASSET_KEYS = {
   spearman: 'unit.spearman',
@@ -80,10 +70,12 @@ export function roundRectPath(c, x, y, w, h, r) {
  * @param {number} cx
  * @param {number} cy
  * @param {number} T
+ * @param {{ context?: 'map' | 'ui' }} [opts]
  */
-export function drawResourceSprite(c, resource, cx, cy, T) {
-  if (drawAsset(c, 'res.' + resource, cx, cy, T * ASSET_SCALE.res)) return;
-  const s = T / 48;
+export function drawResourceSprite(c, resource, cx, cy, T, opts = {}) {
+  const scale = opts.context === 'ui' ? DEFAULT_SCALE_CONFIG.resourceMap : getScale('resourceMap');
+  if (drawAsset(c, 'res.' + resource, cx, cy, T * scale)) return;
+  const s = (T / 48) * (scale / DEFAULT_SCALE_CONFIG.resourceMap);
   c.save();
   c.translate(cx, cy);
   c.scale(s, s);
@@ -281,6 +273,8 @@ function drawMineFlag(c, flagColor, swayPhase) {
  * @param {number} swayPhase
  */
 export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0) {
+  const scale = getScale('mineMap');
+  const ratio = scale / DEFAULT_SCALE_CONFIG.mineMap;
   const s = T / 48;
   c.save();
   c.translate(px + T / 2, py + T / 2);
@@ -291,13 +285,14 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
 
   // Тень
   c.fillStyle = 'rgba(0,0,0,0.34)';
-  c.beginPath(); c.ellipse(0, 18, 20, 6, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(0, 18 * ratio, 20 * ratio, 6 * ratio, 0, 0, Math.PI * 2); c.fill();
 
-  if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * ASSET_SCALE.mine)) {
+  if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * scale)) {
     drawMineFlag(c, flagColor, swayPhase);
     c.restore();
     return;
   }
+  c.scale(ratio, ratio);
 
   if (resource === 'wood') {
     // Лесопилка: деревянный навес и штабель брёвен
@@ -409,13 +404,14 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
  */
 export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0, faction = 'castle') {
   const cxT = px + T / 2, cyT = py + T / 2;
+  const scale = getScale('townMap');
   const isTower = faction && faction !== 'castle';
   if (isTower) {
-    if (drawExtraAtlas(c, '/assets/atlas/buildings.png', 1024, 768, 256, 256, cxT, cyT, T * ASSET_SCALE.town)) return;
+    if (drawExtraAtlas(c, '/assets/atlas/buildings.png', 1024, 768, 256, 256, cxT, cyT, T * scale)) return;
   } else {
-    if (drawAsset(c, 'town.castle', cxT, cyT, T * ASSET_SCALE.town)) return;
+    if (drawAsset(c, 'town.castle', cxT, cyT, T * scale)) return;
   }
-  const s = T / 48;
+  const s = (T / 48) * (scale / DEFAULT_SCALE_CONFIG.townMap);
   c.save();
   c.translate(px + T / 2, py + T / 2);
   c.scale(s, s);
@@ -514,17 +510,25 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
  * @param {number} cy
  * @param {number} size Диаметр/масштаб (~36-44 на карте, ~R*1.6 в бою)
  * @param {1 | -1} facing 1 = вправо, -1 = влево
- * @param {{ side?: 'attacker'|'defender', defending?: boolean, context?: 'map'|'combat'|'portrait' }} [opts]
+ * @param {{ side?: 'attacker'|'defender', defending?: boolean, context?: 'map'|'combat'|'portrait'|'panorama' }} [opts]
  */
 export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {}) {
-  const s = size / 40;
+  const ctxKind = opts.context ?? 'portrait';
+  const baseScale = ctxKind === 'combat'
+    ? DEFAULT_SCALE_CONFIG.unitCombat
+    : ctxKind === 'map'
+      ? DEFAULT_SCALE_CONFIG.unitMap
+      : DEFAULT_SCALE_CONFIG.unitPortrait;
+  const scale = ctxKind === 'combat'
+    ? getScale('unitCombat')
+    : ctxKind === 'map'
+      ? getScale('unitMap')
+      : ctxKind === 'panorama'
+        ? DEFAULT_SCALE_CONFIG.unitPortrait
+        : getScale('unitPortrait');
+  const s = (size / 40) * (scale / baseScale);
   const assetKey = UNIT_ASSET_KEYS[creatureId];
   if (assetKey) {
-    const scale = opts.context === 'combat'
-      ? ASSET_SCALE.unitCombat
-      : opts.context === 'map'
-        ? ASSET_SCALE.unitMap
-        : ASSET_SCALE.unitPortrait;
     const drawSize = size * scale;
     if (opts.context === 'combat' || opts.context === 'map') {
       c.save();
@@ -748,7 +752,7 @@ export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {
  * @param {'male'|'female'} [gender]
  */
 export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0, gender = 'male') {
-  const s = T / 48;
+  const s = (T / 48) * getScale('heroMap');
   const bob = Math.sin(phase) * 1.1;
   const isFemale = gender === 'female';
   c.save();
@@ -848,12 +852,13 @@ export function drawHeroSprite(c, cx, cy, T, facing, flagColor, phase = 0, gende
  */
 export function drawHeroPortrait(c, cx, cy, size, bannerColor = '#b91c1c', gender = 'male') {
   const isFemale = gender === 'female';
+  const scale = getScale('heroPortrait');
   if (isFemale) {
-    if (drawExtraAtlas(c, '/assets/atlas/interface.png', 128, 192, 64, 64, cx, cy, size * ASSET_SCALE.portrait)) return;
+    if (drawExtraAtlas(c, '/assets/atlas/interface.png', 128, 192, 64, 64, cx, cy, size * scale)) return;
   } else {
-    if (drawAsset(c, 'portrait.default', cx, cy, size * ASSET_SCALE.portrait)) return;
+    if (drawAsset(c, 'portrait.default', cx, cy, size * scale)) return;
   }
-  const s = size / 48;
+  const s = (size / 48) * (scale / DEFAULT_SCALE_CONFIG.heroPortrait);
   c.save();
   c.translate(cx, cy);
   c.scale(s, s);
@@ -1000,6 +1005,15 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   c.fillStyle = ground;
   c.fillRect(0, h * 0.55, w, h * 0.45);
 
+  // Здания и передний план масштабируются централизованным коэффициентом townPanorama относительно центра панорамы.
+  const panoScale = getScale('townPanorama');
+  const panoCx = w * 0.5;
+  const panoCy = h * 0.68;
+  c.save();
+  c.translate(panoCx, panoCy);
+  c.scale(panoScale, panoScale);
+  c.translate(-panoCx, -panoCy);
+
   // Дорога к городу и пруд спереди слева
   c.fillStyle = isTower ? '#0284c7' : '#24486e';
   c.beginPath(); c.ellipse(w * 0.16, h * 0.87, w * 0.15, h * 0.09, 0, 0, Math.PI * 2); c.fill();
@@ -1017,7 +1031,13 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   c.lineJoin = 'round';
 
   const reg = (id, x, y, bw, bh) => {
-    hitboxes.push({ id, x, y, w: bw, h: bh });
+    hitboxes.push({
+      id,
+      x: panoCx + (x - panoCx) * panoScale,
+      y: panoCy + (y - panoCy) * panoScale,
+      w: bw * panoScale,
+      h: bh * panoScale
+    });
   };
 
   // 1. Гнездовье грифонов (высокая скала справа на дальнем плане)
@@ -1029,7 +1049,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
     c.closePath(); c.fill(); c.stroke();
     c.fillStyle = isTower ? '#0284c7' : '#a16207';
     c.beginPath(); c.ellipse(gx, gy - 27, 17, 6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-    drawUnitSprite(c, 'griffin', gx, gy - 36, 26, -1, { side: 'attacker' });
+    drawUnitSprite(c, 'griffin', gx, gy - 36, 26, -1, { side: 'attacker', context: 'panorama' });
     reg('dwelling_griffin', gx - 28, gy - 46, 56, 82);
   }
 
@@ -1147,6 +1167,7 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
     reg('marketplace', mx - 21, my - 21, 42, 25);
   }
 
+  c.restore();
   c.restore();
   return hitboxes;
 }

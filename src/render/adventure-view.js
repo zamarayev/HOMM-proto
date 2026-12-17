@@ -2,6 +2,7 @@
 // Canvas-рендер карты приключений: детальный ландшафт, берега, мощёные дороги/мостики,
 // спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
+import { drawTileAsset } from './assets.js';
 import {
   drawHeroSprite,
   drawMineSprite,
@@ -288,13 +289,16 @@ export class AdventureView {
     c.fillStyle = tdef.color;
     c.fillRect(px, py, T + 0.8, T + 0.8);
 
+    const tileDrawnFromAtlas = drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
+
     const terrainAt = (nx, ny) => {
       if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;
       return m.terrain[ny * m.width + nx];
     };
 
     c.save();
-    if (tid === 0) {
+    if (!tileDrawnFromAtlas) {
+      if (tid === 0) {
       // Трава: мягкие пятна, пучки травы, редкие полевые цветы
       c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
       c.beginPath();
@@ -383,6 +387,7 @@ export class AdventureView {
       if (terrainAt(x, y + 1) !== 6) c.fillRect(px, py + T - 4 * s, T, 4 * s);
       if (terrainAt(x - 1, y) !== 6) c.fillRect(px, py, 4 * s, T);
       if (terrainAt(x + 1, y) !== 6) c.fillRect(px + T - 4 * s, py, 4 * s, T);
+    }
     }
 
     // Ненавязчивая тактическая сетка поверх суши

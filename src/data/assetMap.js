@@ -25,4 +25,9 @@ export const ASSET_MAP = {
   'skill.defense': { atlas: 'icons', x: 128, y: 0, w: 64, h: 64 },
   'skill.power': { atlas: 'icons', x: 512, y: 256, w: 64, h: 64 },
   'skill.knowledge': { atlas: 'icons', x: 128, y: 128, w: 64, h: 64 },
+  'tile.grass': { atlas: 'tiles', x: 1, y: 1, w: 51, h: 51 },
+  'tile.sand': { atlas: 'tiles', x: 321, y: 4, w: 51, h: 51 },
+  'tile.snow': { atlas: 'tiles', x: 449, y: 73, w: 51, h: 51 },
+  'tile.swamp': { atlas: 'tiles', x: 263, y: 71, w: 51, h: 51 },
+  'tile.water': { atlas: 'tiles', x: 257, y: 140, w: 51, h: 51 },
 };

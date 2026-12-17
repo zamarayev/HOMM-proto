@@ -51,3 +51,19 @@ export function drawAsset(c, key, cx, cy, size, facing = 1) {
   c.restore();
   return true;
 }
+
+/**
+ * Отрисовка тайла ландшафта по прямоугольной области с использованием кэшированного атласа.
+ * @param {CanvasRenderingContext2D} c
+ * @param {string} key
+ * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+ * @returns {boolean}
+ */
+export function drawTileAsset(c, key, dx, dy, dw, dh) {
+  const f = ASSET_MAP[key];
+  if (!f) return false;
+  const atlas = getAtlas(f.atlas);
+  if (!atlas.ok) return false;
+  c.drawImage(atlas.img, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+  return true;
+}

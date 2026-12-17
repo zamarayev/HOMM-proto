@@ -23,6 +23,21 @@ function tileHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
 }
 
+/** Количество визуальных подъячеек по одной оси игровой клетки (сетка 4×4, только для рендера). */
+export const VISUAL_SUBGRID = 4;
+
+/**
+ * Вычисляет экранный прямоугольник визуальной подъячейки (subX, subY ∈ [0..3]) внутри игровой клетки.
+ * Не затрагивает игровую сетку, коллизии, pathfinding и размеры объектов.
+ * @param {number} px @param {number} py @param {number} T
+ * @param {number} subX @param {number} subY
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function getVisualSubcellRect(px, py, T, subX, subY) {
+  const sub = T / VISUAL_SUBGRID;
+  return { x: px + subX * sub, y: py + subY * sub, w: sub, h: sub };
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {

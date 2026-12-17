@@ -581,7 +581,8 @@ export class AdventureView {
 
     // Объекты карты: ресурсы, шахты, отряды, города
     for (const o of m.objects) {
-      if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+      const margin = o.type === 'town' ? 2 : 1;
+      if (o.x < x0 - margin || o.x > x1 + margin || o.y < y0 - 1 || o.y > y1 + margin) continue;
       const px = o.x * T - cam.x, py = o.y * T - cam.y;
       const phase = this.animTime + o.x * 0.7 + o.y * 0.5;
       if (o.type === 'resource') {

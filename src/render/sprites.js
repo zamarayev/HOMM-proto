@@ -393,6 +393,51 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
 }
 
 /**
+ * Централизованные метрики непрозрачной области и визуальной точки опоры (bottom-center)
+ * для спрайтов городов в `public/assets/atlas/buildings.png`.
+ * Позволяют привязывать основание/вход города к логическому тайлу и дороге без влияния прозрачных полей.
+ */
+export const TOWN_SPRITE_METRICS = Object.freeze({
+  'town.castle': Object.freeze({
+    assetKey: 'town.castle',
+    frame: Object.freeze({ x: 256, y: 0, w: 256, h: 256 }),
+    opaqueBounds: Object.freeze({ x: 42, y: 87, w: 171, h: 169 }),
+    anchorPx: Object.freeze({ x: 127.5, y: 255.5 }),
+    tileAnchor: Object.freeze({ x: 0.5, y: 0.9 })
+  }),
+  'town.tower': Object.freeze({
+    src: '/assets/atlas/buildings.png',
+    frame: Object.freeze({ x: 1024, y: 768, w: 256, h: 256 }),
+    opaqueBounds: Object.freeze({ x: 57, y: 58, w: 141, h: 196 }),
+    anchorPx: Object.freeze({ x: 127.5, y: 253.5 }),
+    tileAnchor: Object.freeze({ x: 0.5, y: 0.9 })
+  })
+});
+
+/**
+ * Вычисляет центр и размер отрисовки кадра города так, чтобы его визуальный bottom-center (anchorPx)
+ * всегда оставался закреплён за точкой опоры на тайле (tileAnchor) при любом `townMap` scale и размере тайла `T`,
+ * сохраняя исходные пропорции спрайта (1:1).
+ * @param {number} px @param {number} py @param {number} T @param {number} scale
+ * @param {{ frame: { w: number, h: number }, anchorPx: { x: number, y: number }, tileAnchor: { x: number, y: number } }} metrics
+ * @returns {{ cx: number, cy: number, drawSize: number }}
+ */
+export function getTownSpriteDrawCenter(px, py, T, scale, metrics) {
+  const drawSize = T * scale;
+  const drawW = drawSize;
+  const drawH = drawSize * (metrics.frame.h / metrics.frame.w);
+  const normAnchorX = metrics.anchorPx.x / metrics.frame.w;
+  const normAnchorY = metrics.anchorPx.y / metrics.frame.h;
+  const targetX = px + T * metrics.tileAnchor.x;
+  const targetY = py + T * metrics.tileAnchor.y;
+  return {
+    cx: targetX + (0.5 - normAnchorX) * drawW,
+    cy: targetY + (0.5 - normAnchorY) * drawH,
+    drawSize
+  };
+}
+
+/**
  * Детализированный замок города на карте приключений.
  * Отображает улучшения в зависимости от построенных зданий!
  * @param {CanvasRenderingContext2D} c
@@ -403,13 +448,16 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
  * @param {string} [faction]
  */
 export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0, faction = 'castle') {
-  const cxT = px + T / 2, cyT = py + T / 2;
   const scale = getScale('townMap');
   const isTower = faction && faction !== 'castle';
   if (isTower) {
-    if (drawExtraAtlas(c, '/assets/atlas/buildings.png', 1024, 768, 256, 256, cxT, cyT, T * scale)) return;
+    const m = TOWN_SPRITE_METRICS['town.tower'];
+    const { cx, cy, drawSize } = getTownSpriteDrawCenter(px, py, T, scale, m);
+    if (drawExtraAtlas(c, m.src, m.frame.x, m.frame.y, m.frame.w, m.frame.h, cx, cy, drawSize)) return;
   } else {
-    if (drawAsset(c, 'town.castle', cxT, cyT, T * scale)) return;
+    const m = TOWN_SPRITE_METRICS['town.castle'];
+    const { cx, cy, drawSize } = getTownSpriteDrawCenter(px, py, T, scale, m);
+    if (drawAsset(c, m.assetKey, cx, cy, drawSize)) return;
   }
   const s = (T / 48) * (scale / DEFAULT_SCALE_CONFIG.townMap);
   c.save();

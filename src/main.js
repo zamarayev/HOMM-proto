@@ -287,7 +287,7 @@ function paintEncounterCanvases() {
  * Перерисовка активного экрана после загрузки атласа спрайтов.
  */
 function requestRedraw() {
-  if (machine.mode === MODES.ADVENTURE_MAP) view.dirty = true;
+  if (machine.mode === MODES.ADVENTURE_MAP) view.requestFrame();
   else if (machine.mode === MODES.TOWN_SCREEN) townView.render();
   else if (machine.mode === MODES.COMBAT_SCREEN && !combatView.cv.hidden) combatView.render();
   if (heroModalEl && !heroModalEl.hidden) heroView.render();
@@ -413,12 +413,14 @@ machine
       barEl.hidden = false;
       view.resize();
       selectContext(selectedContext.type, selectedContext.id, true);
+      view.resume();
       hud();
     },
     exit: () => {
       setPending(null);
       mapEl.hidden = true;
       barEl.hidden = true;
+      view.suspend();
     }
   })
   .register(MODES.TOWN_SCREEN, {

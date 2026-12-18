@@ -978,6 +978,12 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
   return { sig, shoreState, shoreLandPolys, shoreLandPath, shorePath, layers };
 }
 
+const AMBIENT_ANIM_INTERVAL_MS = 110;
+
+function isDocumentHidden() {
+  return typeof document === 'object' && document !== null && document.hidden === true;
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {
@@ -996,6 +1002,13 @@ export class AdventureView {
     /** @type {{ sx: number, sy: number, tx: number, ty: number, until: number } | null} */
     this.debugMarker = null;
     this._resizeRaf = 0;
+    this._rafId = 0;
+    this._ambientTimer = 0;
+    this._ambientDue = false;
+    this._hasAmbientAnim = false;
+    this._destroyed = false;
+    /** @type {(() => void) | null} */
+    this._onVisibilityChange = null;
     /** @type {ResizeObserver | null} */
     this._ro = null;
     this._terrainCacheMap = null;
@@ -1008,38 +1021,122 @@ export class AdventureView {
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
     this.onPan = () => {};
-    this.bind(); this.resize(); this.observeResize();
-    const loop = (now) => {
+    this._onFrame = (/** @type {number} */ now = performance.now()) => {
+      this._rafId = 0;
+      if (this.isHidden()) {
+        this.cancelScheduledFrame();
+        return;
+      }
       if (this.debugMarker && now >= this.debugMarker.until) {
         this.debugMarker = null;
         this.dirty = true;
       }
       const markerActive = this.debugMarker !== null && now < this.debugMarker.until;
       const hasActive = this.popups.length > 0 || this.heroMoving || markerActive;
-      if (!this.reducedMotion && (hasActive || now - this.lastAmbientTick > 110)) {
+      const shouldAdvanceAnim = !this.reducedMotion && (
+        hasActive || this._ambientDue || (this._hasAmbientAnim && now - this.lastAmbientTick >= AMBIENT_ANIM_INTERVAL_MS)
+      );
+      if (shouldAdvanceAnim) {
         this.animTime = now * 0.004;
         this.lastAmbientTick = now;
         this.dirty = true;
       }
-      if (this.dirty) { this.dirty = false; this.draw(now); }
-      requestAnimationFrame(loop);
+      this._ambientDue = false;
+      if (this.dirty) {
+        this.dirty = false;
+        this.draw(now);
+      }
+      this.scheduleFrame(now);
     };
-    requestAnimationFrame(loop);
+    this.bind(); this.resize(); this.observeResize();
+  }
+  isHidden() {
+    return this._destroyed || !this.cv || this.cv.hidden === true || isDocumentHidden() || this.w <= 0 || this.h <= 0;
+  }
+  cancelScheduledFrame() {
+    if (this._rafId) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
+    }
+    if (this._ambientTimer) {
+      clearTimeout(this._ambientTimer);
+      this._ambientTimer = 0;
+    }
+  }
+  scheduleFrame(now = performance.now()) {
+    if (this.isHidden()) {
+      this.cancelScheduledFrame();
+      return;
+    }
+    const markerActive = this.debugMarker !== null && now < this.debugMarker.until;
+    const hasActive = !this.reducedMotion && (this.popups.length > 0 || this.heroMoving || markerActive);
+    const needsImmediate = this.dirty || hasActive || this._ambientDue || (this.debugMarker !== null && now >= this.debugMarker.until);
+    if (needsImmediate) {
+      if (this._ambientTimer) {
+        clearTimeout(this._ambientTimer);
+        this._ambientTimer = 0;
+      }
+      if (!this._rafId && typeof requestAnimationFrame === 'function') {
+        this._rafId = requestAnimationFrame(this._onFrame);
+      }
+      return;
+    }
+    if (this.reducedMotion && markerActive) {
+      if (!this._ambientTimer && !this._rafId) {
+        const waitMs = Math.max(16, this.debugMarker.until - now);
+        this._ambientTimer = setTimeout(() => {
+          this._ambientTimer = 0;
+          if (!this.isHidden()) this.scheduleFrame();
+        }, waitMs);
+      }
+      return;
+    }
+    if (!this.reducedMotion && this._hasAmbientAnim) {
+      if (!this._rafId && !this._ambientTimer) {
+        const elapsed = this.lastAmbientTick > 0 ? Math.max(0, now - this.lastAmbientTick) : 0;
+        const delay = Math.max(16, AMBIENT_ANIM_INTERVAL_MS - elapsed);
+        this._ambientTimer = setTimeout(() => {
+          this._ambientTimer = 0;
+          if (this.isHidden() || this.reducedMotion || !this._hasAmbientAnim) return;
+          this._ambientDue = true;
+          this.dirty = true;
+          this.scheduleFrame();
+        }, delay);
+      }
+    }
+  }
+  requestFrame() {
+    this.dirty = true;
+    this.scheduleFrame();
+  }
+  suspend() {
+    this.cancelScheduledFrame();
+  }
+  resume() {
+    if (this._destroyed) return;
+    this.dirty = true;
+    this.scheduleFrame();
   }
   observeResize() {
     if (typeof ResizeObserver !== 'function') return;
     this._ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden) return;
+      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden || this._destroyed) return;
       if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
       this._resizeRaf = requestAnimationFrame(() => {
         this._resizeRaf = 0;
-        this.resize();
+        if (!this._destroyed && !this.cv.hidden) this.resize();
       });
     });
     this._ro.observe(this.cv);
   }
   destroy() {
+    this._destroyed = true;
+    this.cancelScheduledFrame();
+    if (this._onVisibilityChange && typeof document === 'object' && document !== null && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
+      this._onVisibilityChange = null;
+    }
     if (this._ro) {
       this._ro.disconnect();
       this._ro = null;
@@ -1114,8 +1211,15 @@ export class AdventureView {
       this.cam.y = worldCenterY * this.tile - this.h / 2;
     }
     this.clamp();
+    if (this.isHidden()) {
+      this.dirty = true;
+      this.cancelScheduledFrame();
+      return;
+    }
+    this.cancelScheduledFrame();
     this.dirty = false;
     this.draw();
+    this.scheduleFrame();
   }
   clamp() {
     const m = this.getState().map, ww = m.width * this.tile, wh = m.height * this.tile;
@@ -1133,7 +1237,7 @@ export class AdventureView {
     this.cam.x = worldX * clamped - mx;
     this.cam.y = worldY * clamped - my;
     this.clamp();
-    this.dirty = true;
+    this.requestFrame();
   }
   /** @param {number} tx @param {number} ty */
   clampedCamFor(tx, ty) {
@@ -1148,7 +1252,7 @@ export class AdventureView {
   centerOn(tx, ty) {
     const t = this.clampedCamFor(tx, ty);
     this.cam.x = t.x; this.cam.y = t.y;
-    this.dirty = true;
+    this.requestFrame();
   }
   /** @param {number} tx @param {number} ty @param {number} [tol] */
   isCenteredOn(tx, ty, tol = 20) {
@@ -1156,20 +1260,20 @@ export class AdventureView {
     return Math.hypot(this.cam.x - t.x, this.cam.y - t.y) <= tol;
   }
   /** @param {{type: 'hero'|'town', id: string} | null} sel */
-  setSelection(sel) { this.selection = sel; this.dirty = true; }
-  setPath(path, reach) { this.path = path; this.reach = reach; this.dirty = true; }
+  setSelection(sel) { this.selection = sel; this.requestFrame(); }
+  setPath(path, reach) { this.path = path; this.reach = reach; this.requestFrame(); }
   /** @param {number} dx */
   setHeroFacing(dx) {
     if (dx < 0) this.heroFacing = -1;
     else if (dx > 0) this.heroFacing = 1;
-    this.dirty = true;
+    this.requestFrame();
   }
   /** @param {boolean} active */
-  setHeroMoving(active) { this.heroMoving = active; this.dirty = true; }
+  setHeroMoving(active) { this.heroMoving = active; this.requestFrame(); }
   /** @param {number} tx @param {number} ty @param {string} text @param {string} [color] */
   addPopup(tx, ty, text, color = '#facc15') {
     this.popups.push({ x: tx, y: ty, text, color, start: performance.now(), duration: 1500 });
-    this.dirty = true;
+    this.requestFrame();
   }
   bind() {
     const cv = this.cv; cv.style.touchAction = 'none';
@@ -1222,7 +1326,7 @@ export class AdventureView {
         drag = true;
         this.onPan();
       }
-      if (drag) { this.cam.x = down.cx - dx; this.cam.y = down.cy - dy; this.clamp(); this.dirty = true; }
+      if (drag) { this.cam.x = down.cx - dx; this.cam.y = down.cy - dy; this.clamp(); this.requestFrame(); }
     });
 
     const onEnd = (/** @type {PointerEvent} */ e) => {
@@ -1248,7 +1352,7 @@ export class AdventureView {
         const ty = Math.floor((sy + this.cam.y) / this.tile);
         if (this.debugTap) {
           this.debugMarker = { sx, sy, tx, ty, until: performance.now() + 600 };
-          this.dirty = true;
+          this.requestFrame();
         }
         const m = this.getState().map;
         if (tx >= 0 && ty >= 0 && tx < m.width && ty < m.height) this.onTap(tx, ty);
@@ -1267,6 +1371,17 @@ export class AdventureView {
       this.setZoomAt(this.tile * factor, mx, my);
       this.onPan();
     }, { passive: false });
+
+    if (!this._onVisibilityChange && typeof document === 'object' && document !== null && typeof document.addEventListener === 'function') {
+      this._onVisibilityChange = () => {
+        if (isDocumentHidden()) {
+          this.cancelScheduledFrame();
+        } else if (!this._destroyed && !this.cv?.hidden && this.w > 0 && this.h > 0) {
+          this.resume();
+        }
+      };
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+    }
   }
 
   /**
@@ -1441,6 +1556,7 @@ export class AdventureView {
     const drawWaterWaves = (waterAtlasDrawn, cellShoreState) => {
       const waveStrokes = computeWaterWaveStrokes(x, y, cellShoreState, waterAtlasDrawn, this.animTime);
       if (waveStrokes.length === 0) return;
+      if (this && typeof this._hasAmbientAnim === 'boolean') this._hasAmbientAnim = true;
       c.save();
       c.lineCap = 'round';
       for (let i = 0; i < waveStrokes.length; i++) {
@@ -1808,6 +1924,14 @@ export class AdventureView {
   }
 
   draw(now = performance.now()) {
+    if (this.isHidden && this.isHidden()) {
+      this.dirty = true;
+      return;
+    }
+    if (typeof this._hasAmbientAnim === 'boolean') this._hasAmbientAnim = false;
+    if (typeof this.lastAmbientTick === 'number' && this.lastAmbientTick === 0) {
+      this.lastAmbientTick = now;
+    }
     const st = this.getState(), m = st.map, T = this.tile, c = this.ctx, cam = this.cam;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = '#0b0908'; c.fillRect(0, 0, this.w, this.h);
@@ -1833,6 +1957,7 @@ export class AdventureView {
       if (o.type === 'resource') {
         drawResourceSprite(c, o.resource, px + T * 0.5, py + T * 0.52, T);
       } else if (o.type === 'mine') {
+        this._hasAmbientAnim = true;
         drawMineSprite(c, o.resource, px, py, T, ownerFlagColor(o.owner), phase);
       } else if (o.type === 'monster') {
         this.drawMonster(c, o, px, py, T);
@@ -1863,7 +1988,7 @@ export class AdventureView {
     // Герои
     for (const h of st.heroes) {
       const cx = h.x * T + T / 2 - cam.x, cy = h.y * T + T / 2 - cam.y;
-      const phase = this.heroMoving ? this.animTime * 4 : this.animTime * 0.7;
+      const phase = this.heroMoving ? this.animTime * 4 : 0;
       drawHeroSprite(c, cx, cy, T, this.heroFacing, ownerFlagColor(h.owner), phase, h.gender);
     }
 

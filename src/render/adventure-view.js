@@ -29,6 +29,12 @@ export function getTerrainVariant(x, y) {
   return tileHash(x, y) & 3;
 }
 
+/** Единый порядок визуальных слоёв биомов от нижнего к верхнему (только для рендеринга переходов). */
+export const BIOME_LAYER_ORDER = Object.freeze(['water', 'swamp', 'sand', 'dirt', 'rough', 'grass', 'snow']);
+
+/** Карта приоритета слоя биома по id (0..6) из TERRAIN. */
+export const BIOME_RANK = Object.freeze([5, 3, 2, 6, 1, 4, 0]);
+
 /** Количество визуальных подъячеек по одной оси игровой клетки (сетка 4×4, только для рендера). */
 export const VISUAL_SUBGRID = 4;
 
@@ -42,6 +48,336 @@ export const VISUAL_SUBGRID = 4;
 export function getVisualSubcellRect(px, py, T, subX, subY) {
   const sub = T / VISUAL_SUBGRID;
   return { x: px + subX * sub, y: py + subY * sub, w: sub, h: sub };
+}
+
+function clamp01(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
+/**
+ * Детерминированная глубина на границе глобальной вершины сетки (gx, gy)
+ * в пределах первой подъячейки визуальной сетки 4×4 (~0.15..0.24).
+ * Общие углы соседних клеток используют одни и те же (gx, gy).
+ * @param {number} gx @param {number} gy
+ */
+export function cornerDepth(gx, gy) {
+  const sub = 1 / VISUAL_SUBGRID;
+  return sub * (0.64 + ((tileHash(gx + 101, gy + 211) & 15) / 15) * 0.48); // 0.16 .. 0.28
+}
+
+/**
+ * Глобальные параметры горизонтальной кромки (gx, gy) -> (gx + 1, gy).
+ * @param {number} gx @param {number} gy
+ */
+function horizEdgeParams(gx, gy) {
+  const sub = 1 / VISUAL_SUBGRID;
+  const d0 = cornerDepth(gx, gy);
+  const d1 = cornerDepth(gx + 1, gy);
+  const eh = tileHash(gx * 31 + 7, gy * 57 + 13);
+  const dM = sub * (0.44 + (((eh >>> 4) & 15) / 15) * 0.92); // 0.11 .. 0.34
+  const mX = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.28;   // 0.36 .. 0.64
+  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.08;
+  const slope = clamp01((d1 - d0) * 0.25 + w, -0.05, 0.05);
+  return { d0, d1, dM, mX, slope };
+}
+
+/**
+ * Глобальные параметры вертикальной кромки (gx, gy) -> (gx, gy + 1).
+ * @param {number} gx @param {number} gy
+ */
+function vertEdgeParams(gx, gy) {
+  const sub = 1 / VISUAL_SUBGRID;
+  const d0 = cornerDepth(gx, gy);
+  const d1 = cornerDepth(gx, gy + 1);
+  const eh = tileHash(gx * 43 + 19, gy * 29 + 37);
+  const dM = sub * (0.44 + (((eh >>> 4) & 15) / 15) * 0.92); // 0.11 .. 0.34
+  const mY = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.28;   // 0.36 .. 0.64
+  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.08;
+  const slope = clamp01((d1 - d0) * 0.25 + w, -0.05, 0.05);
+  return { d0, d1, dM, mY, slope };
+}
+
+/**
+ * Точка на кубической кривой Безье при t ∈ [0..1].
+ * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
+ * @param {number} x2 @param {number} y2 @param {number} x3 @param {number} y3
+ * @param {number} t
+ */
+function cubicAt(x0, y0, x1, y1, x2, y2, x3, y3, t) {
+  const u = 1 - t;
+  const uu = u * u, tt = t * t;
+  const a = uu * u, b = 3 * uu * t, c = 3 * u * tt, d = tt * t;
+  return {
+    x: a * x0 + b * x1 + c * x2 + d * x3,
+    y: a * y0 + b * y1 + c * y2 + d * y3
+  };
+}
+
+/**
+ * Строит геометрию единичной клетки (0..1) для набора флагов 8 соседей.
+ * Все подконтуры ориентированы строго по часовой стрелке и замкнуты.
+ * @param {any} path
+ * @param {{ n: boolean, e: boolean, s: boolean, w: boolean, nw: boolean, ne: boolean, se: boolean, sw: boolean }} mask
+ * @param {number} x @param {number} y
+ */
+function appendMaskSubpaths(path, mask, x, y) {
+  const nE = horizEdgeParams(x, y);
+  const sE = horizEdgeParams(x, y + 1);
+  const wE = vertEdgeParams(x, y);
+  const eE = vertEdgeParams(x + 1, y);
+
+  // 1. Северная кромка (сверху вниз внутрь клетки), CW
+  if (mask.n) {
+    path.moveTo(0, 0);
+    path.lineTo(1, 0);
+    path.lineTo(1, nE.d1);
+    path.bezierCurveTo(0.82, nE.d1, nE.mX + 0.16, nE.dM + nE.slope, nE.mX, nE.dM);
+    path.bezierCurveTo(nE.mX - 0.16, nE.dM - nE.slope, 0.18, nE.d0, 0, nE.d0);
+    path.closePath();
+  }
+
+  // 2. Восточная кромка (справа налево внутрь клетки), CW
+  if (mask.e) {
+    path.moveTo(1, 0);
+    path.lineTo(1, 1);
+    path.lineTo(1 - eE.d1, 1);
+    path.bezierCurveTo(1 - eE.d1, 0.82, 1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.dM, eE.mY);
+    path.bezierCurveTo(1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.d0, 0.18, 1 - eE.d0, 0);
+    path.closePath();
+  }
+
+  // 3. Южная кромка (снизу вверх внутрь клетки), CW
+  if (mask.s) {
+    path.moveTo(1, 1);
+    path.lineTo(0, 1);
+    path.lineTo(0, 1 - sE.d0);
+    path.bezierCurveTo(0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM);
+    path.bezierCurveTo(sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1);
+    path.closePath();
+  }
+
+  // 4. Западная кромка (слева направо внутрь клетки), CW
+  if (mask.w) {
+    path.moveTo(0, 1);
+    path.lineTo(0, 0);
+    path.lineTo(wE.d0, 0);
+    path.bezierCurveTo(wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY);
+    path.bezierCurveTo(wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1);
+    path.closePath();
+  }
+
+  // 5. Внешние закруглённые диагональные углы (при отсутствии ортогональных сторон), CW
+  if (!mask.n && !mask.w && mask.nw) {
+    const d = nE.d0;
+    path.moveTo(0, 0);
+    path.lineTo(d, 0);
+    path.quadraticCurveTo(d, d, 0, d);
+    path.closePath();
+  }
+  if (!mask.n && !mask.e && mask.ne) {
+    const d = nE.d1;
+    path.moveTo(1, 0);
+    path.lineTo(1, d);
+    path.quadraticCurveTo(1 - d, d, 1 - d, 0);
+    path.closePath();
+  }
+  if (!mask.s && !mask.e && mask.se) {
+    const d = sE.d1;
+    path.moveTo(1, 1);
+    path.lineTo(1 - d, 1);
+    path.quadraticCurveTo(1 - d, 1 - d, 1, 1 - d);
+    path.closePath();
+  }
+  if (!mask.s && !mask.w && mask.sw) {
+    const d = sE.d0;
+    path.moveTo(0, 1);
+    path.lineTo(0, 1 - d);
+    path.quadraticCurveTo(d, 1 - d, d, 1);
+    path.closePath();
+  }
+
+  // 6. Внутренние скругления (fillets) при стыке смежных ортогональных полос, CW
+  if (mask.n && mask.w) {
+    const np = cubicAt(0, nE.d0, 0.18, nE.d0, nE.mX - 0.16, nE.dM - nE.slope, nE.mX, nE.dM, 0.62);
+    const wp = cubicAt(wE.d0, 0, wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY, 0.62);
+    const cx = Math.min(nE.d0, wp.x) * 0.95;
+    const cy = Math.min(nE.d0, np.y) * 0.95;
+    path.moveTo(0, 0);
+    path.lineTo(np.x, 0);
+    path.lineTo(np.x, np.y);
+    path.quadraticCurveTo(cx, cy, wp.x, wp.y);
+    path.lineTo(0, wp.y);
+    path.closePath();
+  }
+  if (mask.n && mask.e) {
+    const np = cubicAt(nE.mX, nE.dM, nE.mX + 0.16, nE.dM + nE.slope, 0.82, nE.d1, 1, nE.d1, 0.38);
+    const ep = cubicAt(1 - eE.d0, 0, 1 - eE.d0, 0.18, 1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.dM, eE.mY, 0.62);
+    const cx = 1 - Math.min(nE.d1, 1 - ep.x) * 0.95;
+    const cy = Math.min(nE.d1, np.y) * 0.95;
+    path.moveTo(1, 0);
+    path.lineTo(1, ep.y);
+    path.lineTo(ep.x, ep.y);
+    path.quadraticCurveTo(cx, cy, np.x, np.y);
+    path.lineTo(np.x, 0);
+    path.closePath();
+  }
+  if (mask.s && mask.e) {
+    const sp = cubicAt(sE.mX, 1 - sE.dM, sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1, 0.38);
+    const ep = cubicAt(1 - eE.dM, eE.mY, 1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.d1, 0.82, 1 - eE.d1, 1, 0.38);
+    const cx = 1 - Math.min(sE.d1, 1 - ep.x) * 0.95;
+    const cy = 1 - Math.min(sE.d1, 1 - sp.y) * 0.95;
+    path.moveTo(1, 1);
+    path.lineTo(sp.x, 1);
+    path.lineTo(sp.x, sp.y);
+    path.quadraticCurveTo(cx, cy, ep.x, ep.y);
+    path.lineTo(1, ep.y);
+    path.closePath();
+  }
+  if (mask.s && mask.w) {
+    const sp = cubicAt(0, 1 - sE.d0, 0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM, 0.62);
+    const wp = cubicAt(wE.dM, wE.mY, wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1, 0.38);
+    const cx = Math.min(sE.d0, wp.x) * 0.95;
+    const cy = 1 - Math.min(sE.d0, 1 - sp.y) * 0.95;
+    path.moveTo(0, 1);
+    path.lineTo(0, wp.y);
+    path.lineTo(wp.x, wp.y);
+    path.quadraticCurveTo(cx, cy, sp.x, sp.y);
+    path.lineTo(sp.x, 1);
+    path.closePath();
+  }
+}
+
+/**
+ * Строит открытую береговую линию для клетки воды (для мягкой подсветки мелководья без тёмной обводки).
+ * @param {any} path
+ * @param {{ n: boolean, e: boolean, s: boolean, w: boolean, nw: boolean, ne: boolean, se: boolean, sw: boolean }} mask
+ * @param {number} x @param {number} y
+ */
+function appendShoreEdgeCurves(path, mask, x, y) {
+  const nE = horizEdgeParams(x, y);
+  const sE = horizEdgeParams(x, y + 1);
+  const wE = vertEdgeParams(x, y);
+  const eE = vertEdgeParams(x + 1, y);
+
+  if (mask.n) {
+    path.moveTo(0, nE.d0);
+    path.bezierCurveTo(0.18, nE.d0, nE.mX - 0.16, nE.dM - nE.slope, nE.mX, nE.dM);
+    path.bezierCurveTo(nE.mX + 0.16, nE.dM + nE.slope, 0.82, nE.d1, 1, nE.d1);
+  }
+  if (mask.s) {
+    path.moveTo(0, 1 - sE.d0);
+    path.bezierCurveTo(0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM);
+    path.bezierCurveTo(sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1);
+  }
+  if (mask.w) {
+    path.moveTo(wE.d0, 0);
+    path.bezierCurveTo(wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY);
+    path.bezierCurveTo(wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1);
+  }
+  if (mask.e) {
+    path.moveTo(1 - eE.d0, 0);
+    path.bezierCurveTo(1 - eE.d0, 0.18, 1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.dM, eE.mY);
+    path.bezierCurveTo(1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.d1, 0.82, 1 - eE.d1, 1);
+  }
+  if (!mask.n && !mask.w && mask.nw) {
+    const d = nE.d0;
+    path.moveTo(d, 0);
+    path.quadraticCurveTo(d, d, 0, d);
+  }
+  if (!mask.n && !mask.e && mask.ne) {
+    const d = nE.d1;
+    path.moveTo(1, d);
+    path.quadraticCurveTo(1 - d, d, 1 - d, 0);
+  }
+  if (!mask.s && !mask.e && mask.se) {
+    const d = sE.d1;
+    path.moveTo(1 - d, 1);
+    path.quadraticCurveTo(1 - d, 1 - d, 1, 1 - d);
+  }
+  if (!mask.s && !mask.w && mask.sw) {
+    const d = sE.d0;
+    path.moveTo(0, 1 - d);
+    path.quadraticCurveTo(d, 1 - d, d, 1);
+  }
+}
+
+/**
+ * Вычисляет слои переходов и береговую линию для клетки (x, y) по 8 соседям
+ * с клампингом за границами карты. Использует PathCtor (по умолчанию Path2D).
+ * @param {any} m
+ * @param {number} x @param {number} y
+ * @param {any} [PathCtor]
+ */
+export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
+  const tid = m.terrain[y * m.width + x];
+  const selfRank = BIOME_RANK[tid] ?? 0;
+
+  const at = (nx, ny) => {
+    if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;
+    return m.terrain[ny * m.width + nx];
+  };
+
+  const tN = at(x, y - 1);
+  const tE = at(x + 1, y);
+  const tS = at(x, y + 1);
+  const tW = at(x - 1, y);
+  const tNW = at(x - 1, y - 1);
+  const tNE = at(x + 1, y - 1);
+  const tSE = at(x + 1, y + 1);
+  const tSW = at(x - 1, y + 1);
+
+  const neighborIds = [tN, tE, tS, tW, tNW, tNE, tSE, tSW];
+  /** @type {number[]} */
+  const higherIds = [];
+  for (let i = 0; i < neighborIds.length; i++) {
+    const nid = neighborIds[i];
+    if ((BIOME_RANK[nid] ?? 0) > selfRank && !higherIds.includes(nid)) {
+      higherIds.push(nid);
+    }
+  }
+
+  let shorePath = null;
+  if (tid === 6 && higherIds.length > 0 && typeof PathCtor === 'function') {
+    shorePath = new PathCtor();
+    appendShoreEdgeCurves(shorePath, {
+      n: tN !== 6, e: tE !== 6, s: tS !== 6, w: tW !== 6,
+      nw: tNW !== 6, ne: tNE !== 6, se: tSE !== 6, sw: tSW !== 6
+    }, x, y);
+  }
+
+  if (higherIds.length === 0) {
+    return { shorePath, layers: [] };
+  }
+
+  higherIds.sort((a, b) => (BIOME_RANK[a] ?? 0) - (BIOME_RANK[b] ?? 0));
+
+  const layers = [];
+  for (let i = 0; i < higherIds.length; i++) {
+    const nid = higherIds[i];
+    const mask = {
+      n: tN === nid,
+      e: tE === nid,
+      s: tS === nid,
+      w: tW === nid,
+      nw: tNW === nid,
+      ne: tNE === nid,
+      se: tSE === nid,
+      sw: tSW === nid
+    };
+    const path = typeof PathCtor === 'function' ? new PathCtor() : null;
+    if (path) appendMaskSubpaths(path, mask, x, y);
+    const vx = mask.n ? x : mask.s ? x : mask.w ? x - 1 : mask.e ? x + 1 : mask.nw || mask.sw ? x - 1 : x + 1;
+    const vy = mask.n ? y - 1 : mask.s ? y + 1 : mask.w || mask.e ? y : mask.nw || mask.ne ? y - 1 : y + 1;
+    layers.push({
+      tid: nid,
+      key: TERRAIN[nid].key,
+      variant: getTerrainVariant(vx, vy),
+      mask,
+      path
+    });
+  }
+
+  return { shorePath, layers };
 }
 
 export class AdventureView {
@@ -64,6 +400,10 @@ export class AdventureView {
     this._resizeRaf = 0;
     /** @type {ResizeObserver | null} */
     this._ro = null;
+    this._terrainCacheMap = null;
+    this._terrainCacheTerrain = null;
+    /** @type {Map<number, { shorePath: Path2D | null, layers: Array<any> }>} */
+    this._terrainTransitionCache = new Map();
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
@@ -108,6 +448,27 @@ export class AdventureView {
       cancelAnimationFrame(this._resizeRaf);
       this._resizeRaf = 0;
     }
+    this.invalidateTerrainCache();
+  }
+  invalidateTerrainCache() {
+    this._terrainCacheMap = null;
+    this._terrainCacheTerrain = null;
+    this._terrainTransitionCache.clear();
+  }
+  /** @param {any} m @param {number} x @param {number} y */
+  getCellTransitions(m, x, y) {
+    if (this._terrainCacheMap !== m || this._terrainCacheTerrain !== m.terrain) {
+      this._terrainCacheMap = m;
+      this._terrainCacheTerrain = m.terrain;
+      this._terrainTransitionCache.clear();
+    }
+    const idx = y * m.width + x;
+    let entry = this._terrainTransitionCache.get(idx);
+    if (!entry) {
+      entry = computeCellTransitions(m, x, y);
+      this._terrainTransitionCache.set(idx, entry);
+    }
+    return entry;
   }
   getZoomBounds() {
     const m = this.getState().map;
@@ -296,7 +657,7 @@ export class AdventureView {
   }
 
   /**
-   * Рисует детализированный тайл ландшафта и береговые кромки.
+   * Рисует детализированный тайл ландшафта, плавные переходы биомов и береговую кромку.
    * @param {CanvasRenderingContext2D} c
    * @param {any} m
    * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
@@ -307,6 +668,7 @@ export class AdventureView {
     const h = tileHash(x, y);
     const s = T / 48;
 
+    // 1. Базовый ландшафт
     c.fillStyle = tdef.color;
     c.fillRect(px, py, T + 0.8, T + 0.8);
 
@@ -314,107 +676,128 @@ export class AdventureView {
     const tileDrawnFromAtlas = drawTileAsset(c, getTerrainTileKey(tdef.key, variant), px, py, T + 0.6, T + 0.6)
       || drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
 
-    const terrainAt = (nx, ny) => {
-      if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;
-      return m.terrain[ny * m.width + nx];
-    };
-
     c.save();
     if (!tileDrawnFromAtlas) {
       if (tid === 0) {
-      // Трава: мягкие пятна, пучки травы, редкие полевые цветы
-      c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
-      c.beginPath();
-      c.arc(px + (10 + (h % 28)) * s, py + (12 + ((h >> 4) % 24)) * s, (7 + (h % 5)) * s, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = 'rgba(24, 58, 16, 0.45)';
-      c.lineWidth = Math.max(1, 1.2 * s);
-      const gx = px + (10 + ((h >> 8) % 26)) * s;
-      const gy = py + (16 + ((h >> 12) % 24)) * s;
-      c.beginPath();
-      c.moveTo(gx, gy); c.lineTo(gx - 2.5 * s, gy - 5 * s);
-      c.moveTo(gx, gy); c.lineTo(gx + 0.5 * s, gy - 6 * s);
-      c.moveTo(gx, gy); c.lineTo(gx + 3 * s, gy - 4.5 * s);
-      c.stroke();
-      if ((h % 5) === 0) {
-        c.fillStyle = (h % 10 === 0) ? '#fde047' : '#f8fafc';
+        c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
         c.beginPath();
-        c.arc(px + (12 + ((h >> 16) % 24)) * s, py + (10 + ((h >> 20) % 24)) * s, 1.7 * s, 0, Math.PI * 2);
+        c.arc(px + (10 + (h % 28)) * s, py + (12 + ((h >> 4) % 24)) * s, (7 + (h % 5)) * s, 0, Math.PI * 2);
         c.fill();
+        c.strokeStyle = 'rgba(24, 58, 16, 0.45)';
+        c.lineWidth = Math.max(1, 1.2 * s);
+        const gx = px + (10 + ((h >> 8) % 26)) * s;
+        const gy = py + (16 + ((h >> 12) % 24)) * s;
+        c.beginPath();
+        c.moveTo(gx, gy); c.lineTo(gx - 2.5 * s, gy - 5 * s);
+        c.moveTo(gx, gy); c.lineTo(gx + 0.5 * s, gy - 6 * s);
+        c.moveTo(gx, gy); c.lineTo(gx + 3 * s, gy - 4.5 * s);
+        c.stroke();
+        if ((h % 5) === 0) {
+          c.fillStyle = (h % 10 === 0) ? '#fde047' : '#f8fafc';
+          c.beginPath();
+          c.arc(px + (12 + ((h >> 16) % 24)) * s, py + (10 + ((h >> 20) % 24)) * s, 1.7 * s, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (tid === 1) {
+        c.fillStyle = 'rgba(48, 32, 16, 0.22)';
+        c.beginPath();
+        c.ellipse(px + (12 + (h % 24)) * s, py + (14 + ((h >> 5) % 22)) * s, 5 * s, 3 * s, 0.3, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = 'rgba(180, 145, 100, 0.28)';
+        c.fillRect(px + (8 + ((h >> 9) % 28)) * s, py + (10 + ((h >> 14) % 26)) * s, 3 * s, 2.5 * s);
+      } else if (tid === 2) {
+        c.strokeStyle = 'rgba(150, 114, 48, 0.35)';
+        c.lineWidth = 1.4 * s;
+        const dy = py + (14 + (h % 18)) * s;
+        c.beginPath();
+        c.moveTo(px + 4 * s, dy);
+        c.quadraticCurveTo(px + T * 0.5, dy - 5 * s, px + T - 4 * s, dy + 2 * s);
+        c.stroke();
+        c.fillStyle = 'rgba(255, 244, 200, 0.22)';
+        c.beginPath(); c.arc(px + (16 + (h % 16)) * s, py + (32 + ((h >> 6) % 8)) * s, 2 * s, 0, Math.PI * 2); c.fill();
+      } else if (tid === 3) {
+        c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        c.beginPath();
+        c.ellipse(px + (18 + (h % 14)) * s, py + (22 + ((h >> 4) % 12)) * s, 11 * s, 4 * s, -0.2, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(120, 165, 195, 0.45)';
+        c.lineWidth = 1.1 * s;
+        const sx = px + (10 + ((h >> 8) % 26)) * s, sy = py + (10 + ((h >> 13) % 24)) * s;
+        c.beginPath(); c.moveTo(sx - 3 * s, sy); c.lineTo(sx + 3 * s, sy); c.moveTo(sx, sy - 3 * s); c.lineTo(sx, sy + 3 * s); c.stroke();
+      } else if (tid === 4) {
+        c.fillStyle = 'rgba(22, 38, 30, 0.45)';
+        c.beginPath();
+        c.ellipse(px + (16 + (h % 16)) * s, py + (28 + ((h >> 5) % 10)) * s, 9 * s, 4.5 * s, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = '#657c4b';
+        c.lineWidth = 1.4 * s;
+        const rx = px + (10 + ((h >> 9) % 24)) * s, ry = py + (20 + ((h >> 14) % 16)) * s;
+        c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx - 2 * s, ry - 9 * s); c.moveTo(rx + 3 * s, ry); c.lineTo(rx + 4 * s, ry - 8 * s); c.stroke();
+        c.fillStyle = '#5c3a21';
+        c.fillRect(rx - 3 * s, ry - 11 * s, 2.2 * s, 4 * s);
+      } else if (tid === 5) {
+        c.fillStyle = '#685b44';
+        c.strokeStyle = '#292218';
+        c.lineWidth = 1 * s;
+        const vx = px + (14 + (h % 20)) * s, vy = py + (16 + ((h >> 6) % 18)) * s;
+        c.beginPath();
+        c.moveTo(vx - 5 * s, vy + 3 * s); c.lineTo(vx - 2 * s, vy - 4 * s); c.lineTo(vx + 5 * s, vy - 2 * s); c.lineTo(vx + 6 * s, vy + 4 * s);
+        c.closePath(); c.fill(); c.stroke();
       }
-    } else if (tid === 1) {
-      // Земля: камешки и бороздки
-      c.fillStyle = 'rgba(48, 32, 16, 0.22)';
-      c.beginPath();
-      c.ellipse(px + (12 + (h % 24)) * s, py + (14 + ((h >> 5) % 22)) * s, 5 * s, 3 * s, 0.3, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = 'rgba(180, 145, 100, 0.28)';
-      c.fillRect(px + (8 + ((h >> 9) % 28)) * s, py + (10 + ((h >> 14) % 26)) * s, 3 * s, 2.5 * s);
-    } else if (tid === 2) {
-      // Песок: волнистые барханы
-      c.strokeStyle = 'rgba(150, 114, 48, 0.35)';
-      c.lineWidth = 1.4 * s;
-      const dy = py + (14 + (h % 18)) * s;
-      c.beginPath();
-      c.moveTo(px + 4 * s, dy);
-      c.quadraticCurveTo(px + T * 0.5, dy - 5 * s, px + T - 4 * s, dy + 2 * s);
-      c.stroke();
-      c.fillStyle = 'rgba(255, 244, 200, 0.22)';
-      c.beginPath(); c.arc(px + (16 + (h % 16)) * s, py + (32 + ((h >> 6) % 8)) * s, 2 * s, 0, Math.PI * 2); c.fill();
-    } else if (tid === 3) {
-      // Снег: сугробы и ледяные блики
-      c.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      c.beginPath();
-      c.ellipse(px + (18 + (h % 14)) * s, py + (22 + ((h >> 4) % 12)) * s, 11 * s, 4 * s, -0.2, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = 'rgba(120, 165, 195, 0.45)';
-      c.lineWidth = 1.1 * s;
-      const sx = px + (10 + ((h >> 8) % 26)) * s, sy = py + (10 + ((h >> 13) % 24)) * s;
-      c.beginPath(); c.moveTo(sx - 3 * s, sy); c.lineTo(sx + 3 * s, sy); c.moveTo(sx, sy - 3 * s); c.lineTo(sx, sy + 3 * s); c.stroke();
-    } else if (tid === 4) {
-      // Болото: тёмная лужица и камыши
-      c.fillStyle = 'rgba(22, 38, 30, 0.45)';
-      c.beginPath();
-      c.ellipse(px + (16 + (h % 16)) * s, py + (28 + ((h >> 5) % 10)) * s, 9 * s, 4.5 * s, 0.1, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = '#657c4b';
-      c.lineWidth = 1.4 * s;
-      const rx = px + (10 + ((h >> 9) % 24)) * s, ry = py + (20 + ((h >> 14) % 16)) * s;
-      c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx - 2 * s, ry - 9 * s); c.moveTo(rx + 3 * s, ry); c.lineTo(rx + 4 * s, ry - 8 * s); c.stroke();
-      c.fillStyle = '#5c3a21';
-      c.fillRect(rx - 3 * s, ry - 11 * s, 2.2 * s, 4 * s);
-    } else if (tid === 5) {
-      // Бездорожье: каменистые валуны и трещины
-      c.fillStyle = '#685b44';
-      c.strokeStyle = '#292218';
-      c.lineWidth = 1 * s;
-      const vx = px + (14 + (h % 20)) * s, vy = py + (16 + ((h >> 6) % 18)) * s;
-      c.beginPath();
-      c.moveTo(vx - 5 * s, vy + 3 * s); c.lineTo(vx - 2 * s, vy - 4 * s); c.lineTo(vx + 5 * s, vy - 2 * s); c.lineTo(vx + 6 * s, vy + 4 * s);
-      c.closePath(); c.fill(); c.stroke();
-    } else if (tid === 6) {
-      // Вода: лёгкие волны + песчано-пенная кромка у берегов
-      const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.2 * s;
-      c.strokeStyle = 'rgba(147, 197, 253, 0.34)';
-      c.lineWidth = 1.4 * s;
-      c.beginPath();
-      c.moveTo(px + 9 * s + waveOff, py + 16 * s);
-      c.quadraticCurveTo(px + 18 * s + waveOff, py + 13 * s, px + 26 * s + waveOff, py + 16 * s);
-      c.moveTo(px + 18 * s - waveOff, py + 32 * s);
-      c.quadraticCurveTo(px + 27 * s - waveOff, py + 29 * s, px + 36 * s - waveOff, py + 32 * s);
-      c.stroke();
-
-      // Береговая кромка при переходе на сушу
-      c.fillStyle = 'rgba(205, 179, 106, 0.55)';
-      if (terrainAt(x, y - 1) !== 6) c.fillRect(px, py, T, 4 * s);
-      if (terrainAt(x, y + 1) !== 6) c.fillRect(px, py + T - 4 * s, T, 4 * s);
-      if (terrainAt(x - 1, y) !== 6) c.fillRect(px, py, 4 * s, T);
-      if (terrainAt(x + 1, y) !== 6) c.fillRect(px + T - 4 * s, py, 4 * s, T);
-    }
     }
 
-    // Ненавязчивая тактическая сетка поверх суши
-    if (tid !== 6) {
+    // 2. Переходы между биомами и плавная береговая кромка
+    const { shorePath, layers } = this.getCellTransitions(m, x, y);
+    if (shorePath) {
+      c.save();
+      c.translate(px, py);
+      c.scale(T, T);
+      c.beginPath();
+      c.rect(0, 0, 1, 1);
+      c.clip();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(214, 198, 138, 0.30)';
+      c.lineWidth = 0.14;
+      c.stroke(shorePath);
+      c.strokeStyle = 'rgba(224, 244, 255, 0.20)';
+      c.lineWidth = 0.075;
+      c.stroke(shorePath);
+      c.restore();
+    }
+
+    if (layers.length > 0) {
+      const bleed = 1 + 0.6 / T;
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i];
+        if (!layer.path) continue;
+        c.save();
+        c.translate(px, py);
+        c.scale(T, T);
+        c.clip(layer.path, 'nonzero');
+        const drawn = drawTileAsset(c, getTerrainTileKey(layer.key, layer.variant), 0, 0, bleed, bleed)
+          || drawTileAsset(c, 'tile.' + layer.key, 0, 0, bleed, bleed);
+        if (!drawn) {
+          c.fillStyle = TERRAIN[layer.tid].color;
+          c.fillRect(0, 0, bleed, bleed);
+        }
+        c.restore();
+      }
+    }
+
+    // 3. Поверхностная детализация: анимированные волны воды и лёгкая тактическая сетка суши
+    if (tid === 6) {
+      const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.0 * s;
+      c.strokeStyle = tileDrawnFromAtlas ? 'rgba(186, 230, 253, 0.28)' : 'rgba(147, 197, 253, 0.34)';
+      c.lineWidth = 1.3 * s;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(px + 13 * s + waveOff, py + 17 * s);
+      c.quadraticCurveTo(px + 20 * s + waveOff, py + 14.5 * s, px + 27 * s + waveOff, py + 17 * s);
+      c.moveTo(px + 19 * s - waveOff, py + 31 * s);
+      c.quadraticCurveTo(px + 26 * s - waveOff, py + 28.5 * s, px + 33 * s - waveOff, py + 31 * s);
+      c.stroke();
+    } else {
       c.strokeStyle = 'rgba(0, 0, 0, 0.08)';
       c.lineWidth = 1;
       c.strokeRect(px + 0.5, py + 0.5, T, T);

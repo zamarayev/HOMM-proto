@@ -280,58 +280,474 @@ function appendMaskSubpaths(path, mask, x, y, offset = 0) {
   }
 }
 
-/**
- * Строит открытую береговую линию для клетки воды (для мягкой подсветки мелководья без тёмной обводки).
- * @param {any} path
- * @param {{ n: boolean, e: boolean, s: boolean, w: boolean, nw: boolean, ne: boolean, se: boolean, sw: boolean }} mask
- * @param {number} x @param {number} y
- */
-function appendShoreEdgeCurves(path, mask, x, y) {
-  const nE = horizEdgeParams(x, y);
-  const sE = horizEdgeParams(x, y + 1);
-  const wE = vertEdgeParams(x, y);
-  const eE = vertEdgeParams(x + 1, y);
+const SHORE_JITTER = 0.052;
+const SHORE_CURVE_STEPS = 12;
 
-  if (mask.n) {
-    path.moveTo(0, nE.d0);
-    path.bezierCurveTo(0.18, nE.d0, nE.mX - 0.16, nE.dM - nE.slope, nE.mX, nE.dM);
-    path.bezierCurveTo(nE.mX + 0.16, nE.dM + nE.slope, 0.82, nE.d1, 1, nE.d1);
+function isMapValid(m) {
+  return !!(m && Number.isFinite(m.width) && Number.isFinite(m.height)
+    && m.width > 0 && m.height > 0 && m.terrain && m.terrain.length >= m.width * m.height);
+}
+
+function clampCoord(v, limit) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return n < 0 ? 0 : n >= limit ? limit - 1 : (n | 0);
+}
+
+function terrainAtClamped(m, nx, ny) {
+  if (!isMapValid(m)) return 0;
+  const cx = clampCoord(nx, m.width);
+  const cy = clampCoord(ny, m.height);
+  const tid = m.terrain[cy * m.width + cx];
+  return (Number.isInteger(tid) && tid >= 0 && tid < TERRAIN.length) ? tid : 0;
+}
+
+/** Определяет, является ли клетка водой (tid === 6) с безопасным клампингом за границами карты. @param {any} m @param {number} x @param {number} y */
+export function isWaterTile(m, x, y) {
+  return terrainAtClamped(m, x, y) === 6;
+}
+
+function shoreJitX(vx, gy) {
+  const h = tileHash(vx * 37 + 11, gy * 53 + 23) & 31;
+  return (h / 31 - 0.5) * 2 * SHORE_JITTER;
+}
+
+function shoreJitY(gx, vy) {
+  const h = tileHash(gx * 47 + 17, vy * 29 + 41) & 31;
+  return (h / 31 - 0.5) * 2 * SHORE_JITTER;
+}
+
+function sampleShoreCurve(curve, steps = SHORE_CURVE_STEPS) {
+  /** @type {Array<[number, number]>} */
+  const pts = [];
+  if (curve.kind === 'Q') {
+    const [x0, y0] = curve.p0;
+    const [cx, cy] = curve.p1;
+    const [x2, y2] = curve.p2;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      pts.push([
+        u * u * x0 + 2 * u * t * cx + t * t * x2,
+        u * u * y0 + 2 * u * t * cy + t * t * y2
+      ]);
+    }
+  } else {
+    const [x0, y0] = curve.p0;
+    const [x1, y1] = curve.p1;
+    const [x2, y2] = curve.p2;
+    const [x3, y3] = curve.p3;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      pts.push([
+        u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+        u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3
+      ]);
+    }
   }
-  if (mask.s) {
-    path.moveTo(0, 1 - sE.d0);
-    path.bezierCurveTo(0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM);
-    path.bezierCurveTo(sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1);
+  return pts;
+}
+
+function polyFromDualParts(parts) {
+  /** @type {Array<[number, number]>} */
+  const pts = [];
+  const pushPt = (p) => {
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-8) pts.push([p[0], p[1]]);
+  };
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (Array.isArray(part)) {
+      pushPt(part);
+    } else {
+      const sampled = sampleShoreCurve(part);
+      for (let k = 0; k < sampled.length; k++) pushPt(sampled[k]);
+    }
   }
-  if (mask.w) {
-    path.moveTo(wE.d0, 0);
-    path.bezierCurveTo(wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY);
-    path.bezierCurveTo(wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1);
+  if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-8) {
+    pts.pop();
   }
-  if (mask.e) {
-    path.moveTo(1 - eE.d0, 0);
-    path.bezierCurveTo(1 - eE.d0, 0.18, 1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.dM, eE.mY);
-    path.bezierCurveTo(1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.d1, 0.82, 1 - eE.d1, 1);
+  return pts;
+}
+
+/**
+ * Единая геометрия Dual-Grid Marching Squares для вершины сетки (vx, vy) в [-0.5..+0.5]^2.
+ * Кривые ориентированы так, что суша всегда находится справа (CW в экранных координатах),
+ * диагональные перемычки (bits = 5, 10) разрешаются по суше без самопересечений.
+ * @param {any} m @param {number} vx @param {number} vy
+ */
+export function computeDualVertexShore(m, vx, vy) {
+  if (!isMapValid(m)) return { vx, vy, bits: 0, curves: [], landPolys: [] };
+  const tl = !isWaterTile(m, vx - 1, vy - 1);
+  const tr = !isWaterTile(m, vx, vy - 1);
+  const br = !isWaterTile(m, vx, vy);
+  const bl = !isWaterTile(m, vx - 1, vy);
+  const bits = (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
+  if (bits === 0) return { vx, vy, bits, curves: [], landPolys: [] };
+  if (bits === 15) {
+    return {
+      vx, vy, bits, curves: [],
+      landPolys: [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]]
+    };
   }
-  if (!mask.n && !mask.w && mask.nw) {
-    const d = nE.d0;
-    path.moveTo(d, 0);
-    path.quadraticCurveTo(d, d, 0, d);
+
+  /** @type {[number, number]} */ const C_TL = [-0.5, -0.5];
+  /** @type {[number, number]} */ const C_TR = [0.5, -0.5];
+  /** @type {[number, number]} */ const C_BR = [0.5, 0.5];
+  /** @type {[number, number]} */ const C_BL = [-0.5, 0.5];
+  /** @type {[number, number]} */ const T = [shoreJitX(vx, vy - 1), -0.5];
+  /** @type {[number, number]} */ const R = [0.5, shoreJitY(vx, vy)];
+  /** @type {[number, number]} */ const B = [shoreJitX(vx, vy), 0.5];
+  /** @type {[number, number]} */ const L = [-0.5, shoreJitY(vx - 1, vy)];
+
+  const corner = (p0, cx, cy, p2) => {
+    const k = 0.50;
+    return {
+      kind: 'C',
+      p0,
+      p1: [p0[0] + (cx - p0[0]) * k, p0[1] + (cy - p0[1]) * k],
+      p2: [p2[0] + (cx - p2[0]) * k, p2[1] + (cy - p2[1]) * k],
+      p3: p2
+    };
+  };
+  const C = (p0, c1, c2, p3) => ({ kind: 'C', p0, p1: c1, p2: c2, p3 });
+
+  /** @type {Array<any>} */
+  let curves = [];
+  /** @type {Array<Array<[number, number]>>} */
+  let landPolys = [];
+
+  switch (bits) {
+    case 1: {
+      const c1 = corner(L, B[0], L[1], B);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL])];
+      break;
+    }
+    case 2: {
+      const c1 = corner(B, B[0], R[1], R);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR])];
+      break;
+    }
+    case 3: {
+      const c1 = C(L, [L[0] + 0.34, L[1]], [R[0] - 0.34, R[1]], R);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR, C_BL])];
+      break;
+    }
+    case 4: {
+      const c1 = corner(R, T[0], R[1], T);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR])];
+      break;
+    }
+    case 5: {
+      const c1 = corner(L, T[0], L[1], T);
+      const c2 = corner(R, B[0], R[1], B);
+      curves = [c1, c2]; landPolys = [polyFromDualParts([c1, C_TR, c2, C_BL])];
+      break;
+    }
+    case 6: {
+      const c1 = C(B, [B[0], B[1] - 0.34], [T[0], T[1] + 0.34], T);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR, C_BR])];
+      break;
+    }
+    case 7: {
+      const c1 = corner(L, T[0], L[1], T);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR, C_BR, C_BL])];
+      break;
+    }
+    case 8: {
+      const c1 = corner(T, T[0], L[1], L);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL])];
+      break;
+    }
+    case 9: {
+      const c1 = C(T, [T[0], T[1] + 0.34], [B[0], B[1] - 0.34], B);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL, C_TL])];
+      break;
+    }
+    case 10: {
+      const c1 = corner(T, T[0], R[1], R);
+      const c2 = corner(B, B[0], L[1], L);
+      curves = [c1, c2]; landPolys = [polyFromDualParts([c1, C_BR, c2, C_TL])];
+      break;
+    }
+    case 11: {
+      const c1 = corner(T, T[0], R[1], R);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR, C_BL, C_TL])];
+      break;
+    }
+    case 12: {
+      const c1 = C(R, [R[0] - 0.34, R[1]], [L[0] + 0.34, L[1]], L);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL, C_TR])];
+      break;
+    }
+    case 13: {
+      const c1 = corner(R, B[0], R[1], B);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL, C_TL, C_TR])];
+      break;
+    }
+    case 14: {
+      const c1 = corner(B, B[0], L[1], L);
+      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL, C_TR, C_BR])];
+      break;
+    }
   }
-  if (!mask.n && !mask.e && mask.ne) {
-    const d = nE.d1;
-    path.moveTo(1, d);
-    path.quadraticCurveTo(1 - d, d, 1 - d, 0);
+  return { vx, vy, bits, curves, landPolys };
+}
+
+function clipPolyHalfPlane(poly, insideFn, intersectFn) {
+  if (poly.length === 0) return [];
+  /** @type {Array<[number, number]>} */
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const prev = poly[(i + poly.length - 1) % poly.length];
+    const curIn = insideFn(cur);
+    const prevIn = insideFn(prev);
+    if (curIn) {
+      if (!prevIn) out.push(intersectFn(prev, cur));
+      out.push(cur);
+    } else if (prevIn) {
+      out.push(intersectFn(prev, cur));
+    }
   }
-  if (!mask.s && !mask.e && mask.se) {
-    const d = sE.d1;
-    path.moveTo(1 - d, 1);
-    path.quadraticCurveTo(1 - d, 1 - d, 1, 1 - d);
+  return out;
+}
+
+function clipPolyToRect(poly, x0, y0, x1, y1) {
+  let out = poly;
+  out = clipPolyHalfPlane(out, p => p[0] >= x0 - 1e-12, (a, b) => {
+    const t = (x0 - a[0]) / ((b[0] - a[0]) || 1e-15);
+    return [x0, a[1] + (b[1] - a[1]) * t];
+  });
+  out = clipPolyHalfPlane(out, p => p[0] <= x1 + 1e-12, (a, b) => {
+    const t = (x1 - a[0]) / ((b[0] - a[0]) || 1e-15);
+    return [x1, a[1] + (b[1] - a[1]) * t];
+  });
+  out = clipPolyHalfPlane(out, p => p[1] >= y0 - 1e-12, (a, b) => {
+    const t = (y0 - a[1]) / ((b[1] - a[1]) || 1e-15);
+    return [a[0] + (b[0] - a[0]) * t, y0];
+  });
+  out = clipPolyHalfPlane(out, p => p[1] <= y1 + 1e-12, (a, b) => {
+    const t = (y1 - a[1]) / ((b[1] - a[1]) || 1e-15);
+    return [a[0] + (b[0] - a[0]) * t, y1];
+  });
+  return out;
+}
+
+function polySignedArea(poly) {
+  let a2 = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p1 = poly[i], p2 = poly[(i + 1) % poly.length];
+    a2 += p1[0] * p2[1] - p2[0] * p1[1];
   }
-  if (!mask.s && !mask.w && mask.sw) {
-    const d = sE.d0;
-    path.moveTo(0, 1 - d);
-    path.quadraticCurveTo(d, 1 - d, d, 1);
+  return a2 * 0.5;
+}
+
+function simplifyCollinearPoly(poly) {
+  if (poly.length < 3) return poly;
+  /** @type {Array<[number, number]>} */
+  const dedup = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], prev = dedup[dedup.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-7) dedup.push(p);
   }
+  if (dedup.length > 1 && Math.hypot(dedup[0][0] - dedup[dedup.length - 1][0], dedup[0][1] - dedup[dedup.length - 1][1]) < 1e-7) {
+    dedup.pop();
+  }
+  if (dedup.length < 3) return dedup;
+  /** @type {Array<[number, number]>} */
+  const out = [];
+  for (let i = 0; i < dedup.length; i++) {
+    const a = dedup[(i + dedup.length - 1) % dedup.length];
+    const b = dedup[i];
+    const c = dedup[(i + 1) % dedup.length];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
+    if (Math.abs(cross) > 1e-9 || dot < 0) out.push(b);
+  }
+  return out;
+}
+
+function emitNetAxisIntervals(intervals, fixedVal, vertical, outEdges) {
+  if (intervals.length === 0) return;
+  /** @type {number[]} */
+  const coords = [];
+  for (let i = 0; i < intervals.length; i++) {
+    coords.push(intervals[i][0], intervals[i][1]);
+  }
+  coords.sort((a, b) => a - b);
+  /** @type {number[]} */
+  const uniq = [coords[0]];
+  for (let i = 1; i < coords.length; i++) {
+    if (coords[i] - uniq[uniq.length - 1] > 1e-7) uniq.push(coords[i]);
+  }
+  for (let i = 0; i < uniq.length - 1; i++) {
+    const t0 = uniq[i], t1 = uniq[i + 1];
+    const mid = (t0 + t1) * 0.5;
+    let net = 0;
+    for (let k = 0; k < intervals.length; k++) {
+      const iv = intervals[k];
+      if (iv[0] <= mid && mid <= iv[1]) net += iv[2];
+    }
+    if (net === 0) continue;
+    const forward = net > 0;
+    if (vertical) {
+      outEdges.push({ ax: fixedVal, ay: forward ? t0 : t1, bx: fixedVal, by: forward ? t1 : t0, used: false });
+    } else {
+      outEdges.push({ ax: forward ? t0 : t1, ay: fixedVal, bx: forward ? t1 : t0, by: fixedVal, used: false });
+    }
+  }
+}
+
+/**
+ * Вычисляет область суши (CW-полигоны и Path2D в [0..1]^2) внутри клетки (x, y)
+ * из 4 смежных двойственных ячеек Marching Squares, удаляя внутренние швы x=0.5/y=0.5.
+ * @param {any} m @param {number} x @param {number} y @param {any} [PathCtor]
+ */
+export function buildCellWaterLandClip(m, x, y, PathCtor = globalThis.Path2D) {
+  if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
+    return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('land'), shoreLandPolys: [], shoreLandPath: null, shorePath: null };
+  }
+  const dNW = computeDualVertexShore(m, x, y);
+  const dNE = computeDualVertexShore(m, x + 1, y);
+  const dSE = computeDualVertexShore(m, x + 1, y + 1);
+  const dSW = computeDualVertexShore(m, x, y + 1);
+
+  if (dNW.bits === 0 && dNE.bits === 0 && dSE.bits === 0 && dSW.bits === 0) {
+    return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('water'), shoreLandPolys: [], shoreLandPath: null, shorePath: null };
+  }
+  if (dNW.bits === 15 && dNE.bits === 15 && dSE.bits === 15 && dSW.bits === 15) {
+    return {
+      shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('land'),
+      shoreLandPolys: [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+      shoreLandPath: null,
+      shorePath: null
+    };
+  }
+
+  const quads = [
+    { dual: dNW, ox: 0, oy: 0, rect: [0, 0, 0.5, 0.5] },
+    { dual: dNE, ox: 1, oy: 0, rect: [0.5, 0, 1, 0.5] },
+    { dual: dSE, ox: 1, oy: 1, rect: [0.5, 0.5, 1, 1] },
+    { dual: dSW, ox: 0, oy: 1, rect: [0, 0.5, 0.5, 1] }
+  ];
+
+  /** @type {Array<{ax:number, ay:number, bx:number, by:number, used:boolean}>} */
+  const outerEdges = [];
+  /** @type {Array<[number, number, number]>} */
+  const vMidIntervals = [];
+  /** @type {Array<[number, number, number]>} */
+  const hMidIntervals = [];
+
+  for (let q = 0; q < quads.length; q++) {
+    const { dual, ox, oy, rect } = quads[q];
+    for (let pIdx = 0; pIdx < dual.landPolys.length; pIdx++) {
+      const shifted = dual.landPolys[pIdx].map(p => [p[0] + ox, p[1] + oy]);
+      const clipped = clipPolyToRect(shifted, rect[0], rect[1], rect[2], rect[3]);
+      if (clipped.length < 3 || Math.abs(polySignedArea(clipped)) < 1e-8) continue;
+      for (let i = 0; i < clipped.length; i++) {
+        const a = clipped[i];
+        const b = clipped[(i + 1) % clipped.length];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-7) continue;
+        if (Math.abs(a[0] - 0.5) < 1e-6 && Math.abs(b[0] - 0.5) < 1e-6) {
+          vMidIntervals.push([Math.min(a[1], b[1]), Math.max(a[1], b[1]), b[1] > a[1] ? 1 : -1]);
+        } else if (Math.abs(a[1] - 0.5) < 1e-6 && Math.abs(b[1] - 0.5) < 1e-6) {
+          hMidIntervals.push([Math.min(a[0], b[0]), Math.max(a[0], b[0]), b[0] > a[0] ? 1 : -1]);
+        } else {
+          outerEdges.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], used: false });
+        }
+      }
+    }
+  }
+
+  emitNetAxisIntervals(vMidIntervals, 0.5, true, outerEdges);
+  emitNetAxisIntervals(hMidIntervals, 0.5, false, outerEdges);
+
+  /** @type {Array<Array<[number, number]>>} */
+  const shoreLandPolys = [];
+  for (let i = 0; i < outerEdges.length; i++) {
+    const start = outerEdges[i];
+    if (start.used) continue;
+    start.used = true;
+    /** @type {Array<[number, number]>} */
+    const raw = [[start.ax, start.ay], [start.bx, start.by]];
+    let curX = start.bx, curY = start.by;
+    let guard = 0;
+    while (Math.hypot(curX - start.ax, curY - start.ay) > 1e-5 && guard++ <= outerEdges.length + 2) {
+      let bestIdx = -1;
+      let bestDist = 1e-4;
+      for (let j = 0; j < outerEdges.length; j++) {
+        const e = outerEdges[j];
+        if (e.used) continue;
+        const d = Math.hypot(e.ax - curX, e.ay - curY);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = j;
+        }
+      }
+      if (bestIdx < 0) break;
+      const next = outerEdges[bestIdx];
+      next.used = true;
+      raw.push([next.bx, next.by]);
+      curX = next.bx;
+      curY = next.by;
+    }
+    const simplified = simplifyCollinearPoly(raw);
+    if (simplified.length >= 3 && polySignedArea(simplified) > 1e-6) {
+      shoreLandPolys.push(simplified);
+    }
+  }
+
+  let totalArea = 0;
+  for (let i = 0; i < shoreLandPolys.length; i++) totalArea += polySignedArea(shoreLandPolys[i]);
+
+  if (totalArea <= 1e-5) {
+    return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('water'), shoreLandPolys: [], shoreLandPath: null, shorePath: null };
+  }
+  if (totalArea >= 1 - 1e-5) {
+    return {
+      shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('land'),
+      shoreLandPolys: [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+      shoreLandPath: null,
+      shorePath: null
+    };
+  }
+
+  let shoreLandPath = null;
+  let shorePath = null;
+  if (typeof PathCtor === 'function') {
+    shoreLandPath = new PathCtor();
+    for (let p = 0; p < shoreLandPolys.length; p++) {
+      const poly = shoreLandPolys[p];
+      shoreLandPath.moveTo(poly[0][0], poly[0][1]);
+      for (let k = 1; k < poly.length; k++) shoreLandPath.lineTo(poly[k][0], poly[k][1]);
+      shoreLandPath.closePath();
+    }
+
+    const sp = new PathCtor();
+    let hasShoreSeg = false;
+    for (let p = 0; p < shoreLandPolys.length; p++) {
+      const poly = shoreLandPolys[p];
+      let penDown = false;
+      for (let k = 0; k < poly.length; k++) {
+        const a = poly[k];
+        const b = poly[(k + 1) % poly.length];
+        const onTileWall = (Math.abs(a[0]) < 1e-6 && Math.abs(b[0]) < 1e-6)
+          || (Math.abs(a[0] - 1) < 1e-6 && Math.abs(b[0] - 1) < 1e-6)
+          || (Math.abs(a[1]) < 1e-6 && Math.abs(b[1]) < 1e-6)
+          || (Math.abs(a[1] - 1) < 1e-6 && Math.abs(b[1] - 1) < 1e-6);
+        if (!onTileWall) {
+          if (!penDown) { sp.moveTo(a[0], a[1]); penDown = true; }
+          sp.lineTo(b[0], b[1]);
+          hasShoreSeg = true;
+        } else {
+          penDown = false;
+        }
+      }
+    }
+    if (hasShoreSeg) shorePath = sp;
+  }
+
+  return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('mixed'), shoreLandPolys, shoreLandPath, shorePath };
 }
 
 const FEATHER_OFFSET = 0.055;
@@ -378,9 +794,11 @@ export function getTacticalGridEdgeStyle(tidA, tidB) {
  * @param {any} m @param {number} x @param {number} y
  */
 export function cellNeighborhoodSig(m, x, y) {
-  const w = m.width, h = m.height, tr = m.terrain;
-  const tid = tr[y * w + x];
-  const at = (nx, ny) => (nx < 0 || ny < 0 || nx >= w || ny >= h) ? tid : tr[ny * w + nx];
+  if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
+    return 0;
+  }
+  const tid = terrainAtClamped(m, x, y);
+  const at = (nx, ny) => terrainAtClamped(m, nx, ny);
   return ((tid & 7)
     | ((at(x, y - 1) & 7) << 3)
     | ((at(x + 1, y) & 7) << 6)
@@ -393,21 +811,21 @@ export function cellNeighborhoodSig(m, x, y) {
 }
 
 /**
- * Вычисляет слои переходов и береговую линию для клетки (x, y) по 8 соседям
- * с клампингом за границами карты. Использует PathCtor (по умолчанию Path2D).
+ * Вычисляет слои переходов биомов и единую береговую маску Dual-Grid для клетки (x, y)
+ * с клампингом за границами карты и защитой от пустых/некорректных данных.
  * @param {any} m
  * @param {number} x @param {number} y
  * @param {any} [PathCtor]
  */
 export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
+  if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
+    return { sig: 0, shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('land'), shoreLandPolys: [], shoreLandPath: null, shorePath: null, layers: [] };
+  }
   const sig = cellNeighborhoodSig(m, x, y);
-  const tid = m.terrain[y * m.width + x];
+  const tid = terrainAtClamped(m, x, y);
   const selfRank = BIOME_RANK[tid] ?? 0;
 
-  const at = (nx, ny) => {
-    if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;
-    return m.terrain[ny * m.width + nx];
-  };
+  const at = (nx, ny) => terrainAtClamped(m, nx, ny);
 
   const tN = at(x, y - 1);
   const tE = at(x + 1, y);
@@ -417,6 +835,8 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
   const tNE = at(x + 1, y - 1);
   const tSE = at(x + 1, y + 1);
   const tSW = at(x - 1, y + 1);
+
+  const { shoreState, shoreLandPolys, shoreLandPath, shorePath } = buildCellWaterLandClip(m, x, y, PathCtor);
 
   const neighborIds = [tN, tE, tS, tW, tNW, tNE, tSE, tSW];
   /** @type {number[]} */
@@ -428,17 +848,8 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
     }
   }
 
-  let shorePath = null;
-  if (tid === 6 && higherIds.length > 0 && typeof PathCtor === 'function') {
-    shorePath = new PathCtor();
-    appendShoreEdgeCurves(shorePath, {
-      n: tN !== 6, e: tE !== 6, s: tS !== 6, w: tW !== 6,
-      nw: tNW !== 6, ne: tNE !== 6, se: tSE !== 6, sw: tSW !== 6
-    }, x, y);
-  }
-
   if (higherIds.length === 0) {
-    return { sig, shorePath, layers: [] };
+    return { sig, shoreState, shoreLandPolys, shoreLandPath, shorePath, layers: [] };
   }
 
   higherIds.sort((a, b) => (BIOME_RANK[a] ?? 0) - (BIOME_RANK[b] ?? 0));
@@ -478,7 +889,7 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
     });
   }
 
-  return { sig, shorePath, layers };
+  return { sig, shoreState, shoreLandPolys, shoreLandPath, shorePath, layers };
 }
 
 export class AdventureView {
@@ -505,7 +916,7 @@ export class AdventureView {
     this._terrainCacheTerrain = null;
     this._terrainCacheW = 0;
     this._terrainCacheH = 0;
-    /** @type {Map<number, { sig: number, shorePath: Path2D | null, layers: Array<any> }>} */
+    /** @type {Map<number, { sig: number, shoreState: 'water'|'land'|'mixed', shoreLandPolys: Array<Array<[number, number]>>, shoreLandPath: Path2D | null, shorePath: Path2D | null, layers: Array<any> }>} */
     this._terrainTransitionCache = new Map();
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
@@ -562,6 +973,9 @@ export class AdventureView {
   }
   /** @param {any} m @param {number} x @param {number} y @param {any} [PathCtor] */
   getCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
+    if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
+      return computeCellTransitions(m, x, y, PathCtor);
+    }
     if (
       this._terrainCacheMap !== m
       || this._terrainCacheTerrain !== m.terrain
@@ -770,26 +1184,24 @@ export class AdventureView {
   }
 
   /**
-   * Рисует детализированный тайл ландшафта, плавные переходы биомов и береговую кромку.
+   * Рисует базовую поверхность биома (атлас или процедурный fallback + локальное снятие пересвета снега).
    * @param {CanvasRenderingContext2D} c
-   * @param {any} m
-   * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
+   * @param {number} tid @param {number} x @param {number} y
+   * @param {number} px @param {number} py @param {number} T
+   * @param {number} [variant]
+   * @returns {boolean}
    */
-  drawTerrainTile(c, m, x, y, px, py, T) {
-    const tid = m.terrain[y * m.width + x];
-    const tdef = TERRAIN[tid];
+  drawBiomeBase(c, tid, x, y, px, py, T, variant = getTerrainVariant(x, y)) {
+    const tdef = TERRAIN[tid] ?? TERRAIN[0];
     const h = tileHash(x, y);
     const s = T / 48;
 
-    // 1. Базовый ландшафт
     c.fillStyle = tdef.color;
     c.fillRect(px, py, T + 0.8, T + 0.8);
 
-    const variant = getTerrainVariant(x, y);
     const tileDrawnFromAtlas = drawTileAsset(c, getTerrainTileKey(tdef.key, variant), px, py, T + 0.6, T + 0.6)
       || drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
 
-    c.save();
     if (!tileDrawnFromAtlas) {
       if (tid === 0) {
         c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
@@ -859,7 +1271,6 @@ export class AdventureView {
       }
     }
 
-    // Локальное снятие пересвета снега (без изменения текстуры атласа и без серого оттенка)
     if (tid === 3) {
       c.save();
       c.beginPath();
@@ -870,30 +1281,25 @@ export class AdventureView {
       c.fillRect(px, py, T, T);
       c.restore();
     }
+    return tileDrawnFromAtlas;
+  }
 
-    // 2. Переходы между биомами и плавная береговая кромка
-    const { shorePath, layers } = this.getCellTransitions(m, x, y);
-    if (shorePath) {
-      c.save();
-      c.translate(px, py);
-      c.scale(T, T);
-      c.beginPath();
-      c.rect(0, 0, 1, 1);
-      c.clip();
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      c.strokeStyle = 'rgba(214, 198, 138, 0.30)';
-      c.lineWidth = 0.14;
-      c.stroke(shorePath);
-      c.strokeStyle = 'rgba(224, 244, 255, 0.20)';
-      c.lineWidth = 0.075;
-      c.stroke(shorePath);
-      c.restore();
-    }
+  /**
+   * Рисует детализированный тайл ландшафта и плавные переходы (Dual-Grid для воды↔суша, Path2D для суши↔суша).
+   * @param {CanvasRenderingContext2D} c
+   * @param {any} m
+   * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
+   */
+  drawTerrainTile(c, m, x, y, px, py, T) {
+    if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
+    const tid = terrainAtClamped(m, x, y);
+    const s = T / 48;
+    const { shoreState, shoreLandPolys, shoreLandPath, layers } = this.getCellTransitions(m, x, y);
 
-    if (layers.length > 0) {
+    const drawLayersRange = (startIdx) => {
+      if (layers.length <= startIdx) return;
       const bleed = 1 + 0.6 / T;
-      for (let i = 0; i < layers.length; i++) {
+      for (let i = startIdx; i < layers.length; i++) {
         const layer = layers[i];
         if (!layer.path) continue;
         const tKey = getTerrainTileKey(layer.key, layer.variant);
@@ -943,12 +1349,11 @@ export class AdventureView {
         }
         c.restore();
       }
-    }
+    };
 
-    // 3. Поверхностная детализация: анимированные волны воды (тактическая сетка вынесена в общий проход без дублирования)
-    if (tid === 6) {
+    const drawWaterWaves = (waterAtlasDrawn) => {
       const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.0 * s;
-      c.strokeStyle = tileDrawnFromAtlas ? 'rgba(186, 230, 253, 0.28)' : 'rgba(147, 197, 253, 0.34)';
+      c.strokeStyle = waterAtlasDrawn ? 'rgba(186, 230, 253, 0.28)' : 'rgba(147, 197, 253, 0.34)';
       c.lineWidth = 1.3 * s;
       c.lineCap = 'round';
       c.beginPath();
@@ -956,6 +1361,119 @@ export class AdventureView {
       c.quadraticCurveTo(px + 20 * s + waveOff, py + 14.5 * s, px + 27 * s + waveOff, py + 17 * s);
       c.moveTo(px + 19 * s - waveOff, py + 31 * s);
       c.quadraticCurveTo(px + 26 * s - waveOff, py + 28.5 * s, px + 33 * s - waveOff, py + 31 * s);
+      c.stroke();
+    };
+
+    if (tid === 6) {
+      const waterDrawn = this.drawBiomeBase(c, 6, x, y, px, py, T);
+      c.save();
+      if (shoreState === 'mixed' && shoreLandPolys.length > 0) {
+        c.save();
+        c.translate(px, py);
+        c.scale(T, T);
+        c.beginPath();
+        c.rect(0, 0, 1, 1);
+        for (let p = 0; p < shoreLandPolys.length; p++) {
+          const poly = shoreLandPolys[p];
+          c.moveTo(poly[0][0], poly[0][1]);
+          for (let k = 1; k < poly.length; k++) c.lineTo(poly[k][0], poly[k][1]);
+          c.closePath();
+        }
+        c.clip('evenodd');
+        c.scale(1 / T, 1 / T);
+        c.translate(-px, -py);
+        drawWaterWaves(waterDrawn);
+        c.restore();
+
+        if (shoreLandPath && layers.length > 0) {
+          c.save();
+          c.translate(px, py);
+          c.scale(T, T);
+          c.clip(shoreLandPath, 'nonzero');
+          c.scale(1 / T, 1 / T);
+          c.translate(-px, -py);
+          this.drawBiomeBase(c, layers[0].tid, x, y, px, py, T, layers[0].variant);
+          drawLayersRange(1);
+          c.restore();
+        }
+      } else {
+        drawWaterWaves(waterDrawn);
+      }
+      c.restore();
+      return;
+    }
+
+    if (shoreState === 'mixed' && shoreLandPath) {
+      this.drawBiomeBase(c, 6, x, y, px, py, T);
+      c.save();
+      c.translate(px, py);
+      c.scale(T, T);
+      c.clip(shoreLandPath, 'nonzero');
+      c.scale(1 / T, 1 / T);
+      c.translate(-px, -py);
+      this.drawBiomeBase(c, tid, x, y, px, py, T);
+      drawLayersRange(0);
+      c.restore();
+      return;
+    }
+
+    this.drawBiomeBase(c, tid, x, y, px, py, T);
+    c.save();
+    drawLayersRange(0);
+    c.restore();
+  }
+
+  /**
+   * Рисует единую плавную береговую кромку в один проход по двойственной сетке (vx, vy)
+   * без дублирования рёбер, разрывов, тёмных обводок и потайловой обрезки.
+   * @param {CanvasRenderingContext2D} c
+   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
+   */
+  drawShorelines(c, m, x0, y0, x1, y1, T, cam) {
+    if (!c || !isMapValid(m) || !(T > 0)) return;
+    const vxMin = Math.max(0, Math.floor(x0));
+    const vxMax = Math.min(m.width, Math.ceil(x1) + 1);
+    const vyMin = Math.max(0, Math.floor(y0));
+    const vyMax = Math.min(m.height, Math.ceil(y1) + 1);
+    let hasCurves = false;
+
+    c.save();
+    c.beginPath();
+    c.rect(-cam.x, -cam.y, m.width * T, m.height * T);
+    c.clip();
+
+    c.beginPath();
+    for (let vy = vyMin; vy <= vyMax; vy++) {
+      for (let vx = vxMin; vx <= vxMax; vx++) {
+        const dv = computeDualVertexShore(m, vx, vy);
+        if (dv.curves.length === 0) continue;
+        hasCurves = true;
+        const bx = vx * T - cam.x;
+        const by = vy * T - cam.y;
+        for (let k = 0; k < dv.curves.length; k++) {
+          const cv = dv.curves[k];
+          c.moveTo(bx + cv.p0[0] * T, by + cv.p0[1] * T);
+          if (cv.kind === 'Q') {
+            c.quadraticCurveTo(bx + cv.p1[0] * T, by + cv.p1[1] * T, bx + cv.p2[0] * T, by + cv.p2[1] * T);
+          } else {
+            c.bezierCurveTo(
+              bx + cv.p1[0] * T, by + cv.p1[1] * T,
+              bx + cv.p2[0] * T, by + cv.p2[1] * T,
+              bx + cv.p3[0] * T, by + cv.p3[1] * T
+            );
+          }
+        }
+      }
+    }
+
+    if (hasCurves) {
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(218, 204, 154, 0.24)';
+      c.lineWidth = Math.max(1, 0.085 * T);
+      c.stroke();
+      c.strokeStyle = 'rgba(224, 245, 255, 0.16)';
+      c.lineWidth = Math.max(0.8, 0.036 * T);
       c.stroke();
     }
     c.restore();
@@ -1199,6 +1717,8 @@ export class AdventureView {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T);
     }
+
+    this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);
 
     this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
 

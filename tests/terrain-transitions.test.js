@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   AdventureView,
   BIOME_LAYER_ORDER,
@@ -11,9 +13,13 @@ import {
   getTransitionBlendConfig,
   getTacticalGridEdgeStyle,
   cellNeighborhoodSig,
-  computeCellTransitions
+  computeCellTransitions,
+  isWaterTile,
+  computeDualVertexShore,
+  buildCellWaterLandClip
 } from '../src/render/adventure-view.js';
 import { TERRAIN } from '../src/data/terrain.js';
+import { createDemoMap } from '../src/data/mapgen.js';
 import { SAVE_VERSION } from '../src/core/save.js';
 
 class MockPath2D {
@@ -371,11 +377,616 @@ test('порядок слоёв рендера, детерминированно
   const viewSrc = fs.readFileSync(new URL('../src/render/adventure-view.js', import.meta.url), 'utf8');
   const spritesSrc = fs.readFileSync(new URL('../src/render/sprites.js', import.meta.url), 'utf8');
   const idxTile = viewSrc.indexOf('this.drawTerrainTile(');
+  const idxShore = viewSrc.indexOf('this.drawShorelines(');
   const idxGrid = viewSrc.indexOf('this.drawTacticalGrid(');
   const idxRoad = viewSrc.indexOf('this.drawRoads(');
   const idxPath = viewSrc.indexOf('this.drawPath(');
-  assert.ok(idxTile > 0 && idxGrid > idxTile && idxRoad > idxGrid && idxPath > idxRoad);
+  assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
   assert.equal(viewSrc.includes('Math.random('), false);
   assert.equal(spritesSrc.includes('Math.random('), false);
   assert.equal(SAVE_VERSION, 4);
+});
+
+// =========================================================================
+// Package 3.3A: Геометрия воды и береговых переходов (Dual-Grid Marching Squares)
+// =========================================================================
+
+function evalDualCurveEndPoints(curve) {
+  if (curve.kind === 'Q') return [curve.p0, curve.p2];
+  return [curve.p0, curve.p3];
+}
+
+function pointInPolys(x, y, polys) {
+  for (const poly of polys) {
+    if (pointInPoly(x, y, poly)) return true;
+  }
+  return false;
+}
+
+test('3.3A инвариант Dual-Grid: все 512 комбинаций 3×3 Вода/Суша (CW, [0..1]^2, 0 самопересечений, 0 разрывов)', () => {
+  const m = { width: 3, height: 3, terrain: new Uint8Array(9) };
+  let mixedCount = 0;
+  for (let mask = 0; mask < 512; mask++) {
+    for (let i = 0; i < 9; i++) {
+      m.terrain[i] = (mask & (1 << i)) ? 0 : 6; // 0 = grass (суша), 6 = water
+    }
+    const res = buildCellWaterLandClip(m, 1, 1, MockPath2D);
+    assert.ok(['water', 'land', 'mixed'].includes(res.shoreState));
+    if (res.shoreState === 'mixed') {
+      mixedCount++;
+      assert.ok(res.shoreLandPolys.length > 0);
+      assert.ok(res.shoreLandPath && res.shoreLandPath.ops.length > 0);
+      for (const poly of res.shoreLandPolys) {
+        assert.ok(poly.length >= 3);
+        assert.ok(signedArea(poly) > 1e-6, `mask=${mask} non-CW area=${signedArea(poly)}`);
+        assert.equal(polySelfIntersects(poly), false, `mask=${mask} self-intersects`);
+        for (const [px, py] of poly) {
+          assert.ok(px >= -1e-6 && px <= 1 + 1e-6 && py >= -1e-6 && py <= 1 + 1e-6, `mask=${mask} OOB (${px},${py})`);
+        }
+      }
+      // Совпадение всех стыковочных точек смежных двойственных ячеек до 1e-12
+      const dNW = computeDualVertexShore(m, 1, 1);
+      const dNE = computeDualVertexShore(m, 2, 1);
+      const dSE = computeDualVertexShore(m, 2, 2);
+      const dSW = computeDualVertexShore(m, 1, 2);
+      const dualEndSet = (dv) => dv.curves.flatMap(evalDualCurveEndPoints).map(([lx, ly]) => [dv.vx + lx, dv.vy + ly]);
+      const checkSharedSeam = (ptsA, ptsB, matchPred) => {
+        const aOn = ptsA.filter(matchPred);
+        const bOn = ptsB.filter(matchPred);
+        assert.equal(aOn.length, bOn.length, `mask=${mask} unmatched dual seam points`);
+        for (const pa of aOn) {
+          assert.ok(bOn.some(pb => Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 1e-12), `mask=${mask} gap at seam`);
+        }
+      };
+      checkSharedSeam(dualEndSet(dNW), dualEndSet(dNE), p => Math.abs(p[0] - 1.5) < 1e-9);
+      checkSharedSeam(dualEndSet(dNW), dualEndSet(dSW), p => Math.abs(p[1] - 1.5) < 1e-9);
+      checkSharedSeam(dualEndSet(dNE), dualEndSet(dSE), p => Math.abs(p[1] - 1.5) < 1e-9);
+      checkSharedSeam(dualEndSet(dSW), dualEndSet(dSE), p => Math.abs(p[0] - 1.5) < 1e-9);
+    }
+  }
+  assert.ok(mixedCount >= 350);
+});
+
+test('3.3A 10 обязательных конфигураций воды/берега + защита от границ и некорректных данных', () => {
+  const mk = (w, h, fill = 6) => ({ width: w, height: h, terrain: new Uint8Array(w * h).fill(fill) });
+  const set = (m, x, y, tid) => { m.terrain[y * m.width + x] = tid; };
+
+  // 1. 1 клетка воды в окружении суши -> мягкий овал без самопересечений, центр остаётся водой
+  {
+    const m = mk(3, 3, 0); set(m, 1, 1, 6);
+    const r = buildCellWaterLandClip(m, 1, 1, MockPath2D);
+    assert.equal(r.shoreState, 'mixed');
+    assert.equal(pointInPolys(0.5, 0.5, r.shoreLandPolys), false);
+    for (const poly of r.shoreLandPolys) {
+      assert.ok(signedArea(poly) > 0);
+      assert.equal(polySelfIntersects(poly), false);
+    }
+  }
+
+  // 2. 1 клетка суши в окружении воды -> плавный остров, центр остаётся сушей
+  {
+    const m = mk(3, 3, 6); set(m, 1, 1, 0);
+    const r = buildCellWaterLandClip(m, 1, 1, MockPath2D);
+    assert.equal(r.shoreState, 'mixed');
+    assert.equal(r.shoreLandPolys.length, 1);
+    assert.equal(pointInPolys(0.5, 0.5, r.shoreLandPolys), true);
+    assert.equal(polySelfIntersects(r.shoreLandPolys[0]), false);
+  }
+
+  // 3. Горизонтальная береговая линия (верх — суша, низ — вода) -> непрерывный переход по x, вода чиста в центре
+  {
+    const m = mk(6, 4, 6);
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 6; x++) set(m, x, y, 2); // sand
+    for (let x = 1; x < 5; x++) {
+      const topLand = buildCellWaterLandClip(m, x, 1, MockPath2D);
+      const botWater = buildCellWaterLandClip(m, x, 2, MockPath2D);
+      assert.equal(pointInPolys(0.5, 0.25, topLand.shoreLandPolys), true);
+      assert.equal(pointInPolys(0.5, 0.75, botWater.shoreLandPolys), false);
+      const dL = computeDualVertexShore(m, x, 2);
+      const dR = computeDualVertexShore(m, x + 1, 2);
+      assert.equal(dL.bits, 12);
+      assert.equal(dR.bits, 12);
+      assert.ok(Math.abs(dL.curves[0].p0[1] - dR.curves[0].p3[1]) < 1e-12);
+    }
+  }
+
+  // 4. Вертикальная береговая линия (лево — суша, право — вода)
+  {
+    const m = mk(4, 6, 6);
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 2; x++) set(m, x, y, 0);
+    for (let y = 1; y < 5; y++) {
+      const dT = computeDualVertexShore(m, 2, y);
+      const dB = computeDualVertexShore(m, 2, y + 1);
+      assert.equal(dT.bits, 9);
+      assert.equal(dB.bits, 9);
+      assert.ok(Math.abs(dT.curves[0].p3[0] - dB.curves[0].p0[0]) < 1e-12);
+    }
+  }
+
+  // 5. Диагональный контакт 45° (без лепестковых выбросов и чередующихся выступов/впадин > 0.55)
+  {
+    const m = mk(7, 7, 6);
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (x + y < 6) set(m, x, y, 0);
+    for (let k = 1; k < 5; k++) {
+      // Для каждой водной клетки на 45° (x+y === 6) площадь суши в углу <= 0.35 (плавная фаска без "лепестков")
+      const wCell = buildCellWaterLandClip(m, k, 6 - k, MockPath2D);
+      assert.equal(pointInPolys(0.5, 0.5, wCell.shoreLandPolys), false);
+      let area = 0;
+      for (const poly of wCell.shoreLandPolys) area += signedArea(poly);
+      assert.ok(area < 0.28, `diagonal overshoot on water tile: area=${area}`);
+    }
+  }
+
+  // 6. Две диагонально соприкасающиеся водные клетки ([W L; L W] и [L W; W L]) -> седло без самопересечения
+  {
+    const m1 = mk(4, 4, 0);
+    set(m1, 1, 1, 6); set(m1, 2, 2, 6); // [W L; L W] вокруг вершины (2, 2)
+    const dv5 = computeDualVertexShore(m1, 2, 2);
+    assert.equal(dv5.bits, 5);
+    assert.equal(dv5.curves.length, 2);
+    assert.equal(dv5.landPolys.length, 1);
+    assert.ok(signedArea(dv5.landPolys[0]) > 0.5);
+    assert.equal(polySelfIntersects(dv5.landPolys[0]), false);
+
+    const m2 = mk(4, 4, 0);
+    set(m2, 2, 1, 6); set(m2, 1, 2, 6); // [L W; W L] вокруг вершины (2, 2)
+    const dv10 = computeDualVertexShore(m2, 2, 2);
+    assert.equal(dv10.bits, 10);
+    assert.equal(dv10.curves.length, 2);
+    assert.equal(dv10.landPolys.length, 1);
+    assert.ok(signedArea(dv10.landPolys[0]) > 0.5);
+    assert.equal(polySelfIntersects(dv10.landPolys[0]), false);
+  }
+
+  // 7. Угол берега (внешний мыс и внутренняя бухта)
+  {
+    const m = mk(5, 5, 6);
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) set(m, x, y, 1);
+    const outerCap = computeDualVertexShore(m, 3, 3);
+    assert.equal(outerCap.bits, 8);
+    assert.equal(outerCap.curves.length, 1);
+    assert.equal(polySelfIntersects(outerCap.landPolys[0]), false);
+
+    const mBay = mk(5, 5, 0);
+    for (let y = 2; y < 5; y++) for (let x = 2; x < 5; x++) set(mBay, x, y, 6);
+    const innerBay = computeDualVertexShore(mBay, 2, 2);
+    assert.equal(innerBay.bits, 13);
+    assert.equal(innerBay.curves.length, 1);
+    assert.equal(polySelfIntersects(innerBay.landPolys[0]), false);
+  }
+
+  // 8. Узкий водный канал шириной 1 клетка -> непрерывный открытый центр воды по всей длине
+  {
+    const m = mk(6, 5, 0);
+    for (let x = 0; x < 6; x++) set(m, x, 2, 6);
+    for (let x = 1; x < 5; x++) {
+      const ch = buildCellWaterLandClip(m, x, 2, MockPath2D);
+      assert.equal(pointInPolys(0.5, 0.5, ch.shoreLandPolys), false);
+      assert.equal(pointInPolys(0.15, 0.5, ch.shoreLandPolys), false);
+      assert.equal(pointInPolys(0.85, 0.5, ch.shoreLandPolys), false);
+    }
+  }
+
+  // 9. Замкнутое озеро на стыке нескольких биомов (grass + dirt + sand + snow)
+  {
+    const m = mk(6, 6, 0);
+    for (let y = 0; y < 3; y++) for (let x = 3; x < 6; x++) set(m, x, y, 3); // snow
+    for (let y = 3; y < 6; y++) for (let x = 0; x < 3; x++) set(m, x, y, 1); // dirt
+    for (let y = 3; y < 6; y++) for (let x = 3; x < 6; x++) set(m, x, y, 2); // sand
+    for (let y = 2; y <= 3; y++) for (let x = 2; x <= 3; x++) set(m, x, y, 6); // 2x2 lake
+    set(m, 1, 2, 1); // dirt на западном берегу у (2,2)
+    set(m, 2, 4, 2); // sand на южном берегу у (2,3)
+    const wTopRight = computeCellTransitions(m, 3, 2, MockPath2D);
+    const wBotLeft = computeCellTransitions(m, 2, 3, MockPath2D);
+    assert.equal(wTopRight.shoreState, 'mixed');
+    assert.deepEqual(wTopRight.layers.map(l => l.key), ['sand', 'grass', 'snow']);
+    assert.deepEqual(wBotLeft.layers.map(l => l.key), ['sand', 'dirt']);
+    for (const poly of [...wTopRight.shoreLandPolys, ...wBotLeft.shoreLandPolys]) {
+      assert.equal(polySelfIntersects(poly), false);
+    }
+  }
+
+  // 10. Сложный извилистый берег + границы карты + пустые/некорректные данные без падений
+  {
+    const m = mk(5, 5, 6);
+    // Полуостров с бухтой и диагональным проходом
+    [[0,0],[1,0],[2,0],[0,1],[2,1],[3,2],[4,2],[4,3]].forEach(([x, y]) => set(m, x, y, 0));
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+      const cell = computeCellTransitions(m, x, y, MockPath2D);
+      for (const poly of cell.shoreLandPolys) assert.equal(polySelfIntersects(poly), false);
+    }
+    // Граница однородной воды и однородной суши
+    assert.equal(buildCellWaterLandClip(mk(3, 3, 6), 0, 0, MockPath2D).shoreState, 'water');
+    assert.equal(buildCellWaterLandClip(mk(3, 3, 0), 2, 2, MockPath2D).shoreState, 'land');
+    // Защита от null, пустых и битых карт
+    assert.equal(isWaterTile(null, 0, 0), false);
+    assert.equal(cellNeighborhoodSig(null, 0, 0), 0);
+    assert.equal(computeCellTransitions(null, 0, 0, MockPath2D).layers.length, 0);
+    assert.equal(computeCellTransitions({ width: 0, height: 0, terrain: new Uint8Array(0) }, 0, 0, MockPath2D).layers.length, 0);
+    assert.equal(computeCellTransitions({ width: 2, height: 2, terrain: new Uint8Array([99, 255, 0, 6]) }, -3, 9, MockPath2D).layers.length, 0);
+    assert.equal(computeDualVertexShore({ width: 2, height: 2, terrain: null }, 1, 1).bits, 0);
+  }
+});
+
+test('3.3A drawShorelines рисует единую кромку за 1 путь без дублей и тёмных обводок', () => {
+  const m = createDemoMap(7);
+  const segKeys = new Set();
+  let curMove = [0, 0];
+  let beginPathCalls = 0;
+  let strokeCalls = 0;
+  const strokeColors = [];
+  const ctxMock = {
+    strokeStyle: '',
+    lineWidth: 0,
+    lineCap: '',
+    lineJoin: '',
+    save() {},
+    restore() {},
+    rect() {},
+    clip() {},
+    beginPath() { beginPathCalls++; },
+    moveTo(x, y) { curMove = [Math.round(x * 1e4), Math.round(y * 1e4)]; },
+    quadraticCurveTo(cx, cy, x, y) {
+      const k = `Q:${curMove[0]},${curMove[1]}->${Math.round(cx * 1e4)},${Math.round(cy * 1e4)}->${Math.round(x * 1e4)},${Math.round(y * 1e4)}`;
+      assert.equal(segKeys.has(k), false, `duplicate shore curve: ${k}`);
+      segKeys.add(k);
+      curMove = [Math.round(x * 1e4), Math.round(y * 1e4)];
+    },
+    bezierCurveTo(x1, y1, x2, y2, x, y) {
+      const k = `C:${curMove[0]},${curMove[1]}->${Math.round(x * 1e4)},${Math.round(y * 1e4)}`;
+      assert.equal(segKeys.has(k), false, `duplicate shore curve: ${k}`);
+      segKeys.add(k);
+      curMove = [Math.round(x * 1e4), Math.round(y * 1e4)];
+    },
+    stroke() { strokeCalls++; strokeColors.push(this.strokeStyle); }
+  };
+  AdventureView.prototype.drawShorelines.call(null, ctxMock, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
+  assert.ok(segKeys.size > 40);
+  // 2 beginPath (clip rect + 1 общий береговой контур), ровно 2 мягких прохода stroke (мелководье + пена)
+  assert.equal(beginPathCalls, 2);
+  assert.equal(strokeCalls, 2);
+  assert.ok(strokeColors.every(col => col.includes('rgba(')));
+  assert.equal(strokeColors.some(col => col.includes('0, 0, 0')), false);
+});
+
+// =========================================================================
+// Программный Canvas RGBA-растеризатор и регрессионный экспорт контрольных PNG
+// =========================================================================
+
+function parseRgbaCss(str) {
+  if (typeof str !== 'string') return [0, 0, 0, 255];
+  if (str.startsWith('#')) {
+    const hex = str.slice(1);
+    const n = hex.length === 3
+      ? parseInt(hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2], 16)
+      : parseInt(hex.slice(0, 6), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+  }
+  const m = str.match(/rgba?\(([^)]+)\)/i);
+  if (m) {
+    const parts = m[1].split(',').map(v => Number(v.trim()));
+    return [parts[0] | 0, parts[1] | 0, parts[2] | 0, parts[3] !== undefined ? Math.round(parts[3] * 255) : 255];
+  }
+  return [0, 0, 0, 255];
+}
+
+function encodePngRgba(width, height, data) {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, payload) => {
+    const out = Buffer.alloc(12 + payload.length);
+    out.writeUInt32BE(payload.length, 0);
+    out.write(type, 4, 4, 'ascii');
+    payload.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + payload.length)), 8 + payload.length);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const raw = Buffer.alloc(height * (1 + width * 4));
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * (1 + width * 4);
+    raw[rowOff] = 0;
+    Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(raw, rowOff + 1);
+  }
+  const idat = zlib.deflateSync(raw);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+class SoftwareCanvasCtx {
+  constructor(width, height) {
+    this.w = width;
+    this.h = height;
+    this.buf = new Uint8ClampedArray(width * height * 4);
+    this.state = {
+      sx: 1, sy: 1, tx: 0, ty: 0,
+      alpha: 1, comp: 'source-over',
+      clipMask: null
+    };
+    this.stack = [];
+    this.fillStyle = '#000000';
+    this.strokeStyle = '#000000';
+    this.lineWidth = 1;
+    this.lineCap = 'butt';
+    this.lineJoin = 'miter';
+    this._ops = [];
+  }
+  save() {
+    this.stack.push({ ...this.state, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, lineWidth: this.lineWidth });
+  }
+  restore() {
+    const s = this.stack.pop();
+    if (!s) return;
+    this.state.sx = s.sx; this.state.sy = s.sy; this.state.tx = s.tx; this.state.ty = s.ty;
+    this.state.alpha = s.alpha; this.state.comp = s.comp; this.state.clipMask = s.clipMask;
+    this.fillStyle = s.fillStyle; this.strokeStyle = s.strokeStyle; this.lineWidth = s.lineWidth;
+  }
+  get globalAlpha() { return this.state.alpha; }
+  set globalAlpha(v) { this.state.alpha = v; }
+  get globalCompositeOperation() { return this.state.comp; }
+  set globalCompositeOperation(v) { this.state.comp = v; }
+  translate(x, y) { this.state.tx += x * this.state.sx; this.state.ty += y * this.state.sy; }
+  scale(sx, sy) { this.state.sx *= sx; this.state.sy *= sy; }
+  _tp(x, y) { return [x * this.state.sx + this.state.tx, y * this.state.sy + this.state.ty]; }
+  beginPath() { this._ops = []; }
+  moveTo(x, y) { this._ops.push(['M', ...this._tp(x, y)]); }
+  lineTo(x, y) { this._ops.push(['L', ...this._tp(x, y)]); }
+  rect(x, y, w, h) {
+    this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath();
+  }
+  quadraticCurveTo(cx, cy, x, y) {
+    const [tcx, tcy] = this._tp(cx, cy), [tx, ty] = this._tp(x, y);
+    this._ops.push(['Q', tcx, tcy, tx, ty]);
+  }
+  bezierCurveTo(x1, y1, x2, y2, x, y) {
+    const [tx1, ty1] = this._tp(x1, y1), [tx2, ty2] = this._tp(x2, y2), [tx, ty] = this._tp(x, y);
+    this._ops.push(['C', tx1, ty1, tx2, ty2, tx, ty]);
+  }
+  closePath() { this._ops.push(['Z']); }
+  arc(cx, cy, r) { this.rect(cx - r, cy - r, r * 2, r * 2); }
+  ellipse(cx, cy, rx, ry) { this.rect(cx - rx, cy - ry, rx * 2, ry * 2); }
+  _opsFromArg(pathArg) {
+    if (!pathArg) return this._ops;
+    return pathArg.ops.map(op => {
+      if (op[0] === 'Z') return op;
+      const out = [op[0]];
+      for (let i = 1; i < op.length; i += 2) out.push(...this._tp(op[i], op[i + 1]));
+      return out;
+    });
+  }
+  _blendPx(idx, rgba) {
+    const a = (rgba[3] / 255) * this.state.alpha;
+    if (a <= 0) return;
+    if (this.state.comp === 'multiply') {
+      this.buf[idx] = Math.round(this.buf[idx] * (1 - a + a * (rgba[0] / 255)));
+      this.buf[idx + 1] = Math.round(this.buf[idx + 1] * (1 - a + a * (rgba[1] / 255)));
+      this.buf[idx + 2] = Math.round(this.buf[idx + 2] * (1 - a + a * (rgba[2] / 255)));
+      return;
+    }
+    const inv = 1 - a;
+    this.buf[idx] = Math.round(this.buf[idx] * inv + rgba[0] * a);
+    this.buf[idx + 1] = Math.round(this.buf[idx + 1] * inv + rgba[1] * a);
+    this.buf[idx + 2] = Math.round(this.buf[idx + 2] * inv + rgba[2] * a);
+    this.buf[idx + 3] = 255;
+  }
+  _rasterizeMask(ops, rule = 'nonzero') {
+    const polys = flattenSubpaths(ops, 10);
+    let minX = this.w, minY = this.h, maxX = -1, maxY = -1;
+    for (const poly of polys) for (const [px, py] of poly) {
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+    const x0 = Math.max(0, Math.floor(minX)), y0 = Math.max(0, Math.floor(minY));
+    const x1 = Math.min(this.w - 1, Math.ceil(maxX)), y1 = Math.min(this.h - 1, Math.ceil(maxY));
+    const mask = new Uint8Array(this.w * this.h);
+    for (let y = y0; y <= y1; y++) {
+      const py = y + 0.5;
+      const hits = [];
+      for (const poly of polys) {
+        for (let i = 0; i < poly.length; i++) {
+          const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+          if ((ay <= py && by > py) || (by <= py && ay > py)) {
+            const ix = ax + ((py - ay) / (by - ay)) * (bx - ax);
+            hits.push([ix, by > ay ? 1 : -1]);
+          }
+        }
+      }
+      hits.sort((a, b) => a[0] - b[0]);
+      if (rule === 'evenodd') {
+        for (let i = 0; i + 1 < hits.length; i += 2) {
+          const sx = Math.max(x0, Math.ceil(hits[i][0] - 0.5));
+          const ex = Math.min(x1, Math.floor(hits[i + 1][0] - 0.5));
+          for (let x = sx; x <= ex; x++) mask[y * this.w + x] = 1;
+        }
+      } else {
+        let wind = 0;
+        for (let i = 0; i + 1 < hits.length; i++) {
+          wind += hits[i][1];
+          if (wind !== 0) {
+            const sx = Math.max(x0, Math.ceil(hits[i][0] - 0.5));
+            const ex = Math.min(x1, Math.floor(hits[i + 1][0] - 0.5));
+            for (let x = sx; x <= ex; x++) mask[y * this.w + x] = 1;
+          }
+        }
+      }
+    }
+    return { mask, x0, y0, x1, y1 };
+  }
+  clip(pathArg, fillRule = 'nonzero') {
+    const ops = typeof pathArg === 'string' ? this._ops : this._opsFromArg(pathArg);
+    const rule = typeof pathArg === 'string' ? pathArg : fillRule;
+    const next = this._rasterizeMask(ops, rule);
+    if (this.state.clipMask) {
+      const merged = new Uint8Array(this.w * this.h);
+      const prev = this.state.clipMask;
+      const x0 = Math.max(prev.x0, next.x0), y0 = Math.max(prev.y0, next.y0);
+      const x1 = Math.min(prev.x1, next.x1), y1 = Math.min(prev.y1, next.y1);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const idx = y * this.w + x;
+        merged[idx] = prev.mask[idx] & next.mask[idx];
+      }
+      this.state.clipMask = { mask: merged, x0, y0, x1, y1 };
+    } else {
+      this.state.clipMask = next;
+    }
+  }
+  fillRect(x, y, w, h) {
+    const [ax, ay] = this._tp(x, y), [bx, by] = this._tp(x + w, y + h);
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx))), y0 = Math.max(0, Math.floor(Math.min(ay, by)));
+    const x1 = Math.min(this.w - 1, Math.ceil(Math.max(ax, bx)) - 1), y1 = Math.min(this.h - 1, Math.ceil(Math.max(ay, by)) - 1);
+    const rgba = parseRgbaCss(this.fillStyle);
+    const cm = this.state.clipMask;
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const pIdx = py * this.w + px;
+        if (cm && !cm.mask[pIdx]) continue;
+        this._blendPx(pIdx * 4, rgba);
+      }
+    }
+  }
+  fill() {}
+  stroke() {
+    const ops = this._ops;
+    const rgba = parseRgbaCss(this.strokeStyle);
+    const halfW = Math.max(0.5, (this.lineWidth * Math.abs(this.state.sx)) * 0.5);
+    const r2 = halfW * halfW;
+    const cm = this.state.clipMask;
+    const touched = new Set();
+    let px = 0, py = 0;
+    const drawSeg = (ax, ay, bx, by) => {
+      const sx0 = Math.max(0, Math.floor(Math.min(ax, bx) - halfW));
+      const sx1 = Math.min(this.w - 1, Math.ceil(Math.max(ax, bx) + halfW));
+      const sy0 = Math.max(0, Math.floor(Math.min(ay, by) - halfW));
+      const sy1 = Math.min(this.h - 1, Math.ceil(Math.max(ay, by) + halfW));
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      for (let y = sy0; y <= sy1; y++) {
+        for (let x = sx0; x <= sx1; x++) {
+          const pIdx = y * this.w + x;
+          if (touched.has(pIdx) || (cm && !cm.mask[pIdx])) continue;
+          const cx = x + 0.5, cy = y + 0.5;
+          const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / len2)) : 0;
+          const dist2 = (cx - (ax + t * dx)) ** 2 + (cy - (ay + t * dy)) ** 2;
+          if (dist2 <= r2) { touched.add(pIdx); this._blendPx(pIdx * 4, rgba); }
+        }
+      }
+    };
+    for (const op of ops) {
+      if (op[0] === 'M') { px = op[1]; py = op[2]; }
+      else if (op[0] === 'L') { drawSeg(px, py, op[1], op[2]); px = op[1]; py = op[2]; }
+      else if (op[0] === 'Q') {
+        const [, cx, cy, x, y] = op;
+        let lx = px, ly = py;
+        for (let i = 1; i <= 10; i++) {
+          const t = i / 10, u = 1 - t;
+          const nx = u * u * px + 2 * u * t * cx + t * t * x;
+          const ny = u * u * py + 2 * u * t * cy + t * t * y;
+          drawSeg(lx, ly, nx, ny); lx = nx; ly = ny;
+        }
+        px = x; py = y;
+      } else if (op[0] === 'C') {
+        const [, x1, y1, x2, y2, x, y] = op;
+        let lx = px, ly = py;
+        for (let i = 1; i <= 10; i++) {
+          const t = i / 10, u = 1 - t;
+          const nx = u ** 3 * px + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x;
+          const ny = u ** 3 * py + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y;
+          drawSeg(lx, ly, nx, ny); lx = nx; ly = ny;
+        }
+        px = x; py = y;
+      }
+    }
+  }
+}
+
+test('3.3A визуальный Canvas/PNG регрессионный тест: 10 конфигураций + озеро createDemoMap(7)', () => {
+  const savedPath2D = globalThis.Path2D;
+  globalThis.Path2D = MockPath2D;
+  try {
+    const T = 32;
+    const renderMapRegion = (m, x0, y0, x1, y1) => {
+      const vw = (x1 - x0 + 1) * T, vh = (y1 - y0 + 1) * T;
+      const ctx = new SoftwareCanvasCtx(vw, vh);
+      const stub = {
+        animTime: 0,
+        _terrainCacheMap: null, _terrainCacheTerrain: null, _terrainCacheW: 0, _terrainCacheH: 0,
+        _terrainTransitionCache: new Map(),
+        getCellTransitions: AdventureView.prototype.getCellTransitions,
+        drawBiomeBase: AdventureView.prototype.drawBiomeBase
+      };
+      const cam = { x: x0 * T, y: y0 * T };
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        AdventureView.prototype.drawTerrainTile.call(stub, ctx, m, x, y, x * T - cam.x, y * T - cam.y, T);
+      }
+      AdventureView.prototype.drawShorelines.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
+      AdventureView.prototype.drawTacticalGrid.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
+      return { ctx, vw, vh };
+    };
+
+    // Карта 16x10 со всеми 10 конфигурациями воды и берегов
+    const cfgMap = { width: 16, height: 10, terrain: new Uint8Array(160).fill(0) };
+    const put = (x, y, t) => { cfgMap.terrain[y * 16 + x] = t; };
+    put(1, 1, 6); // 1x1 water pond
+    for (let y = 0; y < 3; y++) for (let x = 4; x < 7; x++) put(x, y, 6); put(5, 1, 0); // 1x1 land island
+    for (let y = 0; y < 3; y++) for (let x = 8; x < 12; x++) put(x, y, y === 2 ? 6 : 2); // horizontal sand shore
+    for (let y = 0; y < 4; y++) for (let x = 13; x < 16; x++) put(x, y, x >= 14 ? 6 : 3); // vertical snow shore
+    // Diagonal 45° + [W L; L W] saddle + narrow 1-tile channel + multi-biome lake
+    for (let y = 4; y < 9; y++) for (let x = 0; x < 5; x++) if (x + (y - 4) >= 4) put(x, y, 6);
+    put(6, 5, 6); put(7, 6, 6); // [W L; L W] diagonal touch
+    for (let x = 9; x < 15; x++) put(x, 5, 6); // 1-tile channel
+    for (let y = 7; y <= 8; y++) for (let x = 10; x <= 12; x++) put(x, y, 6); // multi-biome lake
+    for (let y = 6; y <= 9; y++) { put(9, y, 1); put(13, y, 2); }
+
+    const cfgRender = renderMapRegion(cfgMap, 0, 0, 15, 9);
+    const demo = createDemoMap(7);
+    const demoRender = renderMapRegion(demo, 6, 4, 21, 15);
+
+    const outDir = path.resolve(process.cwd(), 'tests/.out');
+    fs.mkdirSync(outDir, { recursive: true });
+    const cfgPng = encodePngRgba(cfgRender.vw, cfgRender.vh, cfgRender.ctx.buf);
+    const demoPng = encodePngRgba(demoRender.vw, demoRender.vh, demoRender.ctx.buf);
+    fs.writeFileSync(path.join(outDir, 'water-geometry-configs.png'), cfgPng);
+    fs.writeFileSync(path.join(outDir, 'demo-map-lake.png'), demoPng);
+
+    assert.ok(cfgPng.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+    assert.ok(demoPng.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+
+    // Пиксельные инварианты на буфере:
+    const pxAt = (r, px, py) => {
+      const i = (py * r.vw + px) * 4;
+      return [r.ctx.buf[i], r.ctx.buf[i + 1], r.ctx.buf[i + 2], r.ctx.buf[i + 3]];
+    };
+    const isBlueWater = (rgb) => rgb[2] > rgb[0] + 15 && rgb[2] > rgb[1];
+    // 1. В центре пруда (1,1), канала (11,5) и озера (11,7) — чистая синяя вода
+    assert.ok(isBlueWater(pxAt(cfgRender, Math.round(1.5 * T), Math.round(1.5 * T))));
+    assert.ok(isBlueWater(pxAt(cfgRender, Math.round(11.5 * T), Math.round(5.5 * T))));
+    assert.ok(isBlueWater(pxAt(cfgRender, Math.round(11.5 * T), Math.round(7.5 * T))));
+    // 2. В центре острова (5,1) — зелёная суша, а вокруг (4,1) — вода
+    const islandCenter = pxAt(cfgRender, Math.round(5.5 * T), Math.round(1.5 * T));
+    assert.ok(islandCenter[1] > islandCenter[2]);
+    assert.ok(isBlueWater(pxAt(cfgRender, Math.round(4.2 * T), Math.round(1.5 * T))));
+    // 3. Отсутствуют чёрные/тёмно-грязные контуры (R+G+B < 75 на воде/берегу)
+    let darkPixels = 0;
+    for (let i = 0; i < cfgRender.ctx.buf.length; i += 4) {
+      if (cfgRender.ctx.buf[i] + cfgRender.ctx.buf[i + 1] + cfgRender.ctx.buf[i + 2] < 75) darkPixels++;
+    }
+    assert.equal(darkPixels, 0);
+  } finally {
+    globalThis.Path2D = savedPath2D;
+  }
 });

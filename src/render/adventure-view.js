@@ -750,6 +750,92 @@ export function buildCellWaterLandClip(m, x, y, PathCtor = globalThis.Path2D) {
   return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('mixed'), shoreLandPolys, shoreLandPath, shorePath };
 }
 
+/**
+ * Применяет клип суши shoreLandPolys в нормализованных координатах [0..1]^2 с согласованным
+ * правым/нижним bleedNorm на стенах x=1 и y=1, исключая просвечивание водной базы на стыках тайлов.
+ * @param {CanvasRenderingContext2D} c
+ * @param {Array<Array<[number, number]>>} shoreLandPolys
+ * @param {number} bleedNorm
+ */
+function clipShoreLandRegion(c, shoreLandPolys, bleedNorm) {
+  c.beginPath();
+  let touchRightCorner = false;
+  let touchBottomCorner = false;
+  for (let p = 0; p < shoreLandPolys.length; p++) {
+    const poly = shoreLandPolys[p];
+    if (poly.length < 3) continue;
+    c.moveTo(poly[0][0], poly[0][1]);
+    for (let k = 1; k < poly.length; k++) c.lineTo(poly[k][0], poly[k][1]);
+    c.closePath();
+
+    if (bleedNorm > 0) {
+      for (let k = 0; k < poly.length; k++) {
+        const a = poly[k];
+        const b = poly[(k + 1) % poly.length];
+        if (Math.abs(a[0] - 1) < 1e-6 && Math.abs(b[0] - 1) < 1e-6 && b[1] > a[1] + 1e-6) {
+          c.rect(1 - 1e-4, a[1], bleedNorm + 1e-4, b[1] - a[1]);
+          if (Math.abs(b[1] - 1) < 1e-6) touchRightCorner = true;
+        } else if (Math.abs(a[1] - 1) < 1e-6 && Math.abs(b[1] - 1) < 1e-6 && a[0] > b[0] + 1e-6) {
+          c.rect(b[0], 1 - 1e-4, a[0] - b[0], bleedNorm + 1e-4);
+          if (Math.abs(a[0] - 1) < 1e-6) touchBottomCorner = true;
+        }
+      }
+    }
+  }
+  if (bleedNorm > 0 && touchRightCorner && touchBottomCorner) {
+    c.rect(1 - 1e-4, 1 - 1e-4, bleedNorm + 1e-4, bleedNorm + 1e-4);
+  }
+  c.clip('nonzero');
+}
+
+/**
+ * Детерминированно формирует сдержанные нерегулярные штрихи ряби строго для открытой воды
+ * (shoreState === 'water'). В прибрежных, диагональных и узких протоках ('mixed') волны подавляются.
+ * Координаты возвращаются в единицах базового тайла 48×48 (для масштабирования через s = T / 48).
+ * @param {number} x @param {number} y
+ * @param {'water' | 'land' | 'mixed'} shoreState
+ * @param {boolean} waterDrawn
+ * @param {number} [animTime=0]
+ * @returns {Array<{ x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, alpha: number, lineWidth: number }>}
+ */
+export function computeWaterWaveStrokes(x, y, shoreState, waterDrawn, animTime = 0) {
+  if (shoreState !== 'water') return [];
+  const h = tileHash(x, y);
+  const active = waterDrawn ? ((h % 11) < 5) : ((h % 8) < 6);
+  if (!active) return [];
+
+  const count = ((h >>> 4) % 3 === 0) ? 2 : 1;
+  const phase = ((h & 255) / 255) * Math.PI * 2;
+  const sway = Math.sin(animTime + phase + x * 0.7 + y * 0.5) * 1.3;
+  const strokes = [];
+
+  for (let k = 0; k < count; k++) {
+    const sh = tileHash(x + k * 53 + 11, y + k * 97 + 23);
+    const mx = 12 + (sh % 24); // [12..35]
+    const my = count === 1
+      ? 15 + ((sh >>> 5) % 19) // [15..33]
+      : (k === 0 ? 13 + ((sh >>> 5) % 8) : 27 + ((sh >>> 5) % 9));
+    const hw = 3.2 + (((sh >>> 10) & 7) / 7) * 3.4; // [3.2..6.6]
+    const tilt = (((sh >>> 13) & 7) / 7 - 0.5) * 1.4; // [-0.7..+0.7]
+    const arch = 0.45 + (((sh >>> 16) & 7) / 7) * 1.15; // [0.45..1.60]
+    const baseAlpha = waterDrawn ? 0.16 : 0.24;
+    const alpha = baseAlpha + (((sh >>> 19) & 7) / 7) * 0.11;
+    const lineWidth = 0.95 + (((sh >>> 22) & 3) * 0.12);
+
+    strokes.push({
+      x0: mx - hw + sway,
+      y0: my - tilt * 0.5,
+      cx: mx + ((sh & 1) ? 0.6 : -0.6) + sway,
+      cy: my - arch,
+      x1: mx + hw + sway,
+      y1: my + tilt * 0.5,
+      alpha,
+      lineWidth
+    });
+  }
+  return strokes;
+}
+
 const FEATHER_OFFSET = 0.055;
 const FRINGE_OFFSET = 0.085;
 
@@ -1274,11 +1360,11 @@ export class AdventureView {
     if (tid === 3) {
       c.save();
       c.beginPath();
-      c.rect(px, py, T, T);
+      c.rect(px, py, T + 0.8, T + 0.8);
       c.clip();
       c.globalCompositeOperation = 'multiply';
       c.fillStyle = '#d8e7f4';
-      c.fillRect(px, py, T, T);
+      c.fillRect(px, py, T + 0.8, T + 0.8);
       c.restore();
     }
     return tileDrawnFromAtlas;
@@ -1294,6 +1380,7 @@ export class AdventureView {
     if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
     const tid = terrainAtClamped(m, x, y);
     const s = T / 48;
+    const wallBleedNorm = 0.8 / T;
     const { shoreState, shoreLandPolys, shoreLandPath, layers } = this.getCellTransitions(m, x, y);
 
     const drawLayersRange = (startIdx) => {
@@ -1345,51 +1432,39 @@ export class AdventureView {
         if (layer.tid === 3) {
           c.globalCompositeOperation = 'multiply';
           c.fillStyle = '#d8e7f4';
-          c.fillRect(0, 0, 1, 1);
+          c.fillRect(0, 0, bleed, bleed);
         }
         c.restore();
       }
     };
 
-    const drawWaterWaves = (waterAtlasDrawn) => {
-      const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.0 * s;
-      c.strokeStyle = waterAtlasDrawn ? 'rgba(186, 230, 253, 0.28)' : 'rgba(147, 197, 253, 0.34)';
-      c.lineWidth = 1.3 * s;
+    const drawWaterWaves = (waterAtlasDrawn, cellShoreState) => {
+      const waveStrokes = computeWaterWaveStrokes(x, y, cellShoreState, waterAtlasDrawn, this.animTime);
+      if (waveStrokes.length === 0) return;
+      c.save();
       c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(px + 13 * s + waveOff, py + 17 * s);
-      c.quadraticCurveTo(px + 20 * s + waveOff, py + 14.5 * s, px + 27 * s + waveOff, py + 17 * s);
-      c.moveTo(px + 19 * s - waveOff, py + 31 * s);
-      c.quadraticCurveTo(px + 26 * s - waveOff, py + 28.5 * s, px + 33 * s - waveOff, py + 31 * s);
-      c.stroke();
+      for (let i = 0; i < waveStrokes.length; i++) {
+        const wv = waveStrokes[i];
+        c.strokeStyle = waterAtlasDrawn
+          ? `rgba(186, 230, 253, ${wv.alpha.toFixed(3)})`
+          : `rgba(156, 208, 253, ${wv.alpha.toFixed(3)})`;
+        c.lineWidth = wv.lineWidth * s;
+        c.beginPath();
+        c.moveTo(px + wv.x0 * s, py + wv.y0 * s);
+        c.quadraticCurveTo(px + wv.cx * s, py + wv.cy * s, px + wv.x1 * s, py + wv.y1 * s);
+        c.stroke();
+      }
+      c.restore();
     };
 
     if (tid === 6) {
       const waterDrawn = this.drawBiomeBase(c, 6, x, y, px, py, T);
-      c.save();
       if (shoreState === 'mixed' && shoreLandPolys.length > 0) {
-        c.save();
-        c.translate(px, py);
-        c.scale(T, T);
-        c.beginPath();
-        c.rect(0, 0, 1, 1);
-        for (let p = 0; p < shoreLandPolys.length; p++) {
-          const poly = shoreLandPolys[p];
-          c.moveTo(poly[0][0], poly[0][1]);
-          for (let k = 1; k < poly.length; k++) c.lineTo(poly[k][0], poly[k][1]);
-          c.closePath();
-        }
-        c.clip('evenodd');
-        c.scale(1 / T, 1 / T);
-        c.translate(-px, -py);
-        drawWaterWaves(waterDrawn);
-        c.restore();
-
         if (shoreLandPath && layers.length > 0) {
           c.save();
           c.translate(px, py);
           c.scale(T, T);
-          c.clip(shoreLandPath, 'nonzero');
+          clipShoreLandRegion(c, shoreLandPolys, wallBleedNorm);
           c.scale(1 / T, 1 / T);
           c.translate(-px, -py);
           this.drawBiomeBase(c, layers[0].tid, x, y, px, py, T, layers[0].variant);
@@ -1397,9 +1472,8 @@ export class AdventureView {
           c.restore();
         }
       } else {
-        drawWaterWaves(waterDrawn);
+        drawWaterWaves(waterDrawn, shoreState);
       }
-      c.restore();
       return;
     }
 
@@ -1408,7 +1482,7 @@ export class AdventureView {
       c.save();
       c.translate(px, py);
       c.scale(T, T);
-      c.clip(shoreLandPath, 'nonzero');
+      clipShoreLandRegion(c, shoreLandPolys, wallBleedNorm);
       c.scale(1 / T, 1 / T);
       c.translate(-px, -py);
       this.drawBiomeBase(c, tid, x, y, px, py, T);
@@ -1424,8 +1498,8 @@ export class AdventureView {
   }
 
   /**
-   * Рисует единую плавную береговую кромку в один проход по двойственной сетке (vx, vy)
-   * без дублирования рёбер, разрывов, тёмных обводок и потайловой обрезки.
+   * Рисует единую плавную береговую кромку в один проход по двойственной сетке (vx, vy),
+   * отсекая полосу строго по водной стороне (без осветления суши и ореола).
    * @param {CanvasRenderingContext2D} c
    * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
    */
@@ -1435,12 +1509,38 @@ export class AdventureView {
     const vxMax = Math.min(m.width, Math.ceil(x1) + 1);
     const vyMin = Math.max(0, Math.floor(y0));
     const vyMax = Math.min(m.height, Math.ceil(y1) + 1);
+    const cxMin = Math.max(0, Math.floor(x0) - 1);
+    const cxMax = Math.min(m.width - 1, Math.ceil(x1) + 1);
+    const cyMin = Math.max(0, Math.floor(y0) - 1);
+    const cyMax = Math.min(m.height - 1, Math.ceil(y1) + 1);
+    const canPolyClip = typeof c.lineTo === 'function' && typeof c.closePath === 'function';
     let hasCurves = false;
 
     c.save();
     c.beginPath();
     c.rect(-cam.x, -cam.y, m.width * T, m.height * T);
-    c.clip();
+    if (canPolyClip) {
+      for (let cy = cyMin; cy <= cyMax; cy++) {
+        for (let cx = cxMin; cx <= cxMax; cx++) {
+          const cell = this?.getCellTransitions
+            ? this.getCellTransitions(m, cx, cy)
+            : buildCellWaterLandClip(m, cx, cy);
+          if (cell.shoreState === 'water' || cell.shoreLandPolys.length === 0) continue;
+          for (let p = 0; p < cell.shoreLandPolys.length; p++) {
+            const poly = cell.shoreLandPolys[p];
+            if (poly.length < 3) continue;
+            c.moveTo((cx + poly[0][0]) * T - cam.x, (cy + poly[0][1]) * T - cam.y);
+            for (let k = 1; k < poly.length; k++) {
+              c.lineTo((cx + poly[k][0]) * T - cam.x, (cy + poly[k][1]) * T - cam.y);
+            }
+            c.closePath();
+          }
+        }
+      }
+      c.clip('evenodd');
+    } else {
+      c.clip();
+    }
 
     c.beginPath();
     for (let vy = vyMin; vy <= vyMax; vy++) {
@@ -1469,10 +1569,10 @@ export class AdventureView {
     if (hasCurves) {
       c.lineCap = 'round';
       c.lineJoin = 'round';
-      c.strokeStyle = 'rgba(218, 204, 154, 0.24)';
-      c.lineWidth = Math.max(1, 0.085 * T);
+      c.strokeStyle = 'rgba(126, 192, 214, 0.28)';
+      c.lineWidth = Math.max(1.2, 0.08 * T);
       c.stroke();
-      c.strokeStyle = 'rgba(224, 245, 255, 0.16)';
+      c.strokeStyle = 'rgba(214, 242, 252, 0.24)';
       c.lineWidth = Math.max(0.8, 0.036 * T);
       c.stroke();
     }

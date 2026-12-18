@@ -16,8 +16,18 @@ import {
   computeCellTransitions,
   isWaterTile,
   computeDualVertexShore,
-  buildCellWaterLandClip
+  buildCellWaterLandClip,
+  computeWaterWaveStrokes
 } from '../src/render/adventure-view.js';
+import {
+  ASSET_MAP,
+  TERRAIN_EXPANSION_ATLAS,
+  TERRAIN_EXPANSION_INSET,
+  TERRAIN_EXPANSION_SIZE,
+  getTerrainTileKey,
+  registerTerrainAtlasFrames
+} from '../src/data/assetMap.js';
+import { resolveTileSourceRect } from '../src/render/assets.js';
 import { TERRAIN } from '../src/data/terrain.js';
 import { createDemoMap } from '../src/data/mapgen.js';
 import { SAVE_VERSION } from '../src/core/save.js';
@@ -626,6 +636,8 @@ test('3.3A drawShorelines рисует единую кромку за 1 путь
     clip() {},
     beginPath() { beginPathCalls++; },
     moveTo(x, y) { curMove = [Math.round(x * 1e4), Math.round(y * 1e4)]; },
+    lineTo() {},
+    closePath() {},
     quadraticCurveTo(cx, cy, x, y) {
       const k = `Q:${curMove[0]},${curMove[1]}->${Math.round(cx * 1e4)},${Math.round(cy * 1e4)}->${Math.round(x * 1e4)},${Math.round(y * 1e4)}`;
       assert.equal(segKeys.has(k), false, `duplicate shore curve: ${k}`);
@@ -990,3 +1002,219 @@ test('3.3A визуальный Canvas/PNG регрессионный тест: 
     globalThis.Path2D = savedPath2D;
   }
 });
+
+// =========================================================================
+// Package 3.3B1: Water Polish (texel inset, bleed/clip, shoreline halo, waves)
+// =========================================================================
+
+function decodePngRgba(buf) {
+  let pos = 8, w = 0, h = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); }
+    else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    pos += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = w * 4;
+  const px = new Uint8Array(h * stride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+  };
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const src = y * (stride + 1) + 1;
+    const dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[src + x];
+      const a = x >= 4 ? px[dst + x - 4] : 0;
+      const u = y > 0 ? px[dst - stride + x] : 0;
+      const ul = (x >= 4 && y > 0) ? px[dst - stride + x - 4] : 0;
+      px[dst + x] = f === 1 ? (v + a) & 255 : f === 2 ? (v + u) & 255 : f === 3 ? (v + ((a + u) >> 1)) & 255 : f === 4 ? (v + paeth(a, u, ul)) & 255 : v;
+    }
+  }
+  return { w, h, px };
+}
+
+test('3.3B1 texel inset устраняет bleed rough->water и швы между соседними водными кадрами при масштабах 24..108', () => {
+  const meta = JSON.parse(fs.readFileSync(new URL('../public/assets/atlas/terrain_expansion.json', import.meta.url), 'utf8'));
+  const atlasPng = decodePngRgba(fs.readFileSync(new URL('../public/assets/atlas/terrain_expansion.png', import.meta.url)));
+  assert.equal(TERRAIN_EXPANSION_INSET, 1);
+
+  // Регистрируем кадры (как при загрузке в браузере) и проверяем отсутствие влияния на старые ключи tiles.png
+  registerTerrainAtlasFrames(TERRAIN_EXPANSION_ATLAS, meta.frames);
+  assert.deepEqual(ASSET_MAP['tile.grass'], { atlas: 'tiles', x: 1, y: 1, w: 51, h: 51 });
+  assert.deepEqual(ASSET_MAP['tile.water'], { atlas: 'tiles', x: 257, y: 140, w: 51, h: 51 });
+
+  // Проверка water_0..water_3 и отсутствия двойного усечения в resolveTileSourceRect
+  for (let v = 0; v < 4; v++) {
+    const key = getTerrainTileKey('water', v);
+    const entry = ASSET_MAP[key];
+    assert.equal(entry.x, v * 64 + 1);
+    assert.equal(entry.y, 384 + 1);
+    assert.equal(entry.w, 62);
+    assert.equal(entry.h, 62);
+
+    const safe = resolveTileSourceRect(entry, TERRAIN_EXPANSION_SIZE.width, TERRAIN_EXPANSION_SIZE.height);
+    assert.deepEqual(safe, { x: v * 64 + 1, y: 385, w: 62, h: 62 });
+
+    // Даже если передать "сырой" 64x64 кадр, resolveTileSourceRect сам применяет безопасный inset
+    const fromRaw = resolveTileSourceRect({ atlas: TERRAIN_EXPANSION_ATLAS, x: v * 64, y: 384, w: 64, h: 64 }, 256, 448);
+    assert.deepEqual(fromRaw, { x: v * 64 + 1, y: 385, w: 62, h: 62 });
+
+    // На масштабах 24, 48, 72, 108 крайний билинейный отсчёт строго далёк от строки rough (y=383, центр 383.5)
+    for (const T of [24, 48, 72, 108]) {
+      const topSampleY = safe.y + 0.5 * (safe.h / T);
+      const botSampleY = safe.y + safe.h - 0.5 * (safe.h / T);
+      const leftSampleX = safe.x + 0.5 * (safe.w / T);
+      const rightSampleX = safe.x + safe.w - 0.5 * (safe.w / T);
+      assert.ok(topSampleY > 384.5, `T=${T}: topSampleY=${topSampleY} touches row 383/384`);
+      assert.ok(botSampleY < 447.5, `T=${T}: botSampleY=${botSampleY}`);
+      assert.ok(leftSampleX > v * 64 + 0.5 && rightSampleX < (v + 1) * 64 - 0.5);
+    }
+
+    // Проверка самого PNG на стыке water_v right(62) и water_{v+1} left(1): плавная водяная палитра (B > R)
+    const nextCol = ((v + 1) % 4) * 64 + 1;
+    const prevCol = v * 64 + 62;
+    for (let dy = 1; dy < 63; dy += 8) {
+      const iL = ((384 + dy) * atlasPng.w + prevCol) * 4;
+      const iR = ((384 + dy) * atlasPng.w + nextCol) * 4;
+      assert.ok(atlasPng.px[iL + 2] > atlasPng.px[iL] + 20);
+      assert.ok(atlasPng.px[iR + 2] > atlasPng.px[iR] + 20);
+    }
+  }
+});
+
+test('3.3B1 bleed/clip и отсутствие светлого ореола суши: 6 пар биомов с водой, масштабы 24/48/72/108 и дробная камера', () => {
+  const savedPath2D = globalThis.Path2D;
+  globalThis.Path2D = MockPath2D;
+  try {
+    const landBiomes = [0, 1, 2, 3, 4, 5]; // grass, dirt, sand, snow, swamp, rough
+    const scales = [24, 48, 72, 108];
+
+    for (const T of scales) {
+      // Дробная камера для проявки любых субпиксельных швов и рассинхрона bleed/clip
+      const cam = { x: T * 0.4 + 0.35, y: T * 0.4 + 0.65 };
+      const m = {
+        width: 8,
+        height: 4,
+        terrain: new Uint8Array([
+          // Верх (y=0,1): суша всех 6 биомов с переходами к воде (y=2,3)
+          4, 1, 0, 2, 3, 5, 4, 0,
+          4, 1, 0, 2, 3, 5, 4, 0,
+          6, 6, 6, 6, 6, 6, 6, 6,
+          6, 6, 6, 6, 6, 6, 6, 6
+        ])
+      };
+      const vw = Math.ceil(6 * T);
+      const vh = Math.ceil(3 * T);
+      const ctx = new SoftwareCanvasCtx(vw, vh);
+      const stub = {
+        animTime: 0,
+        _terrainCacheMap: null, _terrainCacheTerrain: null, _terrainCacheW: 0, _terrainCacheH: 0,
+        _terrainTransitionCache: new Map(),
+        getCellTransitions: AdventureView.prototype.getCellTransitions,
+        drawBiomeBase: AdventureView.prototype.drawBiomeBase
+      };
+
+      for (let y = 0; y <= 3; y++) {
+        for (let x = 0; x <= 7; x++) {
+          AdventureView.prototype.drawTerrainTile.call(stub, ctx, m, x, y, x * T - cam.x, y * T - cam.y, T);
+        }
+      }
+
+      // Снимок буфера ДО drawShorelines
+      const beforeShore = new Uint8ClampedArray(ctx.buf);
+      AdventureView.prototype.drawShorelines.call(stub, ctx, m, 0, 0, 7, 3, T, cam);
+
+      // 1. В глубине суши (сухие верхние строки y ~ 0.65*T..1.15*T) и на самой границе суши pixel-by-pixel проверяем:
+      // drawShorelines НИГДЕ не должна осветлять пиксели на стороне суши (изменения допустимы только там, где до этого была вода B > R)
+      let darkenedOrLightenedLand = 0;
+      let shorePixelsChanged = 0;
+      for (let i = 0; i < ctx.buf.length; i += 4) {
+        const dr = Math.abs(ctx.buf[i] - beforeShore[i]);
+        const dg = Math.abs(ctx.buf[i + 1] - beforeShore[i + 1]);
+        const db = Math.abs(ctx.buf[i + 2] - beforeShore[i + 2]);
+        if (dr + dg + db === 0) continue;
+        shorePixelsChanged++;
+        // Проверяем, что изменение произошло на водной подложке (до drawShorelines синий канал доминировал либо смешан с кромкой)
+        // Тёмные сухие участки (например, swamp [38,49,33] или dirt [92,62,38]) не должны меняться вообще
+        if (beforeShore[i + 2] < beforeShore[i] - 5) {
+          darkenedOrLightenedLand++;
+        }
+      }
+      assert.ok(shorePixelsChanged > 20, `T=${T}: shoreline should paint water-side pixels`);
+      assert.equal(darkenedOrLightenedLand, 0, `T=${T}: shoreline leaked halo onto dry warm land`);
+
+      // 2. Отсутствие тёмных щелей (#0b0908) и водных протечек вдоль вертикальных стыков суши (y = 0.8..1.35 * T)
+      for (let bIdx = 0; bIdx < landBiomes.length; bIdx++) {
+        const seamPxX = Math.round((bIdx + 1) * T - cam.x);
+        const testY = Math.round(1.0 * T - cam.y);
+        if (seamPxX <= 1 || seamPxX >= vw - 1 || testY <= 1 || testY >= vh - 1) continue;
+        const pIdx = (testY * vw + seamPxX) * 4;
+        const r = ctx.buf[pIdx], g = ctx.buf[pIdx + 1], b = ctx.buf[pIdx + 2];
+        assert.ok(r + g + b >= 75, `T=${T} seam x=${seamPxX} has dark background leak: ${r},${g},${b}`);
+        // На сухом стыке (кроме snow с холодным оттенком #d8e7f4) не должно быть протечки синей воды
+        const leftTid = m.terrain[1 * m.width + bIdx];
+        const rightTid = m.terrain[1 * m.width + bIdx + 1];
+        if (leftTid !== 3 && rightTid !== 3) {
+          assert.ok(b <= Math.max(r, g) + 5, `T=${T} seam x=${seamPxX} leaked blue water: ${r},${g},${b}`);
+        }
+      }
+    }
+  } finally {
+    globalThis.Path2D = savedPath2D;
+  }
+});
+
+test('3.3B1 волны воды: детерминизм, отсутствие повторов, подавление на берегах/протоках и сохранение fallback', () => {
+  // 1. Детерминированность при равных координатах и animTime
+  const a1 = computeWaterWaveStrokes(14, 15, 'water', true, 1.25);
+  const a2 = computeWaterWaveStrokes(14, 15, 'water', true, 1.25);
+  assert.deepEqual(a1, a2);
+
+  // 2. Подавление волн на любых смешанных берегах, узких протоках 1xN, 1x1 прудах и диагоналях
+  const narrowChannel = { width: 5, height: 5, terrain: new Uint8Array(25).fill(0) };
+  for (let x = 0; x < 5; x++) narrowChannel.terrain[2 * 5 + x] = 6; // 1-tile channel
+  const channelMid = buildCellWaterLandClip(narrowChannel, 2, 2, MockPath2D);
+  assert.equal(channelMid.shoreState, 'mixed');
+  assert.deepEqual(computeWaterWaveStrokes(2, 2, channelMid.shoreState, true, 0), []);
+  assert.deepEqual(computeWaterWaveStrokes(2, 2, channelMid.shoreState, false, 0), []);
+
+  const pond1x1 = { width: 3, height: 3, terrain: new Uint8Array(9).fill(0) };
+  pond1x1.terrain[4] = 6;
+  const pondState = buildCellWaterLandClip(pond1x1, 1, 1, MockPath2D).shoreState;
+  assert.equal(pondState, 'mixed');
+  assert.deepEqual(computeWaterWaveStrokes(1, 1, pondState, true, 0), []);
+
+  // 3. В открытой воде нет одинакового парного рисунка скобок в каждой клетке и все штрихи строго внутри [0.08..0.90]
+  const signatures = new Set();
+  let atlasActiveCells = 0;
+  let fallbackActiveCells = 0;
+  for (let y = 10; y < 16; y++) {
+    for (let x = 10; x < 16; x++) {
+      const wsAtlas = computeWaterWaveStrokes(x, y, 'water', true, 0);
+      const wsFallback = computeWaterWaveStrokes(x, y, 'water', false, 0);
+      if (wsAtlas.length > 0) atlasActiveCells++;
+      if (wsFallback.length > 0) fallbackActiveCells++;
+      for (const wv of [...wsAtlas, ...wsFallback]) {
+        assert.ok(wv.x0 >= 3.5 && wv.x1 <= 44.5, `wave X out of safe tile bounds: ${wv.x0}..${wv.x1}`);
+        assert.ok(wv.y0 >= 8 && wv.y1 <= 40 && wv.cy >= 8 && wv.cy <= 40);
+      }
+      if (wsAtlas.length > 0) {
+        signatures.add(wsAtlas.map(w => `${w.x0.toFixed(1)},${w.y0.toFixed(1)},${w.x1.toFixed(1)}`).join(';'));
+      }
+    }
+  }
+  // Умеренная плотность на текстуре воды, но выше плотность на fallback (чтобы вода без атласа не была пустой)
+  assert.ok(atlasActiveCells >= 6 && atlasActiveCells < 30, `unexpected atlas wave count: ${atlasActiveCells}/36`);
+  assert.ok(fallbackActiveCells >= atlasActiveCells && fallbackActiveCells >= 18, `fallback too sparse: ${fallbackActiveCells}/36`);
+  assert.ok(signatures.size >= atlasActiveCells - 1, 'waves must vary across cells instead of repeating identical pairs');
+});
+

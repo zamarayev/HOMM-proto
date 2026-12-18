@@ -270,7 +270,8 @@
 
 ### 1. Статус
 - **Package 3.3A:** `COMPLETED_LOCAL` / `NEEDS_REVIEW`
-- **Package 3.3B:** `NOT_STARTED`
+- **Package 3.3B1:** `COMPLETED_LOCAL` (не опубликовано)
+- **Package 3.3B2 / 3.3B3:** `NOT_STARTED`
 - **Package 4:** `NOT_STARTED`
 
 ### 2. Изменённые файлы
@@ -310,4 +311,45 @@
 
 ### 6. Что ожидает ручной визуальной проверки
 - Живой браузерный прогон (Playwright / устройство) не выполнялся — рендер проверен на программном Canvas RGBA-растеризаторе (`water-geometry-configs.png`, `demo-map-lake.png`). Требуется ручная приёмка берегов с реальными текстурами `terrain_expansion.png` и деревянными мостиками на демо-карте перед переходом к **Package 3.3B**.
+
+---
+
+## CP-B3.1B / Package 3.3B1 — Water Polish
+
+### 1. Статус
+- **Package 3.3B1:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца перед commit/push)
+- **Package 3.3B2 (`Road Junction Fix`):** `NOT_STARTED`
+- **Package 3.3B3 (`Bridge Redesign`):** `NOT_STARTED`
+
+### 2. Что исправлено
+- **Этап 1 — Texel inset атласа (`src/data/assetMap.js`, `src/render/assets.js`):**
+  - Введена константа `TERRAIN_EXPANSION_INSET = 1` в `src/data/assetMap.js`; `registerTerrainAtlasFrames(...)` регистрирует кадры `terrain_expansion` (`64×64`) с внутренним отступом `1 px` (`62×62`, без изменения `terrain_expansion.png`, `terrain_expansion.json` и старых записей `tiles.png`).
+  - Добавлен чистый helper `resolveTileSourceRect(...)` в `src/render/assets.js`, гарантирующий внутренний inset без двойного усечения и затягивания пикселей соседнего биома `rough` (`y = 383`) в `water_0..water_3` (`y = 384`) при билинейном масштабировании на `T ∈ [24..108]`.
+- **Этап 2 — Согласование bleed и clip (`src/render/adventure-view.js`):**
+  - Введён helper `clipShoreLandRegion(...)` для `drawTerrainTile`, согласующий правый/нижний стеновой bleed (`0.8 / T`) суши с фоновой заливкой `drawBiomeBase` без изменения чистого результата `[0..1]^2` функции `buildCellWaterLandClip`.
+  - Выровнен `multiply`-слой снега (`tid === 3` в `drawBiomeBase` до `T + 0.8`, `layer.tid === 3` в `drawTerrainTile` до `bleed`) для устранения тонких светлых/голубых швов на стыках клеток при дробных координатах камеры и зуме.
+- **Этап 3 — Устранение ореола на стороне суши (`AdventureView.prototype.drawShorelines`):**
+  - Перед однопроходным рисованием `dv.curves` применено отсечение `'evenodd'` по полигонам суши `shoreLandPolys` в видимой области (`(cx + lx) * T - cam.x`), чтобы светлая кромка мелководья (`rgba(126, 192, 214, 0.28)`) и блик прибоя (`rgba(214, 242, 252, 0.24)`) оставались строго на водной стороне, не создавая серо-голубого ореола на траве/болоте/земле/песке/снегу.
+- **Этап 4 — Переработка волн (`computeWaterWaveStrokes`, `drawWaterWaves`):**
+  - Регулярные одинаковые парные дуги `︵ ︵` заменены на детерминированный `tileHash(x, y)` генератор `computeWaterWaveStrokes(x, y, shoreState, waterDrawn, animTime)`.
+  - Волны в смешанных береговых клетках, `1×1` прудах, диагональных берегах и `1`-клеточных протоках (`shoreState === 'mixed'`) подавляются, а в открытой воде (`shoreState === 'water'`) рисуется сдержанная асимметричная рябь без повторений и с повышенным покрытием для fallback-режима (`waterDrawn === false`).
+- **Service Worker (`sw.js`):**
+  - Версия кэша поднята с `homm-proto-v26` до `homm-proto-v27`; список `ASSETS` актуален для offline-first.
+
+### 3. Изменённые файлы
+- `src/data/assetMap.js`
+- `src/render/assets.js`
+- `src/render/adventure-view.js`
+- `sw.js`
+- `tests/terrain-transitions.test.js`
+- `docs/CP_PROGRESS.md`
+
+### 4. Результаты проверок
+- `node --check src/data/assetMap.js src/render/assets.js src/render/adventure-view.js sw.js tests/terrain-transitions.test.js` — без ошибок.
+- `npm test` — `49/49` тестов пройдены (включая 3 новых теста 3.3B1 по inset/bleed на масштабах `24, 48, 72, 108`, отсутствию ореола на 6 биомах суши с дробной камерой и детерминизму/подавлению береговых волн + fallback).
+- `npm run build`, `npm run lint`, `compile_applet`, `lint_applet` — без ошибок.
+
+### 5. Известные ограничения
+- Живой браузерный рендер (Playwright / устройство) в рамках этого локального пакета не запускался; пиксельный и геометрический контроль выполнен программным тестом на `terrain_expansion.png` и `SoftwareCanvasCtx`. Финальная визуальная приёмка в браузере выполняется владельцем после развёртывания/запуска.
+
 

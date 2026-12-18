@@ -42,6 +42,7 @@ export const TERRAIN_EXPANSION_SIZE = Object.freeze({
   tileHeight: 64,
   frameCount: 28
 });
+export const TERRAIN_EXPANSION_INSET = 1;
 export const TERRAIN_EXPANSION_BIOMES = Object.freeze(['grass', 'dirt', 'sand', 'snow', 'swamp', 'rough', 'water']);
 export const TERRAIN_EXPANSION_VARIANTS = 4;
 
@@ -51,18 +52,21 @@ export function getTerrainTileKey(biome, variation) {
 }
 
 /**
- * Регистрирует кадры расширенного атласа в ASSET_MAP напрямую из JSON-метаданных.
+ * Регистрирует кадры расширенного атласа в ASSET_MAP с безопасным внутренним отступом (inset),
+ * предотвращающим билинейное затягивание пикселей соседних строк/столбцов при масштабировании.
  * @param {string} atlasName
  * @param {Array<{ biome: string, variation: number, x: number, y: number, width: number, height: number }>} frames
  */
 export function registerTerrainAtlasFrames(atlasName, frames) {
+  const inset = atlasName === TERRAIN_EXPANSION_ATLAS ? TERRAIN_EXPANSION_INSET : 0;
   for (const f of frames) {
+    const applyInset = inset > 0 && f.width > inset * 2 && f.height > inset * 2;
     ASSET_MAP[getTerrainTileKey(f.biome, f.variation)] = {
       atlas: atlasName,
-      x: f.x,
-      y: f.y,
-      w: f.width,
-      h: f.height
+      x: applyInset ? f.x + inset : f.x,
+      y: applyInset ? f.y + inset : f.y,
+      w: applyInset ? f.width - inset * 2 : f.width,
+      h: applyInset ? f.height - inset * 2 : f.height
     };
   }
 }

@@ -7,6 +7,7 @@ import {
   ASSET_MAP,
   TERRAIN_EXPANSION_ATLAS,
   TERRAIN_EXPANSION_BIOMES,
+  TERRAIN_EXPANSION_INSET,
   TERRAIN_EXPANSION_SIZE,
   TERRAIN_EXPANSION_VARIANTS,
   registerTerrainAtlasFrames
@@ -161,6 +162,43 @@ export function drawAsset(c, key, cx, cy, size, facing = 1) {
 }
 
 /**
+ * Возвращает безопасный внутренний прямоугольник выборки из атласа:
+ * для кадров расширенного атласа гарантирует внутренний inset >= TERRAIN_EXPANSION_INSET,
+ * а также ограничивает координаты размерами изображения без двойного усечения.
+ * @param {{ atlas: string, x: number, y: number, w: number, h: number }} entry
+ * @param {number} [atlasWidth=0]
+ * @param {number} [atlasHeight=0]
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
+  let sx = entry.x;
+  let sy = entry.y;
+  let sw = entry.w;
+  let sh = entry.h;
+
+  if (
+    entry.atlas === TERRAIN_EXPANSION_ATLAS
+    && sw >= TERRAIN_EXPANSION_SIZE.tileWidth
+    && sh >= TERRAIN_EXPANSION_SIZE.tileHeight
+    && TERRAIN_EXPANSION_INSET > 0
+  ) {
+    sx += TERRAIN_EXPANSION_INSET;
+    sy += TERRAIN_EXPANSION_INSET;
+    sw -= TERRAIN_EXPANSION_INSET * 2;
+    sh -= TERRAIN_EXPANSION_INSET * 2;
+  }
+
+  if (atlasWidth > 0 && atlasHeight > 0) {
+    sx = Math.max(0, Math.min(atlasWidth - 1, sx));
+    sy = Math.max(0, Math.min(atlasHeight - 1, sy));
+    sw = Math.max(1, Math.min(atlasWidth - sx, sw));
+    sh = Math.max(1, Math.min(atlasHeight - sy, sh));
+  }
+
+  return { x: sx, y: sy, w: sw, h: sh };
+}
+
+/**
  * Отрисовка тайла ландшафта по прямоугольной области с использованием кэшированного атласа.
  * @param {CanvasRenderingContext2D} c
  * @param {string} key
@@ -181,7 +219,8 @@ export function drawTileAsset(c, key, dx, dy, dw, dh) {
   if (!f) return false;
   const atlas = getAtlas(f.atlas);
   if (!atlas.ok || atlas.failed || !atlas.img) return false;
-  c.drawImage(atlas.img, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+  const src = resolveTileSourceRect(f, atlas.img.naturalWidth, atlas.img.naturalHeight);
+  c.drawImage(atlas.img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
   return true;
 }
 

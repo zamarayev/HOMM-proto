@@ -1,0 +1,264 @@
+{
+  "version": "1.0.0",
+  "image": "terrain_expansion.png",
+  "width": 256,
+  "height": 448,
+  "columns": 4,
+  "rows": 7,
+  "tileWidth": 64,
+  "tileHeight": 64,
+  "frames": [
+    {
+      "id": "grass_0",
+      "biome": "grass",
+      "variation": 0,
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "grass_1",
+      "biome": "grass",
+      "variation": 1,
+      "x": 64,
+      "y": 0,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "grass_2",
+      "biome": "grass",
+      "variation": 2,
+      "x": 128,
+      "y": 0,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "grass_3",
+      "biome": "grass",
+      "variation": 3,
+      "x": 192,
+      "y": 0,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "dirt_0",
+      "biome": "dirt",
+      "variation": 0,
+      "x": 0,
+      "y": 64,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "dirt_1",
+      "biome": "dirt",
+      "variation": 1,
+      "x": 64,
+      "y": 64,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "dirt_2",
+      "biome": "dirt",
+      "variation": 2,
+      "x": 128,
+      "y": 64,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "dirt_3",
+      "biome": "dirt",
+      "variation": 3,
+      "x": 192,
+      "y": 64,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "sand_0",
+      "biome": "sand",
+      "variation": 0,
+      "x": 0,
+      "y": 128,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "sand_1",
+      "biome": "sand",
+      "variation": 1,
+      "x": 64,
+      "y": 128,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "sand_2",
+      "biome": "sand",
+      "variation": 2,
+      "x": 128,
+      "y": 128,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "sand_3",
+      "biome": "sand",
+      "variation": 3,
+      "x": 192,
+      "y": 128,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "snow_0",
+      "biome": "snow",
+      "variation": 0,
+      "x": 0,
+      "y": 192,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "snow_1",
+      "biome": "snow",
+      "variation": 1,
+      "x": 64,
+      "y": 192,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "snow_2",
+      "biome": "snow",
+      "variation": 2,
+      "x": 128,
+      "y": 192,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "snow_3",
+      "biome": "snow",
+      "variation": 3,
+      "x": 192,
+      "y": 192,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "swamp_0",
+      "biome": "swamp",
+      "variation": 0,
+      "x": 0,
+      "y": 256,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "swamp_1",
+      "biome": "swamp",
+      "variation": 1,
+      "x": 64,
+      "y": 256,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "swamp_2",
+      "biome": "swamp",
+      "variation": 2,
+      "x": 128,
+      "y": 256,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "swamp_3",
+      "biome": "swamp",
+      "variation": 3,
+      "x": 192,
+      "y": 256,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "rough_0",
+      "biome": "rough",
+      "variation": 0,
+      "x": 0,
+      "y": 320,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "rough_1",
+      "biome": "rough",
+      "variation": 1,
+      "x": 64,
+      "y": 320,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "rough_2",
+      "biome": "rough",
+      "variation": 2,
+      "x": 128,
+      "y": 320,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "rough_3",
+      "biome": "rough",
+      "variation": 3,
+      "x": 192,
+      "y": 320,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "water_0",
+      "biome": "water",
+      "variation": 0,
+      "x": 0,
+      "y": 384,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "water_1",
+      "biome": "water",
+      "variation": 1,
+      "x": 64,
+      "y": 384,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "water_2",
+      "biome": "water",
+      "variation": 2,
+      "x": 128,
+      "y": 384,
+      "width": 64,
+      "height": 64
+    },
+    {
+      "id": "water_3",
+      "biome": "water",
+      "variation": 3,
+      "x": 192,
+      "y": 384,
+      "width": 64,
+      "height": 64
+    }
+  ]
+}

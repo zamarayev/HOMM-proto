@@ -1001,7 +1001,6 @@ export class AdventureView {
     this.debugTap = typeof location === 'object' && new URLSearchParams(location.search).get('debug') === '1';
     /** @type {{ sx: number, sy: number, tx: number, ty: number, until: number } | null} */
     this.debugMarker = null;
-    this._resizeRaf = 0;
     this._rafId = 0;
     this._ambientTimer = 0;
     this._ambientDue = false;
@@ -1031,8 +1030,8 @@ export class AdventureView {
         this.debugMarker = null;
         this.dirty = true;
       }
-      const markerActive = this.debugMarker !== null && now < this.debugMarker.until;
-      const hasActive = this.popups.length > 0 || this.heroMoving || markerActive;
+      const hasPopups = this.popups.length > 0;
+      const hasActive = hasPopups || this.heroMoving;
       const shouldAdvanceAnim = !this.reducedMotion && (
         hasActive || this._ambientDue || (this._hasAmbientAnim && now - this.lastAmbientTick >= AMBIENT_ANIM_INTERVAL_MS)
       );
@@ -1042,6 +1041,15 @@ export class AdventureView {
         this.dirty = true;
       }
       this._ambientDue = false;
+      if (hasPopups && !this.dirty) {
+        // Проверяем/очищаем истёкшие popups без лишнего кадра даже при reducedMotion
+        for (let i = 0; i < this.popups.length; i++) {
+          if (now - this.popups[i].start >= this.popups[i].duration) {
+            this.dirty = true;
+            break;
+          }
+        }
+      }
       if (this.dirty) {
         this.dirty = false;
         this.draw(now);
@@ -1051,7 +1059,14 @@ export class AdventureView {
     this.bind(); this.resize(); this.observeResize();
   }
   isHidden() {
-    return this._destroyed || !this.cv || this.cv.hidden === true || isDocumentHidden() || this.w <= 0 || this.h <= 0;
+    return this._destroyed
+      || !this.cv
+      || this.cv.hidden === true
+      || isDocumentHidden()
+      || this.w <= 0
+      || this.h <= 0
+      || (typeof this.cv.clientWidth === 'number' && this.cv.clientWidth <= 0)
+      || (typeof this.cv.clientHeight === 'number' && this.cv.clientHeight <= 0);
   }
   cancelScheduledFrame() {
     if (this._rafId) {
@@ -1068,9 +1083,19 @@ export class AdventureView {
       this.cancelScheduledFrame();
       return;
     }
-    const markerActive = this.debugMarker !== null && now < this.debugMarker.until;
-    const hasActive = !this.reducedMotion && (this.popups.length > 0 || this.heroMoving || markerActive);
-    const needsImmediate = this.dirty || hasActive || this._ambientDue || (this.debugMarker !== null && now >= this.debugMarker.until);
+    const markerExpired = this.debugMarker !== null && now >= this.debugMarker.until;
+    let popupExpired = false;
+    let earliestPopupExpiry = Infinity;
+    for (let i = 0; i < this.popups.length; i++) {
+      const exp = this.popups[i].start + this.popups[i].duration;
+      if (now >= exp) {
+        popupExpired = true;
+        break;
+      }
+      if (exp < earliestPopupExpiry) earliestPopupExpiry = exp;
+    }
+    const hasActive = !this.reducedMotion && (this.popups.length > 0 || this.heroMoving);
+    const needsImmediate = this.dirty || hasActive || this._ambientDue || markerExpired || popupExpired;
     if (needsImmediate) {
       if (this._ambientTimer) {
         clearTimeout(this._ambientTimer);
@@ -1081,28 +1106,28 @@ export class AdventureView {
       }
       return;
     }
-    if (this.reducedMotion && markerActive) {
-      if (!this._ambientTimer && !this._rafId) {
-        const waitMs = Math.max(16, this.debugMarker.until - now);
-        this._ambientTimer = setTimeout(() => {
-          this._ambientTimer = 0;
-          if (!this.isHidden()) this.scheduleFrame();
-        }, waitMs);
-      }
-      return;
+
+    let nextWaitMs = Infinity;
+    if (this.debugMarker !== null && now < this.debugMarker.until) {
+      nextWaitMs = Math.min(nextWaitMs, Math.max(16, this.debugMarker.until - now));
+    }
+    if (this.reducedMotion && earliestPopupExpiry < Infinity) {
+      nextWaitMs = Math.min(nextWaitMs, Math.max(16, earliestPopupExpiry - now));
     }
     if (!this.reducedMotion && this._hasAmbientAnim) {
-      if (!this._rafId && !this._ambientTimer) {
-        const elapsed = this.lastAmbientTick > 0 ? Math.max(0, now - this.lastAmbientTick) : 0;
-        const delay = Math.max(16, AMBIENT_ANIM_INTERVAL_MS - elapsed);
-        this._ambientTimer = setTimeout(() => {
-          this._ambientTimer = 0;
-          if (this.isHidden() || this.reducedMotion || !this._hasAmbientAnim) return;
+      const elapsed = this.lastAmbientTick > 0 ? Math.max(0, now - this.lastAmbientTick) : 0;
+      nextWaitMs = Math.min(nextWaitMs, Math.max(16, AMBIENT_ANIM_INTERVAL_MS - elapsed));
+    }
+    if (nextWaitMs < Infinity && !this._rafId && !this._ambientTimer) {
+      this._ambientTimer = setTimeout(() => {
+        this._ambientTimer = 0;
+        if (this.isHidden()) return;
+        if (!this.reducedMotion && this._hasAmbientAnim) {
           this._ambientDue = true;
-          this.dirty = true;
-          this.scheduleFrame();
-        }, delay);
-      }
+        }
+        this.dirty = true;
+        this.scheduleFrame();
+      }, nextWaitMs);
     }
   }
   requestFrame() {
@@ -1121,12 +1146,8 @@ export class AdventureView {
     if (typeof ResizeObserver !== 'function') return;
     this._ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden || this._destroyed) return;
-      if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
-      this._resizeRaf = requestAnimationFrame(() => {
-        this._resizeRaf = 0;
-        if (!this._destroyed && !this.cv.hidden) this.resize();
-      });
+      if (!rect || rect.width <= 0 || rect.height <= 0 || this.cv.hidden || this._destroyed || isDocumentHidden()) return;
+      this.resize();
     });
     this._ro.observe(this.cv);
   }
@@ -1140,10 +1161,6 @@ export class AdventureView {
     if (this._ro) {
       this._ro.disconnect();
       this._ro = null;
-    }
-    if (this._resizeRaf) {
-      cancelAnimationFrame(this._resizeRaf);
-      this._resizeRaf = 0;
     }
     this.invalidateTerrainCache();
   }
@@ -1192,7 +1209,11 @@ export class AdventureView {
   resize() {
     const w = this.cv.clientWidth;
     const h = this.cv.clientHeight;
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0) {
+      this.dirty = true;
+      this.cancelScheduledFrame();
+      return;
+    }
 
     // Сохраняем мировую точку центра экрана до изменения размеров
     const hadSize = this.w > 0 && this.h > 0 && this.tile > 0;
@@ -1201,8 +1222,10 @@ export class AdventureView {
 
     this.dpr = window.devicePixelRatio || 1;
     this.w = w; this.h = h;
-    this.cv.width = Math.round(w * this.dpr);
-    this.cv.height = Math.round(h * this.dpr);
+    const bufW = Math.round(w * this.dpr);
+    const bufH = Math.round(h * this.dpr);
+    if (this.cv.width !== bufW) this.cv.width = bufW;
+    if (this.cv.height !== bufH) this.cv.height = bufH;
 
     const { minTile, maxTile } = this.getZoomBounds();
     this.tile = Math.max(minTile, Math.min(maxTile, this.tile));
@@ -1211,15 +1234,7 @@ export class AdventureView {
       this.cam.y = worldCenterY * this.tile - this.h / 2;
     }
     this.clamp();
-    if (this.isHidden()) {
-      this.dirty = true;
-      this.cancelScheduledFrame();
-      return;
-    }
-    this.cancelScheduledFrame();
-    this.dirty = false;
-    this.draw();
-    this.scheduleFrame();
+    this.requestFrame();
   }
   clamp() {
     const m = this.getState().map, ww = m.width * this.tile, wh = m.height * this.tile;
@@ -1902,7 +1917,7 @@ export class AdventureView {
     c.textBaseline = 'middle';
     const next = [];
     for (const p of this.popups) {
-      const elapsed = now - p.start;
+      const elapsed = Math.max(0, now - p.start);
       if (elapsed >= p.duration) continue;
       next.push(p);
       const t = elapsed / p.duration;

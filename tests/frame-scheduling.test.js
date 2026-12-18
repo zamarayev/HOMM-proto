@@ -211,9 +211,14 @@ test('1. В состоянии покоя нет бесконечного RAF-ц
     const view = new AdventureView(cv, () => st);
     const spy = instrumentDraw(view);
 
+    // Первый кадр инициализации рисуется по RAF, затем цикл полностью останавливается
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
     assert.equal(env.rafs.size, 0);
     assert.equal(env.timers.size, 0);
 
+    spy.reset();
     env.advanceTime(2000);
     assert.equal(spy.count, 0);
     assert.equal(env.rafs.size, 0);
@@ -227,6 +232,7 @@ test('2. Несколько быстрых событий объединяютс
     const cv = createCanvasMock();
     const st = makeDryState();
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
     env.resetRafCalls();
 
@@ -251,6 +257,7 @@ test('3. Изменение состояния вызывает перерисо
     const cv = createCanvasMock();
     const st = makeDryState({ w: 20, h: 20 });
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
 
     view.centerOn(10, 10);
@@ -281,6 +288,7 @@ test('4 и 7. При cv.hidden === true draw() не вызывается, пос
     const cv = createCanvasMock({ hidden: false });
     const st = makeDryState();
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
 
     cv.hidden = true;
@@ -299,7 +307,7 @@ test('4 и 7. При cv.hidden === true draw() не вызывается, пос
     view.resume();
     assert.equal(env.rafs.size, 1);
     env.stepRaf(16);
-    assert.equal(spy.count, 2); // 1 от прямого захода, 1 от resume (и 0 на самом canvas пока был hidden)
+    assert.equal(spy.count, 2); // 1 ранний возврат без отрисовки + 1 реальный кадр после resume
     assert.equal(env.rafs.size, 0);
     view.destroy();
   });
@@ -310,6 +318,7 @@ test('5 и 8. При document.hidden === true draw() не вызывается �
     const cv = createCanvasMock();
     const st = makeDryState();
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
 
     view.setHeroMoving(true);
@@ -357,6 +366,8 @@ test('6. При нулевых размерах Canvas draw() не вызыва�
     cv.clientWidth = 390;
     cv.clientHeight = 700;
     view.resize();
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
     assert.equal(spy.count, 1);
     view.destroy();
   });
@@ -367,6 +378,7 @@ test('9. Движение героя продолжает анимировать
     const cv = createCanvasMock();
     const st = makeDryState();
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
 
     const t0 = view.animTime;
@@ -392,6 +404,7 @@ test('10. Активные попапы продолжают анимирова�
     const cv = createCanvasMock();
     const st = makeDryState();
     const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
     const spy = instrumentDraw(view);
 
     view.addPopup(2, 2, '+5 Д', '#fde047');
@@ -400,7 +413,7 @@ test('10. Активные попапы продолжают анимирова�
     assert.equal(view.popups.length, 1);
     assert.equal(env.rafs.size, 1);
 
-    // После 1500 мс попап истекает, цикл должен остановиться
+    // После 1500 мс попап истекает, цикл останавливается без дополнительного кадра очистки
     env.stepRaf(1500);
     assert.equal(spy.count, 2);
     assert.equal(view.popups.length, 0);
@@ -417,6 +430,7 @@ test('11. Волны открытой воды и видимые шахты ан
     const stPond = makeDryState({ w: 12, h: 12 });
     stPond.map.terrain[3 * 12 + 3] = 6;
     const viewPond = new AdventureView(cv, () => stPond);
+    env.stepRaf(16);
     assert.equal(viewPond._hasAmbientAnim, false);
     assert.equal(env.rafs.size, 0);
     assert.equal(env.timers.size, 0);
@@ -427,11 +441,12 @@ test('11. Волны открытой воды и видимые шахты ан
     for (let y = 1; y <= 6; y++) for (let x = 1; x <= 6; x++) stSea.map.terrain[y * 24 + x] = 6;
     const viewSea = new AdventureView(cv, () => stSea);
     const spySea = instrumentDraw(viewSea);
+    env.stepRaf(16);
     assert.equal(viewSea._hasAmbientAnim, true);
-    assert.ok(env.timers.size > 0);
+    assert.equal(env.timers.size, 1);
     const prevAnim = viewSea.animTime;
     env.advanceTime(250);
-    assert.ok(spySea.count >= 2);
+    assert.ok(spySea.count >= 3);
     assert.ok(viewSea.animTime > prevAnim);
 
     // Перемещаем камеру далеко на сушу (вода за пределами viewport) -> цикл должен остановиться
@@ -451,12 +466,13 @@ test('11. Волны открытой воды и видимые шахты ан
       objects: [{ type: 'mine', id: 'm1', x: 20, y: 20, resource: 'gold', owner: 0 }]
     });
     const viewMine = new AdventureView(cv, () => stMine);
+    env.stepRaf(16);
     assert.equal(viewMine._hasAmbientAnim, false);
     assert.equal(env.timers.size, 0);
     viewMine.centerOn(20, 20);
     env.stepRaf(16);
     assert.equal(viewMine._hasAmbientAnim, true);
-    assert.ok(env.timers.size > 0);
+    assert.equal(env.timers.size, 1);
     viewMine.destroy();
   });
 });
@@ -472,6 +488,8 @@ test('12. При reducedMotion нет ненужной анимации даже
     for (let y = 1; y <= 5; y++) for (let x = 1; x <= 5; x++) st.map.terrain[y * 16 + x] = 6;
     const view = new AdventureView(cv, () => st);
     const spy = instrumentDraw(view);
+    env.stepRaf(16);
+    spy.reset();
 
     assert.equal(view.reducedMotion, true);
     assert.equal(env.rafs.size, 0);
@@ -497,6 +515,7 @@ test('13 и 14. Переключение ADVENTURE_MAP -> TOWN_SCREEN / COMBAT_S
     for (let y = 1; y <= 5; y++) for (let x = 1; x <= 5; x++) st.map.terrain[y * 12 + x] = 6;
     const view = new AdventureView(cv, () => st);
     const spy = instrumentDraw(view);
+    env.stepRaf(16);
 
     const machine = new GameModeMachine(MODES.ADVENTURE_MAP)
       .register(MODES.ADVENTURE_MAP, {
@@ -521,11 +540,12 @@ test('13 и 14. Переключение ADVENTURE_MAP -> TOWN_SCREEN / COMBAT_S
     assert.equal(env.rafs.size, 0);
     assert.equal(env.timers.size, 0);
 
-    // Возвращаемся на карту -> первый кадр появляется сразу, анимация волн восстановлена
+    // Возвращаемся на карту -> resize() + resume() объединяются в 1 кадр, анимация волн восстановлена
     machine.transition(MODES.ADVENTURE_MAP);
-    assert.ok(spy.count >= 1);
+    assert.equal(env.rafs.size, 1);
     env.stepRaf(16);
-    assert.ok(env.timers.size > 0);
+    assert.equal(spy.count, 1);
+    assert.equal(env.timers.size, 1);
 
     // Входим в бой -> карта скрыта, рендер остановлен
     machine.transition(MODES.COMBAT_SCREEN);
@@ -535,9 +555,192 @@ test('13 и 14. Переключение ADVENTURE_MAP -> TOWN_SCREEN / COMBAT_S
     assert.equal(env.rafs.size, 0);
     assert.equal(env.timers.size, 0);
 
-    // Возвращаемся на карту -> первый кадр восстанавливается
+    // Возвращаемся на карту -> ровно 1 восстановительный кадр
     machine.transition(MODES.ADVENTURE_MAP);
-    assert.ok(spy.count >= 1);
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
     view.destroy();
   });
 });
+
+test('15. Review-fix: resize() через единый планировщик сохраняет анимацию воды/героя и не даёт двойного draw', () => {
+  withMockEnv((env) => {
+    const cv = createCanvasMock({ w: 300, h: 300 });
+    const st = makeDryState({ w: 24, h: 24 });
+    for (let y = 1; y <= 6; y++) for (let x = 1; x <= 6; x++) st.map.terrain[y * 24 + x] = 6;
+    const view = new AdventureView(cv, () => st);
+    const spy = instrumentDraw(view);
+    env.stepRaf(16);
+    assert.equal(env.timers.size, 1);
+
+    // Одновременный RAF по изменению состояния + resize() дают ровно 1 draw
+    spy.reset();
+    env.resetRafCalls();
+    view.centerOn(3, 3);
+    cv.clientWidth = 420;
+    cv.clientHeight = 760;
+    view.resize();
+    assert.equal(env.rafScheduleCalls, 1);
+    assert.equal(env.rafs.size, 1);
+    assert.equal(env.timers.size, 0);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(view.w, 420);
+    assert.equal(view.h, 760);
+    // После resize при видимой воде снова запланирован ambient timer
+    assert.equal(env.timers.size, 1);
+
+    // resize() во время активного heroMoving сохраняет продолжение RAF и не дублирует кадр
+    spy.reset();
+    view.setHeroMoving(true);
+    cv.clientWidth = 440;
+    cv.clientHeight = 780;
+    view.resize();
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(env.rafs.size, 1);
+    view.destroy();
+  });
+});
+
+test('16. Review-fix: отмена устаревшего ambient timer при пользовательском событии и уходе с воды на сушу', () => {
+  withMockEnv((env) => {
+    const cv = createCanvasMock({ w: 300, h: 300 });
+    const st = makeDryState({ w: 28, h: 28 });
+    for (let y = 1; y <= 6; y++) for (let x = 1; x <= 6; x++) st.map.terrain[y * 28 + x] = 6;
+    const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
+    const spy = instrumentDraw(view);
+
+    // В ожидании ambient timer стоит ровно 1 таймер
+    assert.equal(env.timers.size, 1);
+    const [oldTimerId] = [...env.timers.keys()];
+
+    // Событие зума во время ожидания немедленно отменяет старый таймер и выполняет внеочередной RAF
+    view.setZoomAt(60, 100, 100);
+    assert.equal(env.timers.has(oldTimerId), false);
+    assert.equal(env.timers.size, 0);
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(env.timers.size, 1);
+
+    // Перемещение камеры на сушу до срабатывания нового таймера -> отмена таймера и 0 лишних кадров
+    view.centerOn(20, 20);
+    assert.equal(env.timers.size, 0);
+    env.stepRaf(16);
+    assert.equal(spy.count, 2);
+    assert.equal(view._hasAmbientAnim, false);
+    assert.equal(env.timers.size, 0);
+    assert.equal(env.rafs.size, 0);
+
+    env.advanceTime(2000);
+    assert.equal(spy.count, 2);
+    view.destroy();
+  });
+});
+
+test('17. Review-fix: повторные suspend/resume и сочетание resize() с visibilitychange', () => {
+  withMockEnv((env) => {
+    const cv = createCanvasMock({ w: 300, h: 300 });
+    const st = makeDryState({ w: 16, h: 16 });
+    for (let y = 1; y <= 5; y++) for (let x = 1; x <= 5; x++) st.map.terrain[y * 16 + x] = 6;
+    const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
+    const spy = instrumentDraw(view);
+
+    // 3x suspend подряд -> 0 RAF и 0 таймеров
+    view.suspend();
+    view.suspend();
+    view.suspend();
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 0);
+
+    // 3x resume подряд -> ровно 1 RAF
+    env.resetRafCalls();
+    view.resume();
+    view.resume();
+    view.resume();
+    assert.equal(env.rafScheduleCalls, 1);
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+
+    // Вкладка ушла в фон + вызван resize() -> размеры обновлены, но draw() и RAF не запускаются
+    spy.reset();
+    env.doc.hidden = true;
+    env.doc.emit('visibilitychange');
+    cv.clientWidth = 512;
+    cv.clientHeight = 768;
+    view.resize();
+    assert.equal(view.w, 512);
+    assert.equal(view.h, 768);
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 0);
+    assert.equal(spy.count, 0);
+
+    // Возвращение из фоновой вкладки -> 1 кадр с обновлёнными размерами и восстановление ambient
+    env.resetRafCalls();
+    env.doc.hidden = false;
+    env.doc.emit('visibilitychange');
+    assert.equal(env.rafScheduleCalls, 1);
+    assert.equal(env.rafs.size, 1);
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(env.timers.size, 1);
+    view.destroy();
+  });
+});
+
+test('18. Review-fix: завершение debugMarker через 3000 мс и popups при reducedMotion без бесконечного цикла', () => {
+  // 1) debugMarker с 3000 мс: не крутит пустые 60 FPS RAF и полностью останавливается по истечении
+  withMockEnv((env) => {
+    const cv = createCanvasMock();
+    const st = makeDryState();
+    const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
+    const spy = instrumentDraw(view);
+
+    view.debugTap = true;
+    view.debugMarker = { sx: 50, sy: 50, tx: 1, ty: 1, until: env.now + 3000 };
+    view.requestFrame();
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 1);
+
+    // Через 3000 мс маркер сбрасывается за 1 очищающий кадр и больше не ставит ни RAF, ни таймер
+    env.advanceTime(3000);
+    assert.equal(spy.count, 2);
+    assert.equal(view.debugMarker, null);
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 0);
+    view.destroy();
+  });
+
+  // 2) popups при reducedMotion корректно удаляются по истечении duration без утечки таймера
+  withMockEnv((env) => {
+    const cv = createCanvasMock();
+    const st = makeDryState();
+    const view = new AdventureView(cv, () => st);
+    env.stepRaf(16);
+    const spy = instrumentDraw(view);
+
+    view.addPopup(2, 2, '+100 З', '#facc15');
+    env.stepRaf(16);
+    assert.equal(spy.count, 1);
+    assert.equal(view.popups.length, 1);
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 1);
+
+    env.advanceTime(1500);
+    assert.equal(spy.count, 2);
+    assert.equal(view.popups.length, 0);
+    assert.equal(env.rafs.size, 0);
+    assert.equal(env.timers.size, 0);
+    view.destroy();
+  }, { reducedMotion: true });
+});
+

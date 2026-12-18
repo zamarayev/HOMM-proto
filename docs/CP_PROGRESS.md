@@ -357,22 +357,23 @@
 ## CP-B3.1B / Package 3.3B1-P1 — Frame Scheduling & Idle Rendering
 
 ### 1. Статус
-- **Package 3.3B1-P1:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца)
+- **Package 3.3B1-P1:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца; включает **Review Fix: Scheduler Edge Cases**)
 - **Package 3.3B1-P2..P5:** `NOT_STARTED`
 
 ### 2. Что исправлено
-- **Событийное планирование кадров (`src/render/adventure-view.js`):**
+- **Событийное планирование кадров и единый `resize()` (`src/render/adventure-view.js`):**
   - Вечный `requestAnimationFrame(loop)` с фоновым порогом `>= 110 мс` заменён на единый планировщик (`_rafId`, `_ambientTimer`, `requestFrame()`, `scheduleFrame(now)`, `cancelScheduledFrame()`, `suspend()`, `resume()`).
-  - Быстрые изменения состояния (`centerOn`, `setZoomAt`, `setSelection`, `setPath`, `setHeroFacing`, `setHeroMoving`, `addPopup`, drag `pointermove`, `debugTap`, `requestRedraw`) коалесцируются в один запланированный кадр и более не запускают параллельные RAF-циклы.
-  - В простое без активной анимации цикл полностью останавливается (`0` RAF и `0` таймеров).
+  - Убран прямой обходной вызов `this.draw()` из `resize()` и отдельный `_resizeRaf` из `observeResize()`: теперь `resize()` и `ResizeObserver` обновляют размеры (`cv.width`/`cv.height` только при реальном изменении), пересчитывают центр/ограничения камеры и планируют кадр через `this.requestFrame()`, полностью исключая двойную отрисовку при `resize()` + уже запланированном RAF или `ADVENTURE_MAP.enter` (`resize() + resume()`).
+  - Быстрые изменения состояния (`centerOn`, `setZoomAt`, `setSelection`, `setPath`, `setHeroFacing`, `setHeroMoving`, `addPopup`, drag `pointermove`, `debugTap`, `requestRedraw`) коалесцируются в один запланированный кадр; при простое цикл полностью останавливается (`0` RAF и `0` таймеров).
+  - Устаревший `_ambientTimer` немедленно отменяется при пользовательском событии (`needsImmediate`) и не возобновляется после ухода камеры с открытой воды/шахт на сушу.
 - **Скрытый Canvas, нулевые размеры и `visibilitychange` (`src/render/adventure-view.js`, `src/main.js`):**
-  - `isHidden()` блокирует `draw()` и планирование кадров при `cv.hidden === true`, `document.hidden === true`, `this.w <= 0` или `this.h <= 0`.
-  - Подписка `document.visibilitychange` отменяет ожидающие кадры/таймеры при уходе в фон (без накопления пропущенных кадров) и запрашивает ровно один восстановительный кадр при возвращении; подписка корректно снимается в `destroy()`.
+  - `isHidden()` блокирует `draw()` и планирование кадров при `cv.hidden === true`, `document.hidden === true`, `this.w <= 0`, `this.h <= 0` или схлопнувшихся `clientWidth`/`clientHeight <= 0`.
+  - Подписка `document.visibilitychange`, повторные `suspend()`/`resume()` и сочетания `resize()` + `visibilitychange` поддерживают строгий инвариант: не более 1 активного RAF или 1 актуального таймера, и `0` активных задач после `suspend()`.
   - `src/main.js`: `requestRedraw()` переведён на `view.requestFrame()`; переходы `ADVENTURE_MAP.enter/exit` (в `TOWN_SCREEN`, `COMBAT_SCREEN` и обратно) вызывают `view.resume()` / `view.suspend()`.
-- **Адресная анимация без холостых циклов:**
-  - `heroMoving`, активные `popups` и `debugMarker` крутят RAF на ~60 FPS только пока активны (при `!reducedMotion`).
-  - Фоновая анимация (~110 мс через `_ambientTimer`) продолжается только если `draw()` фактически отобразил видимую во viewport открытую воду (`tid === 6`, `shoreState === 'water'`, непустые `waveStrokes`) или видимую шахту (`mine`); пруды `1×1` (`shoreState === 'mixed'`), сухие карты и объекты за экраном цикл не запускают.
-  - При `reducedMotion` выполняется только одиночный кадр смены состояния без непрерывного цикла.
+- **Адресная анимация и срок жизни `popups` / `debugMarker`:**
+  - `heroMoving` и активные `popups` (`!reducedMotion`) крутят RAF только пока активны; истёкшие `popups` удаляются в `drawPopups()` за тот же кадр без дополнительного кадра очистки, а при `reducedMotion === true` запланированы на однократную очистку по истечении `duration`.
+  - Статичный `debugMarker` (включая `until + 3000 мс`) больше не держит холостой 60 FPS RAF-цикл, а очищается ровно в момент `until` за один кадр с последующей полной остановкой.
+  - Фоновая анимация (~110 мс через `_ambientTimer`) продолжается только если `draw()` фактически отобразил видимую во viewport открытую воду (`tid === 6`, `shoreState === 'water'`, непустые `waveStrokes`) или видимую шахту (`mine`).
 
 ### 3. Изменённые файлы
 - `src/render/adventure-view.js`
@@ -380,11 +381,13 @@
 - `tests/frame-scheduling.test.js`
 - `docs/CP_PROGRESS.md`
 
-### 4. Результаты проверок
+### 4. Результаты проверок (включая Review Fix)
 - `node --check src/render/adventure-view.js src/main.js tests/frame-scheduling.test.js` — без ошибок.
-- `npm test` — `60/60` тестов пройдены (включая `11` тестовых блоков в `tests/frame-scheduling.test.js`, покрывающих все `14` сценариев).
+- `node --test tests/frame-scheduling.test.js` — `15/15` тестов пройдены (включая 4 дополнительных review-fix проверки: `resize()` при воде/`heroMoving`/RAF, отмена `_ambientTimer` при событии и уходе на сушу, повторные `suspend`/`resume` + `resize`/`visibilitychange`, завершение `debugMarker` 3000 мс и `popups` при `reducedMotion`).
+- `npm test` — `64/64` тестов пройдены.
 - `npm run lint`, `npm run build`, `compile_applet`, `lint_applet` — без ошибок.
 
 ### 5. Известные ограничения
-- Живой браузерный прогон (DevTools FPS / Playwright) и замеры реального времени отрисовки/GPU в браузере в этом локальном окружении не проводились; поведение планировщика и отсутствие холостых `draw()`/`RAF` подтверждено детерминированными Node-тестами и замером в симуляции.
+- Живой браузерный прогон (DevTools FPS / Playwright) и замеры реального времени отрисовки/GPU в браузере в этом локальном окружении не проводились; поведение планировщика и отсутствие холостых `draw()`/`RAF` подтверждено детерминированными Node-тестами и симуляцией.
+
 

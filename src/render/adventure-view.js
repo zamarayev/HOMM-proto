@@ -97,21 +97,48 @@ function vertEdgeParams(gx, gy) {
   return { d0, d1, dM, mY, slope };
 }
 
-/**
- * Точка на кубической кривой Безье при t ∈ [0..1].
- * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
- * @param {number} x2 @param {number} y2 @param {number} x3 @param {number} y3
- * @param {number} t
- */
-function cubicAt(x0, y0, x1, y1, x2, y2, x3, y3, t) {
+/** Значение одномерной кубической кривой Безье при t ∈ [0..1]. */
+function cubicVal(p0, p1, p2, p3, t) {
   const u = 1 - t;
-  const uu = u * u, tt = t * t;
-  const a = uu * u, b = 3 * uu * t, c = 3 * u * tt, d = tt * t;
-  return {
-    x: a * x0 + b * x1 + c * x2 + d * x3,
-    y: a * y0 + b * y1 + c * y2 + d * y3
-  };
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
 }
+
+/** Решает монотонную кубическую кривую coord(t) = target бинарным поиском. */
+function solveMonotonicCubic(c0, c1, c2, c3, target) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (cubicVal(c0, c1, c2, c3, mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) * 0.5;
+}
+
+function pointOnHorizAtX(e, targetX, offset, fromBottom) {
+  let yVal;
+  if (targetX <= e.mX) {
+    const t = solveMonotonicCubic(0, 0.18, e.mX - 0.16, e.mX, targetX);
+    yVal = cubicVal(e.d0 + offset, e.d0 + offset, e.dM + offset - e.slope, e.dM + offset, t);
+  } else {
+    const t = solveMonotonicCubic(e.mX, e.mX + 0.16, 0.82, 1, targetX);
+    yVal = cubicVal(e.dM + offset, e.dM + offset + e.slope, e.d1 + offset, e.d1 + offset, t);
+  }
+  return { x: targetX, y: fromBottom ? 1 - yVal : yVal };
+}
+
+function pointOnVertAtY(e, targetY, offset, fromRight) {
+  let xVal;
+  if (targetY <= e.mY) {
+    const t = solveMonotonicCubic(0, 0.18, e.mY - 0.16, e.mY, targetY);
+    xVal = cubicVal(e.d0 + offset, e.d0 + offset, e.dM + offset - e.slope, e.dM + offset, t);
+  } else {
+    const t = solveMonotonicCubic(e.mY, e.mY + 0.16, 0.82, 1, targetY);
+    xVal = cubicVal(e.dM + offset, e.dM + offset + e.slope, e.d1 + offset, e.d1 + offset, t);
+  }
+  return { x: fromRight ? 1 - xVal : xVal, y: targetY };
+}
+
+const FILLET_ARM = 0.46;
 
 /**
  * Строит геометрию единичной клетки (0..1) для набора флагов 8 соседей.
@@ -119,8 +146,9 @@ function cubicAt(x0, y0, x1, y1, x2, y2, x3, y3, t) {
  * @param {any} path
  * @param {{ n: boolean, e: boolean, s: boolean, w: boolean, nw: boolean, ne: boolean, se: boolean, sw: boolean }} mask
  * @param {number} x @param {number} y
+ * @param {number} [offset=0]
  */
-function appendMaskSubpaths(path, mask, x, y) {
+function appendMaskSubpaths(path, mask, x, y, offset = 0) {
   const nE = horizEdgeParams(x, y);
   const sE = horizEdgeParams(x, y + 1);
   const wE = vertEdgeParams(x, y);
@@ -130,9 +158,9 @@ function appendMaskSubpaths(path, mask, x, y) {
   if (mask.n) {
     path.moveTo(0, 0);
     path.lineTo(1, 0);
-    path.lineTo(1, nE.d1);
-    path.bezierCurveTo(0.82, nE.d1, nE.mX + 0.16, nE.dM + nE.slope, nE.mX, nE.dM);
-    path.bezierCurveTo(nE.mX - 0.16, nE.dM - nE.slope, 0.18, nE.d0, 0, nE.d0);
+    path.lineTo(1, nE.d1 + offset);
+    path.bezierCurveTo(0.82, nE.d1 + offset, nE.mX + 0.16, nE.dM + offset + nE.slope, nE.mX, nE.dM + offset);
+    path.bezierCurveTo(nE.mX - 0.16, nE.dM + offset - nE.slope, 0.18, nE.d0 + offset, 0, nE.d0 + offset);
     path.closePath();
   }
 
@@ -140,9 +168,9 @@ function appendMaskSubpaths(path, mask, x, y) {
   if (mask.e) {
     path.moveTo(1, 0);
     path.lineTo(1, 1);
-    path.lineTo(1 - eE.d1, 1);
-    path.bezierCurveTo(1 - eE.d1, 0.82, 1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.dM, eE.mY);
-    path.bezierCurveTo(1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.d0, 0.18, 1 - eE.d0, 0);
+    path.lineTo(1 - (eE.d1 + offset), 1);
+    path.bezierCurveTo(1 - (eE.d1 + offset), 0.82, 1 - (eE.dM + offset + eE.slope), eE.mY + 0.16, 1 - (eE.dM + offset), eE.mY);
+    path.bezierCurveTo(1 - (eE.dM + offset - eE.slope), eE.mY - 0.16, 1 - (eE.d0 + offset), 0.18, 1 - (eE.d0 + offset), 0);
     path.closePath();
   }
 
@@ -150,9 +178,9 @@ function appendMaskSubpaths(path, mask, x, y) {
   if (mask.s) {
     path.moveTo(1, 1);
     path.lineTo(0, 1);
-    path.lineTo(0, 1 - sE.d0);
-    path.bezierCurveTo(0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM);
-    path.bezierCurveTo(sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1);
+    path.lineTo(0, 1 - (sE.d0 + offset));
+    path.bezierCurveTo(0.18, 1 - (sE.d0 + offset), sE.mX - 0.16, 1 - (sE.dM + offset - sE.slope), sE.mX, 1 - (sE.dM + offset));
+    path.bezierCurveTo(sE.mX + 0.16, 1 - (sE.dM + offset + sE.slope), 0.82, 1 - (sE.d1 + offset), 1, 1 - (sE.d1 + offset));
     path.closePath();
   }
 
@@ -160,48 +188,48 @@ function appendMaskSubpaths(path, mask, x, y) {
   if (mask.w) {
     path.moveTo(0, 1);
     path.lineTo(0, 0);
-    path.lineTo(wE.d0, 0);
-    path.bezierCurveTo(wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY);
-    path.bezierCurveTo(wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1);
+    path.lineTo(wE.d0 + offset, 0);
+    path.bezierCurveTo(wE.d0 + offset, 0.18, wE.dM + offset - wE.slope, wE.mY - 0.16, wE.dM + offset, wE.mY);
+    path.bezierCurveTo(wE.dM + offset + wE.slope, wE.mY + 0.16, wE.d1 + offset, 0.82, wE.d1 + offset, 1);
     path.closePath();
   }
 
   // 5. Внешние закруглённые диагональные углы (при отсутствии ортогональных сторон), CW
   if (!mask.n && !mask.w && mask.nw) {
-    const d = nE.d0;
+    const d = nE.d0 + offset;
     path.moveTo(0, 0);
     path.lineTo(d, 0);
     path.quadraticCurveTo(d, d, 0, d);
     path.closePath();
   }
   if (!mask.n && !mask.e && mask.ne) {
-    const d = nE.d1;
+    const d = nE.d1 + offset;
     path.moveTo(1, 0);
     path.lineTo(1, d);
     path.quadraticCurveTo(1 - d, d, 1 - d, 0);
     path.closePath();
   }
   if (!mask.s && !mask.e && mask.se) {
-    const d = sE.d1;
+    const d = sE.d1 + offset;
     path.moveTo(1, 1);
     path.lineTo(1 - d, 1);
     path.quadraticCurveTo(1 - d, 1 - d, 1, 1 - d);
     path.closePath();
   }
   if (!mask.s && !mask.w && mask.sw) {
-    const d = sE.d0;
+    const d = sE.d0 + offset;
     path.moveTo(0, 1);
     path.lineTo(0, 1 - d);
     path.quadraticCurveTo(d, 1 - d, d, 1);
     path.closePath();
   }
 
-  // 6. Внутренние скругления (fillets) при стыке смежных ортогональных полос, CW
+  // 6. Глубокие скругления внутренних углов (устраняют ступеньки на диагональных границах 45°), CW
   if (mask.n && mask.w) {
-    const np = cubicAt(0, nE.d0, 0.18, nE.d0, nE.mX - 0.16, nE.dM - nE.slope, nE.mX, nE.dM, 0.62);
-    const wp = cubicAt(wE.d0, 0, wE.d0, 0.18, wE.dM - wE.slope, wE.mY - 0.16, wE.dM, wE.mY, 0.62);
-    const cx = Math.min(nE.d0, wp.x) * 0.95;
-    const cy = Math.min(nE.d0, np.y) * 0.95;
+    const np = pointOnHorizAtX(nE, FILLET_ARM, offset, false);
+    const wp = pointOnVertAtY(wE, FILLET_ARM, offset, false);
+    const cx = wp.x + (np.x - wp.x) * 0.25;
+    const cy = np.y + (wp.y - np.y) * 0.25;
     path.moveTo(0, 0);
     path.lineTo(np.x, 0);
     path.lineTo(np.x, np.y);
@@ -210,10 +238,10 @@ function appendMaskSubpaths(path, mask, x, y) {
     path.closePath();
   }
   if (mask.n && mask.e) {
-    const np = cubicAt(nE.mX, nE.dM, nE.mX + 0.16, nE.dM + nE.slope, 0.82, nE.d1, 1, nE.d1, 0.38);
-    const ep = cubicAt(1 - eE.d0, 0, 1 - eE.d0, 0.18, 1 - (eE.dM - eE.slope), eE.mY - 0.16, 1 - eE.dM, eE.mY, 0.62);
-    const cx = 1 - Math.min(nE.d1, 1 - ep.x) * 0.95;
-    const cy = Math.min(nE.d1, np.y) * 0.95;
+    const np = pointOnHorizAtX(nE, 1 - FILLET_ARM, offset, false);
+    const ep = pointOnVertAtY(eE, FILLET_ARM, offset, true);
+    const cx = ep.x - (ep.x - np.x) * 0.25;
+    const cy = np.y + (ep.y - np.y) * 0.25;
     path.moveTo(1, 0);
     path.lineTo(1, ep.y);
     path.lineTo(ep.x, ep.y);
@@ -222,10 +250,10 @@ function appendMaskSubpaths(path, mask, x, y) {
     path.closePath();
   }
   if (mask.s && mask.e) {
-    const sp = cubicAt(sE.mX, 1 - sE.dM, sE.mX + 0.16, 1 - (sE.dM + sE.slope), 0.82, 1 - sE.d1, 1, 1 - sE.d1, 0.38);
-    const ep = cubicAt(1 - eE.dM, eE.mY, 1 - (eE.dM + eE.slope), eE.mY + 0.16, 1 - eE.d1, 0.82, 1 - eE.d1, 1, 0.38);
-    const cx = 1 - Math.min(sE.d1, 1 - ep.x) * 0.95;
-    const cy = 1 - Math.min(sE.d1, 1 - sp.y) * 0.95;
+    const sp = pointOnHorizAtX(sE, 1 - FILLET_ARM, offset, true);
+    const ep = pointOnVertAtY(eE, 1 - FILLET_ARM, offset, true);
+    const cx = ep.x - (ep.x - sp.x) * 0.25;
+    const cy = ep.y - (ep.y - sp.y) * 0.25;
     path.moveTo(1, 1);
     path.lineTo(sp.x, 1);
     path.lineTo(sp.x, sp.y);
@@ -234,10 +262,10 @@ function appendMaskSubpaths(path, mask, x, y) {
     path.closePath();
   }
   if (mask.s && mask.w) {
-    const sp = cubicAt(0, 1 - sE.d0, 0.18, 1 - sE.d0, sE.mX - 0.16, 1 - (sE.dM - sE.slope), sE.mX, 1 - sE.dM, 0.62);
-    const wp = cubicAt(wE.dM, wE.mY, wE.dM + wE.slope, wE.mY + 0.16, wE.d1, 0.82, wE.d1, 1, 0.38);
-    const cx = Math.min(sE.d0, wp.x) * 0.95;
-    const cy = 1 - Math.min(sE.d0, 1 - sp.y) * 0.95;
+    const sp = pointOnHorizAtX(sE, FILLET_ARM, offset, true);
+    const wp = pointOnVertAtY(wE, 1 - FILLET_ARM, offset, false);
+    const cx = wp.x + (sp.x - wp.x) * 0.25;
+    const cy = wp.y - (wp.y - sp.y) * 0.25;
     path.moveTo(0, 1);
     path.lineTo(0, wp.y);
     path.lineTo(wp.x, wp.y);
@@ -301,6 +329,28 @@ function appendShoreEdgeCurves(path, mask, x, y) {
   }
 }
 
+const FEATHER_OFFSET = 0.055;
+
+/**
+ * Компактная 27-битная сигнатура локальной окрестности 3×3 клетки (O(1))
+ * для обнаружения изменений внутри массива m.terrain без полного сканирования карты.
+ * @param {any} m @param {number} x @param {number} y
+ */
+export function cellNeighborhoodSig(m, x, y) {
+  const w = m.width, h = m.height, tr = m.terrain;
+  const tid = tr[y * w + x];
+  const at = (nx, ny) => (nx < 0 || ny < 0 || nx >= w || ny >= h) ? tid : tr[ny * w + nx];
+  return ((tid & 7)
+    | ((at(x, y - 1) & 7) << 3)
+    | ((at(x + 1, y) & 7) << 6)
+    | ((at(x, y + 1) & 7) << 9)
+    | ((at(x - 1, y) & 7) << 12)
+    | ((at(x - 1, y - 1) & 7) << 15)
+    | ((at(x + 1, y - 1) & 7) << 18)
+    | ((at(x + 1, y + 1) & 7) << 21)
+    | ((at(x - 1, y + 1) & 7) << 24)) >>> 0;
+}
+
 /**
  * Вычисляет слои переходов и береговую линию для клетки (x, y) по 8 соседям
  * с клампингом за границами карты. Использует PathCtor (по умолчанию Path2D).
@@ -309,6 +359,7 @@ function appendShoreEdgeCurves(path, mask, x, y) {
  * @param {any} [PathCtor]
  */
 export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
+  const sig = cellNeighborhoodSig(m, x, y);
   const tid = m.terrain[y * m.width + x];
   const selfRank = BIOME_RANK[tid] ?? 0;
 
@@ -346,7 +397,7 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
   }
 
   if (higherIds.length === 0) {
-    return { shorePath, layers: [] };
+    return { sig, shorePath, layers: [] };
   }
 
   higherIds.sort((a, b) => (BIOME_RANK[a] ?? 0) - (BIOME_RANK[b] ?? 0));
@@ -365,7 +416,9 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
       sw: tSW === nid
     };
     const path = typeof PathCtor === 'function' ? new PathCtor() : null;
-    if (path) appendMaskSubpaths(path, mask, x, y);
+    const softPath = typeof PathCtor === 'function' ? new PathCtor() : null;
+    if (path) appendMaskSubpaths(path, mask, x, y, 0);
+    if (softPath) appendMaskSubpaths(softPath, mask, x, y, FEATHER_OFFSET);
     const vx = mask.n ? x : mask.s ? x : mask.w ? x - 1 : mask.e ? x + 1 : mask.nw || mask.sw ? x - 1 : x + 1;
     const vy = mask.n ? y - 1 : mask.s ? y + 1 : mask.w || mask.e ? y : mask.nw || mask.ne ? y - 1 : y + 1;
     layers.push({
@@ -373,11 +426,12 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
       key: TERRAIN[nid].key,
       variant: getTerrainVariant(vx, vy),
       mask,
-      path
+      path,
+      softPath
     });
   }
 
-  return { shorePath, layers };
+  return { sig, shorePath, layers };
 }
 
 export class AdventureView {
@@ -402,7 +456,9 @@ export class AdventureView {
     this._ro = null;
     this._terrainCacheMap = null;
     this._terrainCacheTerrain = null;
-    /** @type {Map<number, { shorePath: Path2D | null, layers: Array<any> }>} */
+    this._terrainCacheW = 0;
+    this._terrainCacheH = 0;
+    /** @type {Map<number, { sig: number, shorePath: Path2D | null, layers: Array<any> }>} */
     this._terrainTransitionCache = new Map();
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
@@ -453,19 +509,29 @@ export class AdventureView {
   invalidateTerrainCache() {
     this._terrainCacheMap = null;
     this._terrainCacheTerrain = null;
+    this._terrainCacheW = 0;
+    this._terrainCacheH = 0;
     this._terrainTransitionCache.clear();
   }
-  /** @param {any} m @param {number} x @param {number} y */
-  getCellTransitions(m, x, y) {
-    if (this._terrainCacheMap !== m || this._terrainCacheTerrain !== m.terrain) {
+  /** @param {any} m @param {number} x @param {number} y @param {any} [PathCtor] */
+  getCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
+    if (
+      this._terrainCacheMap !== m
+      || this._terrainCacheTerrain !== m.terrain
+      || this._terrainCacheW !== m.width
+      || this._terrainCacheH !== m.height
+    ) {
       this._terrainCacheMap = m;
       this._terrainCacheTerrain = m.terrain;
+      this._terrainCacheW = m.width;
+      this._terrainCacheH = m.height;
       this._terrainTransitionCache.clear();
     }
     const idx = y * m.width + x;
+    const sig = cellNeighborhoodSig(m, x, y);
     let entry = this._terrainTransitionCache.get(idx);
-    if (!entry) {
-      entry = computeCellTransitions(m, x, y);
+    if (!entry || entry.sig !== sig) {
+      entry = computeCellTransitions(m, x, y, PathCtor);
       this._terrainTransitionCache.set(idx, entry);
     }
     return entry;
@@ -771,12 +837,28 @@ export class AdventureView {
       for (let i = 0; i < layers.length; i++) {
         const layer = layers[i];
         if (!layer.path) continue;
+        const tKey = getTerrainTileKey(layer.key, layer.variant);
+        const fbKey = 'tile.' + layer.key;
+        if (layer.softPath) {
+          c.save();
+          c.translate(px, py);
+          c.scale(T, T);
+          c.clip(layer.softPath, 'nonzero');
+          c.globalAlpha = 0.36;
+          const softDrawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
+            || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
+          if (!softDrawn) {
+            c.fillStyle = TERRAIN[layer.tid].color;
+            c.fillRect(0, 0, bleed, bleed);
+          }
+          c.restore();
+        }
         c.save();
         c.translate(px, py);
         c.scale(T, T);
         c.clip(layer.path, 'nonzero');
-        const drawn = drawTileAsset(c, getTerrainTileKey(layer.key, layer.variant), 0, 0, bleed, bleed)
-          || drawTileAsset(c, 'tile.' + layer.key, 0, 0, bleed, bleed);
+        const drawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
+          || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
         if (!drawn) {
           c.fillStyle = TERRAIN[layer.tid].color;
           c.fillRect(0, 0, bleed, bleed);
@@ -785,7 +867,7 @@ export class AdventureView {
       }
     }
 
-    // 3. Поверхностная детализация: анимированные волны воды и лёгкая тактическая сетка суши
+    // 3. Поверхностная детализация: анимированные волны воды (тактическая сетка вынесена в общий проход без дублирования)
     if (tid === 6) {
       const waveOff = Math.sin(this.animTime + x * 0.9 + y * 0.7) * 2.0 * s;
       c.strokeStyle = tileDrawnFromAtlas ? 'rgba(186, 230, 253, 0.28)' : 'rgba(147, 197, 253, 0.34)';
@@ -797,11 +879,39 @@ export class AdventureView {
       c.moveTo(px + 19 * s - waveOff, py + 31 * s);
       c.quadraticCurveTo(px + 26 * s - waveOff, py + 28.5 * s, px + 33 * s - waveOff, py + 31 * s);
       c.stroke();
-    } else {
-      c.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-      c.lineWidth = 1;
-      c.strokeRect(px + 0.5, py + 0.5, T, T);
     }
+    c.restore();
+  }
+
+  /**
+   * Ненавязчивая тактическая сетка суши в один проход (без двойного наложения на общих рёбрах и без рассечения береговой линии).
+   * @param {CanvasRenderingContext2D} c
+   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
+   */
+  drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam) {
+    const isLand = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.terrain[y * m.width + x] !== 6;
+    c.save();
+    c.strokeStyle = 'rgba(0, 0, 0, 0.055)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let y = y0; y <= y1; y++) {
+      const py = y * T - cam.y;
+      for (let x = x0; x <= x1; x++) {
+        if (!isLand(x, y)) continue;
+        const px = x * T - cam.x;
+        if (x > 0 && isLand(x - 1, y)) {
+          const lx = Math.round(px) + 0.5;
+          c.moveTo(lx, py);
+          c.lineTo(lx, py + T);
+        }
+        if (y > 0 && isLand(x, y - 1)) {
+          const ty = Math.round(py) + 0.5;
+          c.moveTo(px, ty);
+          c.lineTo(px + T, ty);
+        }
+      }
+    }
+    c.stroke();
     c.restore();
   }
 
@@ -987,6 +1097,8 @@ export class AdventureView {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T);
     }
+
+    this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
 
     this.drawRoads(c, m, x0, y0, x1, y1, T, cam);
 

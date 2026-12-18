@@ -15,9 +15,9 @@ import {
 import { BASE_LAYOUT_RATIOS } from './scale-config.js';
 
 function ownerFlagColor(owner) {
-  if (owner === 0) return '#d9483b';
+  if (owner === 0) return '#cc4438';
   if (typeof owner === 'number' && owner > 0) return '#3b82f6';
-  return '#a8a29e';
+  return '#8d877d';
 }
 
 function tileHash(x, y) {
@@ -62,11 +62,12 @@ function clamp01(v, min, max) {
  */
 export function cornerDepth(gx, gy) {
   const sub = 1 / VISUAL_SUBGRID;
-  return sub * (0.64 + ((tileHash(gx + 101, gy + 211) & 15) / 15) * 0.48); // 0.16 .. 0.28
+  return sub * (0.68 + ((tileHash(gx + 101, gy + 211) & 15) / 15) * 0.36); // 0.17 .. 0.26
 }
 
 /**
  * Глобальные параметры горизонтальной кромки (gx, gy) -> (gx + 1, gy).
+ * Середина кромки мягко привязана к среднему (d0 + d1) / 2 без одиночных «лепестковых» выбросов.
  * @param {number} gx @param {number} gy
  */
 function horizEdgeParams(gx, gy) {
@@ -74,10 +75,12 @@ function horizEdgeParams(gx, gy) {
   const d0 = cornerDepth(gx, gy);
   const d1 = cornerDepth(gx + 1, gy);
   const eh = tileHash(gx * 31 + 7, gy * 57 + 13);
-  const dM = sub * (0.44 + (((eh >>> 4) & 15) / 15) * 0.92); // 0.11 .. 0.34
-  const mX = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.28;   // 0.36 .. 0.64
-  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.08;
-  const slope = clamp01((d1 - d0) * 0.25 + w, -0.05, 0.05);
+  const avg = (d0 + d1) * 0.5;
+  const ripple = (((eh >>> 4) & 15) / 15 - 0.5) * 0.08;
+  const dM = clamp01(avg + ripple, sub * 0.58, sub * 1.12); // 0.145 .. 0.28
+  const mX = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.18; // 0.41 .. 0.59
+  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.06;
+  const slope = clamp01((d1 - d0) * 0.25 + w, -0.04, 0.04);
   return { d0, d1, dM, mX, slope };
 }
 
@@ -90,10 +93,12 @@ function vertEdgeParams(gx, gy) {
   const d0 = cornerDepth(gx, gy);
   const d1 = cornerDepth(gx, gy + 1);
   const eh = tileHash(gx * 43 + 19, gy * 29 + 37);
-  const dM = sub * (0.44 + (((eh >>> 4) & 15) / 15) * 0.92); // 0.11 .. 0.34
-  const mY = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.28;   // 0.36 .. 0.64
-  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.08;
-  const slope = clamp01((d1 - d0) * 0.25 + w, -0.05, 0.05);
+  const avg = (d0 + d1) * 0.5;
+  const ripple = (((eh >>> 4) & 15) / 15 - 0.5) * 0.08;
+  const dM = clamp01(avg + ripple, sub * 0.58, sub * 1.12); // 0.145 .. 0.28
+  const mY = 0.5 + (((eh >>> 8) & 15) / 15 - 0.5) * 0.18; // 0.41 .. 0.59
+  const w = (((eh >>> 12) & 7) / 7 - 0.5) * 0.06;
+  const slope = clamp01((d1 - d0) * 0.25 + w, -0.04, 0.04);
   return { d0, d1, dM, mY, slope };
 }
 
@@ -138,7 +143,7 @@ function pointOnVertAtY(e, targetY, offset, fromRight) {
   return { x: fromRight ? 1 - xVal : xVal, y: targetY };
 }
 
-const FILLET_ARM = 0.46;
+const FILLET_ARM = 0.42;
 
 /**
  * Строит геометрию единичной клетки (0..1) для набора флагов 8 соседей.
@@ -224,12 +229,12 @@ function appendMaskSubpaths(path, mask, x, y, offset = 0) {
     path.closePath();
   }
 
-  // 6. Глубокие скругления внутренних углов (устраняют ступеньки на диагональных границах 45°), CW
+  // 6. Глубокие скругления внутренних углов (устраняют ступеньки на диагональных границах 45° без острых выступов), CW
   if (mask.n && mask.w) {
     const np = pointOnHorizAtX(nE, FILLET_ARM, offset, false);
     const wp = pointOnVertAtY(wE, FILLET_ARM, offset, false);
-    const cx = wp.x + (np.x - wp.x) * 0.25;
-    const cy = np.y + (wp.y - np.y) * 0.25;
+    const cx = wp.x + (np.x - wp.x) * 0.30;
+    const cy = np.y + (wp.y - np.y) * 0.30;
     path.moveTo(0, 0);
     path.lineTo(np.x, 0);
     path.lineTo(np.x, np.y);
@@ -240,8 +245,8 @@ function appendMaskSubpaths(path, mask, x, y, offset = 0) {
   if (mask.n && mask.e) {
     const np = pointOnHorizAtX(nE, 1 - FILLET_ARM, offset, false);
     const ep = pointOnVertAtY(eE, FILLET_ARM, offset, true);
-    const cx = ep.x - (ep.x - np.x) * 0.25;
-    const cy = np.y + (ep.y - np.y) * 0.25;
+    const cx = ep.x - (ep.x - np.x) * 0.30;
+    const cy = np.y + (ep.y - np.y) * 0.30;
     path.moveTo(1, 0);
     path.lineTo(1, ep.y);
     path.lineTo(ep.x, ep.y);
@@ -252,8 +257,8 @@ function appendMaskSubpaths(path, mask, x, y, offset = 0) {
   if (mask.s && mask.e) {
     const sp = pointOnHorizAtX(sE, 1 - FILLET_ARM, offset, true);
     const ep = pointOnVertAtY(eE, 1 - FILLET_ARM, offset, true);
-    const cx = ep.x - (ep.x - sp.x) * 0.25;
-    const cy = ep.y - (ep.y - sp.y) * 0.25;
+    const cx = ep.x - (ep.x - sp.x) * 0.30;
+    const cy = ep.y - (ep.y - sp.y) * 0.30;
     path.moveTo(1, 1);
     path.lineTo(sp.x, 1);
     path.lineTo(sp.x, sp.y);
@@ -264,8 +269,8 @@ function appendMaskSubpaths(path, mask, x, y, offset = 0) {
   if (mask.s && mask.w) {
     const sp = pointOnHorizAtX(sE, FILLET_ARM, offset, true);
     const wp = pointOnVertAtY(wE, 1 - FILLET_ARM, offset, false);
-    const cx = wp.x + (sp.x - wp.x) * 0.25;
-    const cy = wp.y - (wp.y - sp.y) * 0.25;
+    const cx = wp.x + (sp.x - wp.x) * 0.30;
+    const cy = wp.y - (wp.y - sp.y) * 0.30;
     path.moveTo(0, 1);
     path.lineTo(0, wp.y);
     path.lineTo(wp.x, wp.y);
@@ -330,6 +335,42 @@ function appendShoreEdgeCurves(path, mask, x, y) {
 }
 
 const FEATHER_OFFSET = 0.055;
+const FRINGE_OFFSET = 0.085;
+
+/**
+ * Параметры мягкой переходной опушки по паре биомов (baseTid -> topTid):
+ * - snow поверх sand не рисует светящийся ореол;
+ * - grass/rough поверх тёмных биомов (swamp, dirt) получают аккуратную текстурную опушку.
+ * @param {number} baseTid @param {number} topTid
+ * @returns {{ softAlpha: number, fringeAlpha: number }}
+ */
+export function getTransitionBlendConfig(baseTid, topTid) {
+  if (topTid === 3 && baseTid === 2) return { softAlpha: 0, fringeAlpha: 0 };
+  if (topTid === 3) return { softAlpha: 0.14, fringeAlpha: 0 };
+  if ((baseTid === 4 || baseTid === 1) && (topTid === 0 || topTid === 5)) {
+    return { softAlpha: 0.42, fringeAlpha: 0.22 };
+  }
+  if (topTid === 2 && (baseTid === 4 || baseTid === 6)) {
+    return { softAlpha: 0.22, fringeAlpha: 0 };
+  }
+  return { softAlpha: 0.30, fringeAlpha: 0 };
+}
+
+/**
+ * Адаптивный цвет линии тактической сетки по паре соседних биомов суши
+ * для снижения контраста на снегу/песке и сохранения читаемости на болоте и земле.
+ * @param {number} tidA @param {number} tidB
+ * @returns {string}
+ */
+export function getTacticalGridEdgeStyle(tidA, tidB) {
+  if (tidA === 3 && tidB === 3) return 'rgba(104, 134, 162, 0.068)';
+  if (tidA === 3 || tidB === 3) return 'rgba(84, 108, 130, 0.045)';
+  if (tidA === 2 || tidB === 2) return 'rgba(116, 86, 42, 0.055)';
+  if ((tidA === 4 || tidA === 1) && (tidB === 4 || tidB === 1)) {
+    return 'rgba(218, 224, 198, 0.085)';
+  }
+  return 'rgba(18, 22, 14, 0.075)';
+}
 
 /**
  * Компактная 27-битная сигнатура локальной окрестности 3×3 клетки (O(1))
@@ -415,10 +456,13 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
       se: tSE === nid,
       sw: tSW === nid
     };
+    const blend = getTransitionBlendConfig(tid, nid);
     const path = typeof PathCtor === 'function' ? new PathCtor() : null;
-    const softPath = typeof PathCtor === 'function' ? new PathCtor() : null;
+    const softPath = (blend.softAlpha > 0 && typeof PathCtor === 'function') ? new PathCtor() : null;
+    const fringePath = (blend.fringeAlpha > 0 && typeof PathCtor === 'function') ? new PathCtor() : null;
     if (path) appendMaskSubpaths(path, mask, x, y, 0);
     if (softPath) appendMaskSubpaths(softPath, mask, x, y, FEATHER_OFFSET);
+    if (fringePath) appendMaskSubpaths(fringePath, mask, x, y, FRINGE_OFFSET);
     const vx = mask.n ? x : mask.s ? x : mask.w ? x - 1 : mask.e ? x + 1 : mask.nw || mask.sw ? x - 1 : x + 1;
     const vy = mask.n ? y - 1 : mask.s ? y + 1 : mask.w || mask.e ? y : mask.nw || mask.ne ? y - 1 : y + 1;
     layers.push({
@@ -427,7 +471,10 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
       variant: getTerrainVariant(vx, vy),
       mask,
       path,
-      softPath
+      softPath,
+      fringePath,
+      softAlpha: blend.softAlpha,
+      fringeAlpha: blend.fringeAlpha
     });
   }
 
@@ -812,6 +859,18 @@ export class AdventureView {
       }
     }
 
+    // Локальное снятие пересвета снега (без изменения текстуры атласа и без серого оттенка)
+    if (tid === 3) {
+      c.save();
+      c.beginPath();
+      c.rect(px, py, T, T);
+      c.clip();
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = '#d8e7f4';
+      c.fillRect(px, py, T, T);
+      c.restore();
+    }
+
     // 2. Переходы между биомами и плавная береговая кромка
     const { shorePath, layers } = this.getCellTransitions(m, x, y);
     if (shorePath) {
@@ -839,12 +898,26 @@ export class AdventureView {
         if (!layer.path) continue;
         const tKey = getTerrainTileKey(layer.key, layer.variant);
         const fbKey = 'tile.' + layer.key;
-        if (layer.softPath) {
+        if (layer.fringePath && layer.fringeAlpha > 0) {
+          c.save();
+          c.translate(px, py);
+          c.scale(T, T);
+          c.clip(layer.fringePath, 'nonzero');
+          c.globalAlpha = layer.fringeAlpha;
+          const fringeDrawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
+            || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
+          if (!fringeDrawn) {
+            c.fillStyle = TERRAIN[layer.tid].color;
+            c.fillRect(0, 0, bleed, bleed);
+          }
+          c.restore();
+        }
+        if (layer.softPath && layer.softAlpha > 0) {
           c.save();
           c.translate(px, py);
           c.scale(T, T);
           c.clip(layer.softPath, 'nonzero');
-          c.globalAlpha = 0.36;
+          c.globalAlpha = layer.softAlpha;
           const softDrawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
             || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
           if (!softDrawn) {
@@ -862,6 +935,11 @@ export class AdventureView {
         if (!drawn) {
           c.fillStyle = TERRAIN[layer.tid].color;
           c.fillRect(0, 0, bleed, bleed);
+        }
+        if (layer.tid === 3) {
+          c.globalCompositeOperation = 'multiply';
+          c.fillStyle = '#d8e7f4';
+          c.fillRect(0, 0, 1, 1);
         }
         c.restore();
       }
@@ -884,39 +962,56 @@ export class AdventureView {
   }
 
   /**
-   * Ненавязчивая тактическая сетка суши в один проход (без двойного наложения на общих рёбрах и без рассечения береговой линии).
+   * Адаптивная тактическая сетка суши в один проход (без двойных рёбер, разрывов и без линий по воде).
    * @param {CanvasRenderingContext2D} c
    * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
    */
   drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam) {
     const isLand = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.terrain[y * m.width + x] !== 6;
-    c.save();
-    c.strokeStyle = 'rgba(0, 0, 0, 0.055)';
-    c.lineWidth = 1;
-    c.beginPath();
+    /** @type {Map<string, number[]>} */
+    const buckets = new Map();
+    const pushSeg = (style, ax, ay, bx, by) => {
+      let arr = buckets.get(style);
+      if (!arr) { arr = []; buckets.set(style, arr); }
+      arr.push(ax, ay, bx, by);
+    };
+
     for (let y = y0; y <= y1; y++) {
       const py = y * T - cam.y;
       for (let x = x0; x <= x1; x++) {
         if (!isLand(x, y)) continue;
+        const tid = m.terrain[y * m.width + x];
         const px = x * T - cam.x;
         if (x > 0 && isLand(x - 1, y)) {
+          const leftTid = m.terrain[y * m.width + (x - 1)];
           const lx = Math.round(px) + 0.5;
-          c.moveTo(lx, py);
-          c.lineTo(lx, py + T);
+          pushSeg(getTacticalGridEdgeStyle(leftTid, tid), lx, py, lx, py + T);
         }
         if (y > 0 && isLand(x, y - 1)) {
+          const topTid = m.terrain[(y - 1) * m.width + x];
           const ty = Math.round(py) + 0.5;
-          c.moveTo(px, ty);
-          c.lineTo(px + T, ty);
+          pushSeg(getTacticalGridEdgeStyle(topTid, tid), px, ty, px + T, ty);
         }
       }
     }
-    c.stroke();
+
+    if (buckets.size === 0) return;
+    c.save();
+    c.lineWidth = 1;
+    for (const [style, segs] of buckets) {
+      c.strokeStyle = style;
+      c.beginPath();
+      for (let i = 0; i < segs.length; i += 4) {
+        c.moveTo(segs[i], segs[i + 1]);
+        c.lineTo(segs[i + 2], segs[i + 3]);
+      }
+      c.stroke();
+    }
     c.restore();
   }
 
   /**
-   * Мощёная дорога с обочиной и деревянными мостиками возле воды.
+   * Мощёная дорога с мягкой обочиной и деревянными мостиками возле воды.
    * @param {CanvasRenderingContext2D} c
    * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
    */
@@ -930,39 +1025,46 @@ export class AdventureView {
       return false;
     };
 
+    const traceRoadGraph = () => {
+      c.beginPath();
+      for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+        if (!hasRoad(x, y)) continue;
+        const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
+        c.moveTo(cx, cy); c.lineTo(cx, cy);
+        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+          if (!hasRoad(x + dx, y + dy)) continue;
+          c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T);
+        }
+      }
+    };
+
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    // Подложка-обочина
-    c.strokeStyle = '#5e4629';
+    // 1. Мягкая тень и земляная обочина (без жёсткой трубчатой каймы на поворотах и стыках)
+    traceRoadGraph();
+    c.strokeStyle = 'rgba(54, 40, 24, 0.28)';
     c.lineWidth = T * 0.34;
-    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-      if (!hasRoad(x, y)) continue;
-      const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
-      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-        if (!hasRoad(x + dx, y + dy)) continue;
-        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
-      }
-    }
-    // Внутреннее полотно дороги
-    c.strokeStyle = '#c5a876';
-    c.lineWidth = T * 0.22;
-    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-      if (!hasRoad(x, y)) continue;
-      const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
-      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-        if (!hasRoad(x + dx, y + dy)) continue;
-        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T); c.stroke();
-      }
-    }
+    c.stroke();
+    // 2. Тонкий приглушённый край колеи
+    c.strokeStyle = 'rgba(92, 68, 42, 0.42)';
+    c.lineWidth = T * 0.26;
+    c.stroke();
+    // 3. Внутреннее полотно дороги
+    c.strokeStyle = '#b99d6c';
+    c.lineWidth = T * 0.21;
+    c.stroke();
+    // 4. Лёгкий осветлённый след по центру дороги
+    c.strokeStyle = 'rgba(224, 204, 162, 0.34)';
+    c.lineWidth = T * 0.10;
+    c.stroke();
+
     // Деревянный настил / гать на участках дороги рядом с водой
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (!hasRoad(x, y) || !nearWater(x, y)) continue;
       const px = x * T - cam.x, py = y * T - cam.y;
-      c.fillStyle = '#7c4d27';
-      c.strokeStyle = '#2e1a0b';
+      c.fillStyle = '#784c28';
+      c.strokeStyle = 'rgba(38, 22, 10, 0.72)';
       c.lineWidth = 1;
       for (let i = 0; i < 3; i++) {
         const by = py + T * (0.28 + i * 0.17);

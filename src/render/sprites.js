@@ -250,18 +250,38 @@ export function drawResourceSprite(c, resource, cx, cy, T, opts = {}) {
  */
 function drawMineFlag(c, flagColor, swayPhase) {
   const wave = Math.sin(swayPhase) * 1.4;
-  c.strokeStyle = '#e8dcc0';
-  c.lineWidth = 1.6;
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#baa98a';
+  c.lineWidth = 1.4;
   c.beginPath(); c.moveTo(14, 3); c.lineTo(14, -20); c.stroke();
+  c.fillStyle = '#d6c5a3';
+  c.beginPath(); c.arc(14, -20.4, 1.1, 0, Math.PI * 2); c.fill();
+
+  const tracePennant = () => {
+    c.beginPath();
+    c.moveTo(14, -20);
+    c.quadraticCurveTo(19, -18 + wave, 24, -16.5 + wave * 0.6);
+    c.quadraticCurveTo(19, -13 + wave, 14, -12);
+    c.closePath();
+  };
+  tracePennant();
   c.fillStyle = flagColor;
-  c.strokeStyle = '#14110f';
-  c.lineWidth = 1;
+  c.fill();
+  // Лёгкая складка ткани без плоского залитого треугольника
+  c.fillStyle = 'rgba(0, 0, 0, 0.18)';
   c.beginPath();
-  c.moveTo(14, -20);
-  c.quadraticCurveTo(19, -18 + wave, 24, -16.5 + wave * 0.6);
+  c.moveTo(14, -15.5);
+  c.quadraticCurveTo(19, -15 + wave * 0.8, 24, -16.5 + wave * 0.6);
   c.quadraticCurveTo(19, -13 + wave, 14, -12);
   c.closePath();
-  c.fill(); c.stroke();
+  c.fill();
+  c.strokeStyle = 'rgba(24, 18, 12, 0.68)';
+  c.lineWidth = 0.9;
+  tracePennant();
+  c.stroke();
+  c.restore();
 }
 
 /**
@@ -279,13 +299,16 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   c.save();
   c.translate(px + T / 2, py + T / 2);
   c.scale(s, s);
-  c.strokeStyle = '#14110f';
-  c.lineWidth = 1.5;
+  c.strokeStyle = 'rgba(32, 24, 18, 0.78)';
+  c.lineWidth = 1.25;
   c.lineJoin = 'round';
+  c.lineCap = 'round';
 
-  // Тень
-  c.fillStyle = 'rgba(0,0,0,0.34)';
-  c.beginPath(); c.ellipse(0, 18 * ratio, 20 * ratio, 6 * ratio, 0, 0, Math.PI * 2); c.fill();
+  // Мягкая двухслойная тень основания (гармонично сажает постройку на любой биом)
+  c.fillStyle = 'rgba(14, 10, 8, 0.15)';
+  c.beginPath(); c.ellipse(0, 17.5 * ratio, 22 * ratio, 7.2 * ratio, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(14, 10, 8, 0.24)';
+  c.beginPath(); c.ellipse(0, 17.2 * ratio, 17 * ratio, 5.2 * ratio, 0, 0, Math.PI * 2); c.fill();
 
   if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * scale)) {
     drawMineFlag(c, flagColor, swayPhase);
@@ -310,16 +333,21 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
       c.beginPath(); c.arc(bx, by, 3, 0, Math.PI * 2); c.fill(); c.stroke();
     }
   } else if (resource === 'mercury') {
-    // Лаборатория ртути: каменная башня с куполом и колбой
-    c.fillStyle = '#6c635b';
+    // Лаборатория ртути: каменная башня с патинированным куполом и нишей
+    c.fillStyle = '#685e54';
     c.fillRect(-13, -3, 26, 20); c.strokeRect(-13, -3, 26, 20);
-    c.fillStyle = '#3b4d63';
+    c.fillStyle = '#475569';
     c.beginPath(); c.arc(0, -3, 13, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
-    // Перегонная колба снаружи
-    c.fillStyle = '#e2e8f0';
-    c.beginPath(); c.arc(0, 7, 5.5, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.fillStyle = '#64748b';
-    c.beginPath(); c.arc(0, 8.5, 3.5, 0, Math.PI); c.fill();
+    // Карниз и затенённая арка входа
+    c.fillStyle = '#85796c';
+    c.fillRect(-14, -4.5, 28, 3);
+    c.fillStyle = '#2b241d';
+    c.beginPath(); c.arc(0, 10, 5.2, Math.PI, 0); c.lineTo(5.2, 17); c.lineTo(-5.2, 17); c.closePath(); c.fill();
+    // Перегонный сосуд в нише (без резкого плоского белого круга)
+    c.fillStyle = '#94a3b8';
+    c.beginPath(); c.arc(0, 9, 3.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#cbd5e1';
+    c.beginPath(); c.arc(-1, 8, 1.4, 0, Math.PI * 2); c.fill();
   } else {
     // Скальный свод шахты (руда, золото, кристаллы, сера, самоцветы)
     const rockColors = {
@@ -450,6 +478,21 @@ export function getTownSpriteDrawCenter(px, py, T, scale, metrics) {
 export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0, faction = 'castle') {
   const scale = getScale('townMap');
   const isTower = faction && faction !== 'castle';
+  // Мягкая тень основания замка и каменный порог для естественного стыка с дорогой
+  c.save();
+  c.fillStyle = 'rgba(120, 98, 66, 0.22)';
+  c.beginPath();
+  c.ellipse(px + T * 0.5, py + T * 0.87, T * 0.44, T * 0.14, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = 'rgba(14, 11, 8, 0.18)';
+  c.beginPath();
+  c.ellipse(px + T * 0.5, py + T * 0.86, T * 0.54, T * 0.15, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = 'rgba(14, 11, 8, 0.26)';
+  c.beginPath();
+  c.ellipse(px + T * 0.5, py + T * 0.85, T * 0.39, T * 0.10, 0, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
   if (isTower) {
     const m = TOWN_SPRITE_METRICS['town.tower'];
     const { cx, cy, drawSize } = getTownSpriteDrawCenter(px, py, T, scale, m);

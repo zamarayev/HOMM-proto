@@ -8,6 +8,8 @@ import {
   VISUAL_SUBGRID,
   cornerDepth,
   getTerrainVariant,
+  getTransitionBlendConfig,
+  getTacticalGridEdgeStyle,
   cellNeighborhoodSig,
   computeCellTransitions
 } from '../src/render/adventure-view.js';
@@ -86,7 +88,6 @@ function segmentsProperlyIntersect(a, b, c, d) {
 }
 
 function polySelfIntersects(poly) {
-  // Удаляем совпадающие подряд точки
   const pts = [];
   for (const p of poly) {
     const prev = pts[pts.length - 1];
@@ -99,7 +100,7 @@ function polySelfIntersects(poly) {
   for (let i = 0; i < n; i++) {
     const a = pts[i], b = pts[(i + 1) % n];
     for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue; // смежные рёбра
+      if (i === 0 && j === n - 1) continue;
       const c = pts[j], d = pts[(j + 1) % n];
       if (segmentsProperlyIntersect(a, b, c, d)) return true;
     }
@@ -140,12 +141,19 @@ test('все 21 уникальная / 42 направленные пары би
         assert.equal(resA.layers.length, 1);
         assert.equal(resA.layers[0].tid, b);
         assert.equal(resA.layers[0].mask.e, true);
-        assert.ok(resA.layers[0].softPath && resA.layers[0].softPath.ops.length > 0);
+        if (b === 3 && a === 2) {
+          // Стык песок -> снег не строит светлый ореол softPath
+          assert.equal(resA.layers[0].softPath, null);
+          assert.equal(resA.layers[0].softAlpha, 0);
+        } else {
+          assert.ok(resA.layers[0].softPath && resA.layers[0].softPath.ops.length > 0);
+        }
       } else {
         assert.equal(resA.layers.length, 0);
       }
       for (const layer of [...resA.layers, ...resB.layers]) {
-        for (const p of [layer.path, layer.softPath]) {
+        for (const p of [layer.path, layer.softPath, layer.fringePath]) {
+          if (!p) continue;
           assert.ok(p.ops.length > 0);
           assert.equal(p.ops[p.ops.length - 1][0], 'Z');
           for (const op of p.ops) {
@@ -160,7 +168,25 @@ test('все 21 уникальная / 42 направленные пары би
   assert.equal(activePairs, 21);
 });
 
-test('общие рёбра и углы соседних клеток стыкуются без расхождений по глобальным координатам', () => {
+test('пары песок<->снег (без светлого ореола) и тёмный биом<->трава (с мягкой опушкой fringePath)', () => {
+  const sandSnow = getTransitionBlendConfig(2, 3);
+  assert.equal(sandSnow.softAlpha, 0);
+  assert.equal(sandSnow.fringeAlpha, 0);
+
+  for (const darkTid of [1, 4]) { // dirt, swamp
+    const cfg = getTransitionBlendConfig(darkTid, 0); // grass on top
+    assert.ok(cfg.softAlpha > 0 && cfg.fringeAlpha > 0);
+
+    const m = { width: 3, height: 3, terrain: new Uint8Array(9).fill(darkTid) };
+    m.terrain[0 * 3 + 1] = 0; // north = grass
+    const res = computeCellTransitions(m, 1, 1, MockPath2D);
+    assert.equal(res.layers.length, 1);
+    assert.ok(res.layers[0].softPath);
+    assert.ok(res.layers[0].fringePath);
+  }
+});
+
+test('общие рёбра и углы соседних клеток стыкуются без расхождений и без резких лепестковых выбросов', () => {
   const m = { width: 6, height: 6, terrain: new Uint8Array(36).fill(1) }; // dirt
   for (let x = 0; x < 6; x++) m.terrain[2 * 6 + x] = 0; // row y=2 is grass
   const left = computeCellTransitions(m, 2, 3, MockPath2D);
@@ -169,35 +195,45 @@ test('общие рёбра и углы соседних клеток стыку
   const rightLeftEndY = right.layers[0].path.ops[4][6];
   assert.ok(Math.abs(leftRightEndY - rightLeftEndY) < 1e-12);
   assert.ok(Math.abs(leftRightEndY - cornerDepth(3, 3)) < 1e-12);
+
+  // Для любых (x, y) глубина углов и кромок сглажена (в [0.145, 0.28], без резких выбросов к 0.34)
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const cd = cornerDepth(x, y);
+      assert.ok(cd >= 0.17 - 1e-9 && cd <= 0.26 + 1e-9);
+    }
+  }
 });
 
-test('все 256 масок 8 соседей: положительная площадь (CW) и отсутствие самопересечений для path и softPath', () => {
-  const m = { width: 3, height: 3, terrain: new Uint8Array(9) };
-  for (let bits = 1; bits < 256; bits++) {
-    m.terrain.fill(6); // center water (0)
-    // Neighbor bits map: 0:N, 1:E, 2:S, 3:W, 4:NW, 5:NE, 6:SE, 7:SW
-    const coords = [[1, 0], [2, 1], [1, 2], [0, 1], [0, 0], [2, 0], [2, 2], [0, 2]];
-    for (let b = 0; b < 8; b++) {
-      if (bits & (1 << b)) {
-        const [nx, ny] = coords[b];
-        m.terrain[ny * 3 + nx] = 3; // snow (rank 6)
+test('все 256 масок 8 соседей: положительная площадь (CW) и отсутствие самопересечений для path, softPath и fringePath', () => {
+  // Проверяем в 2 конфигурациях: (swamp -> grass с fringePath) и (sand -> snow)
+  for (const [centerTid, edgeTid] of [[4, 0], [2, 3]]) {
+    const m = { width: 3, height: 3, terrain: new Uint8Array(9) };
+    for (let bits = 1; bits < 256; bits++) {
+      m.terrain.fill(centerTid);
+      const coords = [[1, 0], [2, 1], [1, 2], [0, 1], [0, 0], [2, 0], [2, 2], [0, 2]];
+      for (let b = 0; b < 8; b++) {
+        if (bits & (1 << b)) {
+          const [nx, ny] = coords[b];
+          m.terrain[ny * 3 + nx] = edgeTid;
+        }
       }
-    }
-    const res = computeCellTransitions(m, 1, 1, MockPath2D);
-    assert.equal(res.layers.length, 1);
-    for (const p of [res.layers[0].path, res.layers[0].softPath]) {
-      const polys = flattenSubpaths(p.ops, 16);
-      assert.ok(polys.length > 0);
-      for (const poly of polys) {
-        assert.ok(signedArea(poly) > 1e-6, `mask=${bits} non-CW area=${signedArea(poly)}`);
-        assert.equal(polySelfIntersects(poly), false, `mask=${bits} self-intersects`);
+      const res = computeCellTransitions(m, 1, 1, MockPath2D);
+      assert.equal(res.layers.length, 1);
+      for (const p of [res.layers[0].path, res.layers[0].softPath, res.layers[0].fringePath]) {
+        if (!p) continue;
+        const polys = flattenSubpaths(p.ops, 16);
+        assert.ok(polys.length > 0);
+        for (const poly of polys) {
+          assert.ok(signedArea(poly) > 1e-6, `pair=${centerTid}->${edgeTid} mask=${bits} non-CW area=${signedArea(poly)}`);
+          assert.equal(polySelfIntersects(poly), false, `pair=${centerTid}->${edgeTid} mask=${bits} self-intersects`);
+        }
       }
     }
   }
 });
 
 test('конфигурации 8 соседей: 4 разных биома вокруг угла, 1x1 изолированный тайл, узкие полосы 1-2 клетки и границы карты', () => {
-  // 4 разных биома вокруг (2, 2): TL=water(6), TR=sand(2), BL=dirt(1), BR=grass(0)
   const m = { width: 4, height: 4, terrain: new Uint8Array(16).fill(6) };
   m.terrain[0 * 4 + 2] = 2; m.terrain[0 * 4 + 3] = 2; m.terrain[1 * 4 + 2] = 2; m.terrain[1 * 4 + 3] = 2;
   m.terrain[2 * 4 + 0] = 1; m.terrain[2 * 4 + 1] = 1; m.terrain[3 * 4 + 0] = 1; m.terrain[3 * 4 + 1] = 1;
@@ -213,25 +249,24 @@ test('конфигурации 8 соседей: 4 разных биома во�
   assert.equal(br.layers.length, 0);
   assert.ok(tl.shorePath && tl.shorePath.ops.length > 0);
 
-  // Одиночный 1x1 тайл воды среди снега сохраняет внутренний центр (0.5, 0.5) свободным от переходов
-  const isolated = { width: 3, height: 3, terrain: new Uint8Array(9).fill(3) };
-  isolated.terrain[4] = 6;
+  // Одиночный 1x1 тайл болота среди травы сохраняет внутренний центр (0.5, 0.5) свободным даже с fringePath
+  const isolated = { width: 3, height: 3, terrain: new Uint8Array(9).fill(0) };
+  isolated.terrain[4] = 4; // swamp
   const isoRes = computeCellTransitions(isolated, 1, 1, MockPath2D);
   assert.equal(isoRes.layers.length, 1);
-  assert.equal(isoRes.layers[0].key, 'snow');
-  assert.ok(isoRes.shorePath && isoRes.shorePath.ops.length > 0);
-  for (const poly of flattenSubpaths(isoRes.layers[0].softPath.ops)) {
+  assert.equal(isoRes.layers[0].key, 'grass');
+  for (const poly of flattenSubpaths(isoRes.layers[0].fringePath.ops)) {
     assert.equal(pointInPoly(0.5, 0.5, poly), false);
   }
 
-  // Узкий перешеек 1x3 (полоса песка шириной 1 клетка между снегом) сохраняет свой центр [0.5, 0.5]
+  // Узкий перешеек 1x3 (полоса песка шириной 1 клетка между снегом) сохраняет центр (0.5, 0.5)
   const strip = { width: 5, height: 5, terrain: new Uint8Array(25).fill(3) }; // snow
   strip.terrain[1 * 5 + 2] = 2;
   strip.terrain[2 * 5 + 2] = 2;
   strip.terrain[3 * 5 + 2] = 2;
   const stripMid = computeCellTransitions(strip, 2, 2, MockPath2D);
   assert.equal(stripMid.layers.length, 1);
-  for (const poly of flattenSubpaths(stripMid.layers[0].softPath.ops)) {
+  for (const poly of flattenSubpaths(stripMid.layers[0].path.ops)) {
     assert.equal(pointInPoly(0.5, 0.5, poly), false);
   }
 
@@ -259,14 +294,12 @@ test('in-place мутация m.terrain точечно инвалидирует 
   const firstNeighbor = viewStub.getCellTransitions(m, 3, 2, MockPath2D);
   const firstFar = viewStub.getCellTransitions(m, 0, 0, MockPath2D);
 
-  // Повторный вызов (имитация пана/зума) не пересоздаёт объекты
   const countBeforePan = MockPath2D.createdCount;
   assert.equal(viewStub.getCellTransitions(m, 2, 2, MockPath2D), firstMid);
   assert.equal(viewStub.getCellTransitions(m, 3, 2, MockPath2D), firstNeighbor);
   assert.equal(viewStub.getCellTransitions(m, 0, 0, MockPath2D), firstFar);
   assert.equal(MockPath2D.createdCount, countBeforePan);
 
-  // In-place мутация (2, 2) на снег(3) — ссылка на массив m.terrain остаётся прежней!
   const prevSigNeighbor = cellNeighborhoodSig(m, 3, 2);
   m.terrain[2 * 6 + 2] = 3;
   assert.notEqual(cellNeighborhoodSig(m, 3, 2), prevSigNeighbor);
@@ -278,37 +311,71 @@ test('in-place мутация m.terrain точечно инвалидирует 
   assert.notEqual(afterMid, firstMid);
   assert.notEqual(afterNeighbor, firstNeighbor);
   assert.equal(afterNeighbor.layers[0].key, 'snow');
-  // Дальняя клетка (0, 0) сохранила тот же экземпляр в кэше без перестроения
   assert.equal(afterFar, firstFar);
 });
 
-test('drawTacticalGrid рисует внутренние сухие рёбра однократно и не рассекает береговую линию воды', () => {
-  const moves = [];
+test('адаптивный стиль тактической сетки по биому, однопроходная отрисовка и отсутствие двойных рёбер', () => {
+  const snowStyle = getTacticalGridEdgeStyle(3, 3);
+  const sandStyle = getTacticalGridEdgeStyle(2, 2);
+  const darkStyle = getTacticalGridEdgeStyle(4, 4);
+  const grassStyle = getTacticalGridEdgeStyle(0, 0);
+  assert.notEqual(snowStyle, grassStyle);
+  assert.notEqual(sandStyle, grassStyle);
+  assert.notEqual(darkStyle, grassStyle);
+  // На тёмных биомах сетка использует светлый полупрозрачный тон (RGB >= 200), на снегу/песке — приглушённый
+  assert.ok(darkStyle.includes('218'));
+  assert.ok(snowStyle.includes('104'));
+
+  // Регрессия однопроходности и уникальности рёбер на смешанной карте 3x3 с водой в (2,2)
+  const seenEdges = new Set();
+  const renderedEdges = [];
+  let curStyle = '';
+  let lastMove = null;
   let strokeCalls = 0;
   const ctxMock = {
-    strokeStyle: '',
+    set strokeStyle(v) { curStyle = v; },
+    get strokeStyle() { return curStyle; },
     lineWidth: 0,
     save() {},
     restore() {},
     beginPath() {},
-    moveTo(x, y) { moves.push([x, y]); },
-    lineTo(x, y) { moves.push(['L', x, y]); },
+    moveTo(x, y) { lastMove = [x, y]; },
+    lineTo(x, y) {
+      const key = `${lastMove[0]},${lastMove[1]}->${x},${y}`;
+      assert.equal(seenEdges.has(key), false, `duplicate edge rendered: ${key}`);
+      seenEdges.add(key);
+      renderedEdges.push({ key, style: curStyle });
+    },
     stroke() { strokeCalls++; }
   };
-  // 2x2: (0,0)=grass, (1,0)=grass, (0,1)=grass, (1,1)=water
-  const m = { width: 2, height: 2, terrain: new Uint8Array([0, 0, 0, 6]) };
-  AdventureView.prototype.drawTacticalGrid.call(null, ctxMock, m, 0, 0, 1, 1, 48, { x: 0, y: 0 });
-  assert.equal(strokeCalls, 1);
-  // В 2x2 с водой в (1,1) только 2 внутренних сухих ребра: (0,0)-(1,0) и (0,0)-(0,1) -> 4 точки в moves
-  assert.equal(moves.length, 4);
+  // 3x3:
+  // row0: grass(0), snow(3), snow(3)
+  // row1: swamp(4), dirt(1), sand(2)
+  // row2: swamp(4), water(6), sand(2)
+  const m = {
+    width: 3,
+    height: 3,
+    terrain: new Uint8Array([
+      0, 3, 3,
+      4, 1, 2,
+      4, 6, 2
+    ])
+  };
+  AdventureView.prototype.drawTacticalGrid.call(null, ctxMock, m, 0, 0, 2, 2, 48, { x: 0, y: 0 });
+  // Всего в 3x3 (12 внутренних рёбер), из них 3 касаются воды (1,2) -> ровно 9 сухих внутренних рёбер
+  assert.equal(renderedEdges.length, 9);
+  assert.ok(strokeCalls >= 1 && strokeCalls <= 5);
 });
 
-test('порядок слоёв рендера и неизменность логики (SAVE_VERSION=4, пути, сетка 48px)', () => {
-  const src = fs.readFileSync(new URL('../src/render/adventure-view.js', import.meta.url), 'utf8');
-  const idxTile = src.indexOf('this.drawTerrainTile(');
-  const idxGrid = src.indexOf('this.drawTacticalGrid(');
-  const idxRoad = src.indexOf('this.drawRoads(');
-  const idxPath = src.indexOf('this.drawPath(');
+test('порядок слоёв рендера, детерминированность (нет Math.random) и неизменность логики (SAVE_VERSION=4)', () => {
+  const viewSrc = fs.readFileSync(new URL('../src/render/adventure-view.js', import.meta.url), 'utf8');
+  const spritesSrc = fs.readFileSync(new URL('../src/render/sprites.js', import.meta.url), 'utf8');
+  const idxTile = viewSrc.indexOf('this.drawTerrainTile(');
+  const idxGrid = viewSrc.indexOf('this.drawTacticalGrid(');
+  const idxRoad = viewSrc.indexOf('this.drawRoads(');
+  const idxPath = viewSrc.indexOf('this.drawPath(');
   assert.ok(idxTile > 0 && idxGrid > idxTile && idxRoad > idxGrid && idxPath > idxRoad);
+  assert.equal(viewSrc.includes('Math.random('), false);
+  assert.equal(spritesSrc.includes('Math.random('), false);
   assert.equal(SAVE_VERSION, 4);
 });

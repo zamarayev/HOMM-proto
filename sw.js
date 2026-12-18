@@ -1,5 +1,5 @@
 // Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
-const CACHE = 'homm-proto-v21';
+const CACHE = 'homm-proto-v22';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png',
@@ -9,6 +9,8 @@ const ASSETS = [
   './assets/atlas/icons.png',
   './assets/atlas/interface.png',
   './assets/atlas/tiles.png',
+  './assets/atlas/terrain_expansion.png',
+  './assets/atlas/terrain_expansion.json',
   './src/main.js',
   './src/audio/sfx.js',
   './src/core/state-machine.js', './src/core/pathfinding.js', './src/core/adventure.js',

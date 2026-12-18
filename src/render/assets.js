@@ -3,33 +3,141 @@
 //   drawAsset(c, key, cx, cy, size, facing) и onAssetReady(fn).
 // Если атлас ещё не загрузился или ключа нет в карте, drawAsset вернёт false,
 // и вызывающий код рисует процедурную графику как раньше.
-import { ASSET_MAP } from '../data/assetMap.js';
+import {
+  ASSET_MAP,
+  TERRAIN_EXPANSION_ATLAS,
+  TERRAIN_EXPANSION_BIOMES,
+  TERRAIN_EXPANSION_SIZE,
+  TERRAIN_EXPANSION_VARIANTS,
+  registerTerrainAtlasFrames
+} from '../data/assetMap.js';
 
-/** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
+/** @type {Map<string, { img: HTMLImageElement | null, ok: boolean, failed: boolean }>} */
 const atlases = new Map();
+
+/** @type {Map<string, { status: 'loading' | 'ready' | 'failed', meta: any }>} */
+const atlasMeta = new Map();
 
 /** @type {Array<() => void>} */
 const readyListeners = [];
+
+const TERRAIN_VARIANT_RE = /^tile\.(grass|dirt|sand|snow|swamp|rough|water)\.\d+$/;
+
+function notifyReady() {
+  for (const fn of readyListeners) fn();
+}
 
 /** @param {() => void} fn */
 export function onAssetReady(fn) {
   readyListeners.push(fn);
 }
 
+/**
+ * Проверяет структуру, 28 кадров и границы координат 256×448 в JSON-метаданных атласа.
+ * @param {any} meta
+ * @returns {boolean}
+ */
+export function validateTerrainExpansionMeta(meta) {
+  if (!meta || typeof meta !== 'object') return false;
+  if (meta.width !== TERRAIN_EXPANSION_SIZE.width || meta.height !== TERRAIN_EXPANSION_SIZE.height) return false;
+  if (meta.tileWidth !== TERRAIN_EXPANSION_SIZE.tileWidth || meta.tileHeight !== TERRAIN_EXPANSION_SIZE.tileHeight) return false;
+  if (!Array.isArray(meta.frames) || meta.frames.length !== TERRAIN_EXPANSION_SIZE.frameCount) return false;
+
+  const seen = new Set();
+  for (const f of meta.frames) {
+    if (!f || typeof f !== 'object') return false;
+    if (typeof f.id !== 'string' || !f.id) return false;
+    if (!TERRAIN_EXPANSION_BIOMES.includes(f.biome)) return false;
+    if (!Number.isInteger(f.variation) || f.variation < 0 || f.variation >= TERRAIN_EXPANSION_VARIANTS) return false;
+    if (f.width !== TERRAIN_EXPANSION_SIZE.tileWidth || f.height !== TERRAIN_EXPANSION_SIZE.tileHeight) return false;
+    if (!Number.isInteger(f.x) || !Number.isInteger(f.y) || f.x < 0 || f.y < 0) return false;
+    if (f.x + f.width > meta.width || f.y + f.height > meta.height) return false;
+    seen.add(`${f.biome}:${f.variation}`);
+  }
+  return seen.size === TERRAIN_EXPANSION_SIZE.frameCount;
+}
+
 /** @param {string} name */
 function getAtlas(name) {
   let entry = atlases.get(name);
   if (!entry) {
+    if (typeof Image === 'undefined') {
+      entry = { img: null, ok: false, failed: true };
+      atlases.set(name, entry);
+      return entry;
+    }
     const img = new Image();
-    entry = { img, ok: false };
+    entry = { img, ok: false, failed: false };
     img.onload = () => {
-      entry.ok = true;
-      for (const fn of readyListeners) fn();
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        entry.ok = true;
+        entry.failed = false;
+        notifyReady();
+      } else {
+        entry.ok = false;
+        entry.failed = true;
+      }
+    };
+    img.onerror = () => {
+      entry.ok = false;
+      entry.failed = true;
     };
     img.src = `/assets/atlas/${name}.png`;
     atlases.set(name, entry);
   }
   return entry;
+}
+
+/** @param {string} name */
+function ensureAtlasMeta(name) {
+  let state = atlasMeta.get(name);
+  if (state) return state;
+
+  if (typeof fetch !== 'function') {
+    state = { status: 'failed', meta: null };
+    atlasMeta.set(name, state);
+    return state;
+  }
+
+  state = { status: 'loading', meta: null };
+  atlasMeta.set(name, state);
+
+  fetch(`/assets/atlas/${name}.json`)
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(meta => {
+      if (!validateTerrainExpansionMeta(meta)) {
+        state.status = 'failed';
+        state.meta = null;
+        return;
+      }
+      state.meta = meta;
+      state.status = 'ready';
+      registerTerrainAtlasFrames(name, meta.frames);
+      notifyReady();
+    })
+    .catch(() => {
+      state.status = 'failed';
+      state.meta = null;
+    });
+
+  return state;
+}
+
+/**
+ * Диагностический снимок состояния расширенного атласа (без побочных эффектов).
+ */
+export function getTerrainAtlasStatus() {
+  const imgEntry = atlases.get(TERRAIN_EXPANSION_ATLAS);
+  const metaEntry = atlasMeta.get(TERRAIN_EXPANSION_ATLAS);
+  return {
+    imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
+    imageFailed: Boolean(imgEntry?.failed),
+    metaStatus: metaEntry?.status ?? 'idle',
+    frameCount: metaEntry?.meta?.frames?.length ?? 0
+  };
 }
 
 /**
@@ -43,7 +151,7 @@ export function drawAsset(c, key, cx, cy, size, facing = 1) {
   const f = ASSET_MAP[key];
   if (!f) return false;
   const atlas = getAtlas(f.atlas);
-  if (!atlas.ok) return false;
+  if (!atlas.ok || atlas.failed || !atlas.img) return false;
   c.save();
   c.translate(cx, cy);
   c.scale(facing, 1);
@@ -60,10 +168,20 @@ export function drawAsset(c, key, cx, cy, size, facing = 1) {
  * @returns {boolean}
  */
 export function drawTileAsset(c, key, dx, dy, dw, dh) {
+  if (TERRAIN_VARIANT_RE.test(key)) {
+    const metaState = ensureAtlasMeta(TERRAIN_EXPANSION_ATLAS);
+    const expAtlas = getAtlas(TERRAIN_EXPANSION_ATLAS);
+    if (metaState.status !== 'ready' || !metaState.meta) return false;
+    if (!expAtlas.ok || expAtlas.failed || !expAtlas.img) return false;
+    if (expAtlas.img.naturalWidth !== metaState.meta.width || expAtlas.img.naturalHeight !== metaState.meta.height) {
+      return false;
+    }
+  }
   const f = ASSET_MAP[key];
   if (!f) return false;
   const atlas = getAtlas(f.atlas);
-  if (!atlas.ok) return false;
+  if (!atlas.ok || atlas.failed || !atlas.img) return false;
   c.drawImage(atlas.img, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
   return true;
 }
+

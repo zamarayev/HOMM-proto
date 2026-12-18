@@ -139,10 +139,45 @@
 ## CP-B3.1B — Интеграция `terrain_expansion` и переходы биомов
 
 ### 1. Статус
-`NOT_STARTED`
+`IN_PROGRESS` (завершены **Пакет 1** и **Пакет 2**; **Пакет 3** и **Пакет 4** не начаты)
 
 ### 2. Назначение этапа
-- Подключение `terrain_expansion.png` и всех 28 кадров в `src/data/assetMap.js`.
-- Реализация переходов между биомами на визуальной сетке `4 × 4` в `src/render/adventure-view.js`.
-- Обновление кэша и списка ассетов в `sw.js`.
-- Проверка переходов биомов на карте и браузерное визуальное тестирование.
+- Пакет 1 (завершён): аудит кодовой базы и `tiles.png`, архитектурный план интеграции `terrain_expansion` и будущих переходов биомов.
+- Пакет 2 (завершён): подключение `terrain_expansion.png` и `terrain_expansion.json`, детерминированный выбор 1 из 4 вариаций для 7 биомов, двухуровневый fallback и обновление Service Worker (`homm-proto-v22`).
+- Пакет 3 (ожидает): переходы между биомами (`BIOME_LAYER_ORDER`, `4 × 4` визуальная подсетка, `Path2D`/скруглённые маски без изменения логической сетки).
+- Пакет 4 (ожидает): финальная полировка, кэширование чанков/слоя ландшафта при необходимости и приёмка.
+
+### 3. Изменённые файлы (Пакет 2)
+- `src/data/assetMap.js`
+- `src/render/assets.js`
+- `src/render/adventure-view.js`
+- `sw.js`
+- `docs/CP_PROGRESS.md`
+
+### 4. Реализация Пакета 2 (интеграция `terrain_expansion` и Service Worker)
+- **`src/data/assetMap.js`:**
+  - Сохранены без изменений существующие записи `ASSET_MAP` для `tiles.png` (`tile.grass`, `tile.sand`, `tile.snow`, `tile.swamp`, `tile.water`).
+  - Добавлены константы `TERRAIN_EXPANSION_ATLAS`, `TERRAIN_EXPANSION_SIZE` (`256×448`, `64×64`, `28` кадров), `TERRAIN_EXPANSION_BIOMES` (`grass, dirt, sand, snow, swamp, rough, water`), `TERRAIN_EXPANSION_VARIANTS = 4`, хелпер `getTerrainTileKey(biome, variation)` и `registerTerrainAtlasFrames(atlasName, frames)` для динамической регистрации всех 28 кадров напрямую из `terrain_expansion.json` без ручного дублирования координат.
+- **`src/render/assets.js`:**
+  - Расширен существующий загрузчик `getAtlas(name)` без создания параллельного загрузчика: добавлены `img.onerror`, проверка `img.naturalWidth > 0 && img.naturalHeight > 0` и флаг `failed`, предотвращающий повторные запросы при ошибке загрузки; перерисовка при готовности по-прежнему идёт через `onAssetReady`.
+  - Добавлена однократная кэшированная загрузка `/assets/atlas/terrain_expansion.json` (`ensureAtlasMeta`), валидация `validateTerrainExpansionMeta(meta)` (размеры `256×448`, `64×64`, `28` уникальных кадров `biome × variation` в границах атласа), регистрация в `ASSET_MAP` и обработка ошибок сети/HTTP/JSON без бесконечных повторов.
+  - В `drawTileAsset` для ключей `tile.<biome>.<0..3>` проверяется готовность и соответствие размеров изображения `256×448` и JSON-метаданных; добавлен диагностический снимок `getTerrainAtlasStatus()`.
+- **`src/render/adventure-view.js`:**
+  - Экспортирована чистая детерминированная функция `getTerrainVariant(x, y)` на базе `tileHash(x, y) & 3` (без `Math.random()` и без мутации карты/сохранений).
+  - В `drawTerrainTile` сначала рисуется кадр расширенного атласа `tile.<biome>.<variant>`, при его неготовности/ошибке — базовый кадр `tile.<biome>` из `tiles.png`, а при отсутствии в `tiles.png` (`dirt`, `rough` или ошибка загрузки) — прежний процедурный fallback.
+  - Переходы между биомами (`Path2D`, контуры, визуальная сетка `4 × 4`) в Пакете 2 не добавлялись.
+- **`sw.js`:**
+  - В `ASSETS` добавлены `./assets/atlas/terrain_expansion.png` и `./assets/atlas/terrain_expansion.json`.
+  - Версия кэша `CACHE` поднята с `homm-proto-v21` до `homm-proto-v22` при сохранении стратегии `cache-first` для офлайн-работы.
+
+### 5. Результаты проверок Пакета 2
+- `node --check` для `src/data/assetMap.js`, `src/render/assets.js`, `src/render/adventure-view.js`, `sw.js` — без ошибок.
+- Node-проверка `validateTerrainExpansionMeta` (реальный JSON -> `true`; пропуск кадра, выход за границы `256×448`, дубль вариации, неверный размер -> `false`), динамическая регистрация `28` ключей при сохранении `tile.*` из `tiles.png` и детерминизм `getTerrainVariant(x, y)` на сетке `32×32` (`0` расхождений, распределение `[128, 512, 128, 256]`) — пройдено.
+- `npm test` — `33/33` тестов пройдены.
+- `npm run build`, `npm run lint` — без ошибок.
+- Браузерная проверка (Playwright, `390×844`, `http://127.0.0.1:3000/`):
+  - `terrain_expansion.json` и `terrain_expansion.png` загрузились по `1` разу со статусом `200 OK`, `getTerrainAtlasStatus()` -> `{ imageOk: true, imageFailed: false, metaStatus: "ready", frameCount: 28 }`, `expKeyCount: 28`, ошибок консоли `0`.
+  - Визуальный осмотр карты: все 7 биомов (`grass`, `dirt`, `sand`, `snow`, `swamp`, `rough`, `water`) отображают по 4 текстурные вариации из `terrain_expansion.png`; объекты, дороги, мосты, герои и интерфейс не смещены.
+  - Service Worker `homm-proto-v22` активирован (`swControlled: true`, `37` ресурсов в кэше, включая оба файла `terrain_expansion`), повторная загрузка в режиме `offline` прошла успешно с `0` ошибок консоли и корректной отрисовкой расширенного ландшафта.
+  - Проверка fallback (изолированные контексты с блокировкой SW и перехватом запросов): при `404` на `terrain_expansion.png` (`pngCount: 1`, `imageFailed: true`, `pageErrors: []`) и при невалидном JSON в `terrain_expansion.json` (`jsonCount: 1`, `metaStatus: "failed"`, `pageErrors: []`) карта корректно откатилась к `tiles.png` + процедурному рендеру (`dirt`) без зависаний и повторных запросов.
+

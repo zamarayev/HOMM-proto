@@ -2,6 +2,7 @@
 // Canvas-рендер карты приключений: детальный ландшафт, берега, мощёные дороги/мостики,
 // спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
+import { getTerrainTileKey } from '../data/assetMap.js';
 import { drawTileAsset } from './assets.js';
 import {
   drawHeroSprite,
@@ -21,6 +22,11 @@ function ownerFlagColor(owner) {
 
 function tileHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
+}
+
+/** Детерминированный выбор одного из 4 вариантов тайла по координатам клетки. @param {number} x @param {number} y */
+export function getTerrainVariant(x, y) {
+  return tileHash(x, y) & 3;
 }
 
 /** Количество визуальных подъячеек по одной оси игровой клетки (сетка 4×4, только для рендера). */
@@ -304,7 +310,9 @@ export class AdventureView {
     c.fillStyle = tdef.color;
     c.fillRect(px, py, T + 0.8, T + 0.8);
 
-    const tileDrawnFromAtlas = drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
+    const variant = getTerrainVariant(x, y);
+    const tileDrawnFromAtlas = drawTileAsset(c, getTerrainTileKey(tdef.key, variant), px, py, T + 0.6, T + 0.6)
+      || drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
 
     const terrainAt = (nx, ny) => {
       if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) return tid;

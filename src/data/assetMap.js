@@ -31,3 +31,39 @@ export const ASSET_MAP = {
   'tile.swamp': { atlas: 'tiles', x: 263, y: 71, w: 51, h: 51 },
   'tile.water': { atlas: 'tiles', x: 257, y: 140, w: 51, h: 51 },
 };
+
+export const TERRAIN_EXPANSION_ATLAS = 'terrain_expansion';
+export const TERRAIN_EXPANSION_SIZE = Object.freeze({
+  width: 256,
+  height: 448,
+  columns: 4,
+  rows: 7,
+  tileWidth: 64,
+  tileHeight: 64,
+  frameCount: 28
+});
+export const TERRAIN_EXPANSION_BIOMES = Object.freeze(['grass', 'dirt', 'sand', 'snow', 'swamp', 'rough', 'water']);
+export const TERRAIN_EXPANSION_VARIANTS = 4;
+
+/** @param {string} biome @param {number} variation */
+export function getTerrainTileKey(biome, variation) {
+  return `tile.${biome}.${variation}`;
+}
+
+/**
+ * Регистрирует кадры расширенного атласа в ASSET_MAP напрямую из JSON-метаданных.
+ * @param {string} atlasName
+ * @param {Array<{ biome: string, variation: number, x: number, y: number, width: number, height: number }>} frames
+ */
+export function registerTerrainAtlasFrames(atlasName, frames) {
+  for (const f of frames) {
+    ASSET_MAP[getTerrainTileKey(f.biome, f.variation)] = {
+      atlas: atlasName,
+      x: f.x,
+      y: f.y,
+      w: f.width,
+      h: f.height
+    };
+  }
+}
+

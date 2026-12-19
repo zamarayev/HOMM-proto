@@ -410,7 +410,7 @@
 
 ### 1. Статус
 - **Package 3.3B1-P2:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца на реальном устройстве)
-- **Package 3.3B1-P3:** `NOT_STARTED`
+- **Package 3.3B1-P3:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца на реальном устройстве)
 - **Package 3.3B1-P4:** `NOT_STARTED`
 - **Package 3.3B1-P5:** `NOT_STARTED`
 
@@ -441,6 +441,44 @@
 - Реальный браузерный/мобильный прогон в окружении AI Studio не выполнялся (Chromium/Playwright отсутствуют); реальные FPS и GPU-профиль на телефоне подлежат замеру владельцем через `?perf=1`.
 - `drawTimeMs` отражает только CPU-время выполнения `AdventureView.draw()` через `performance.now()`, без времени GPU-композитинга и драйвера.
 - `sw.js` не менялся (`homm-proto-v27`); при установленном ранее Service Worker на телефоне для подхвата обновлённых JS-модулей может потребоваться обновление кэша/перезагрузка.
+
+---
+
+## CP-B3.1B / Package 3.3B1-P3 — Terrain Rendering Audit & Targeted Optimization
+
+### 1. Статус
+- **Package 3.3B1-P3:** `COMPLETED_LOCAL` (не опубликовано; без commit и push)
+- **Package 3.3B1-P4:** `NOT_STARTED`
+- **Package 3.3B1-P5:** `NOT_STARTED`
+
+### 2. Обнаруженные узкие места (Этап A)
+На `createDemoMap(7)` (viewport `390×700`, `T = 48`, `135` видимых тайлов, загруженные атласы):
+- `drawTileAsset()` вызывался `271–333` раз/кадр (`308` в центре с озером): каждый вызов повторял `TERRAIN_VARIANT_RE.test(key)`, `ensureAtlasMeta()`, дважды `getAtlas()`, `resolveTileSourceRect()` (с выделением объекта `{ x, y, w, h }`) и строковые конкатенации `getTerrainTileKey()` / `'tile.' + key`.
+- `drawTerrainTile()` содержал безусловный `c.save(); drawLayersRange(0); c.restore();` даже на чистых тайлах суши с `0` слоёв (`41–86` холостых пар/кадр), создавал `2` замыкания на каждый тайл (`270`/кадр) и повторял `translate`/`scale` на каждом подпроходе `fringe`/`soft`/`main` (`213` раз/кадр).
+- `cellNeighborhoodSig()` выполнял `9` проверок `isMapValid()` и `9` `clampCoord()` на каждый из `295–322` вызовов `getCellTransitions()` за кадр.
+- Главный оставшийся источник стоимости в браузере (не затрагивался в P3 — отложен до P4): `~173` `clip(Path2D)` и `~308` `drawImage` за кадр требуют архитектурного оффскрин/чанк-кэша.
+
+### 3. Проверка и исправление метрик P2 (`src/render/perf-monitor.js`)
+- Подтверждена конкретная ошибка: `stopSession()` фиксировал `b.activeElapsedMs`, но последующие кадры после окончания `10с`/`15с` сессии продолжали изменять `b.framesRendered` и другие счётчики того же бакета, из-за чего `drawsPerSec = framesRendered / activeElapsedMs` завышался относительно `fps.avg`.
+- Исправление: добавлен флаг `b.sessionFrozen = true` при остановке таймерной сессии; обработчики записи пропускают замороженный бакет до `resetMode()` / `resetAll()` / нового `startSession()`. Пассивный live-режим (без запуска таймерной сессии) продолжает обновляться как раньше.
+
+### 4. Выполненные оптимизации и изменения
+- **`src/render/assets.js`:** мемоизация `TERRAIN_VARIANT_RE.test()` (`terrainVariantKeyCache`), кэш `tileSourceRectCache` (валидация по ссылке записи `ASSET_MAP` и размерам `naturalWidth`/`naturalHeight`), устранение повторного `getAtlas()`, добавлен `prepareTerrainAtlasFrame(biomeKeys)` (одна проверка `meta`/`atlas` за кадр).
+- **`src/render/adventure-view.js`:** предвычисленные таблицы `TERRAIN_BIOME_KEYS`/`TERRAIN_COLORS`/`TERRAIN_FALLBACK_KEYS`/`TERRAIN_TILE_KEYS` и `tKey`/`fbKey` в слоях, оптимизированный `cellNeighborhoodSig()` (одна проверка `isMapValid` и прямой доступ для внутренних клеток), модульные хелперы `drawTerrainLayersHelper`/`drawWaterWavesHelper` (0 замыканий/кадр, сохранена совместимость с `.call(stub)`), вынос `translate`/`scale` за цикл подпроходов и устранение холостых `save()`/`restore()` при `layers.length === 0`.
+- **`src/render/perf-monitor.js`:** заморозка завершённой таймерной сессии (`sessionFrozen`).
+- **`tests/terrain-perf-p3.test.js` *(новый)* и `tests/perf-monitor.test.js`:** добавлены регрессионные тесты на `cellNeighborhoodSig`, `prepareTerrainAtlasFrame` (inset и баланс Canvas state), отсутствие лишних `save()`/`restore()` на чистой суше и заморозку бакета в `stopSession()`.
+
+### 5. Что сознательно не выполнялось
+- Не удалён фоновый `c.fillRect(px, py, T + 0.8, T + 0.8)` в `drawBiomeBase` (атлас рисуется с `T + 0.6`, пропуск создаёт риск зазора `0.2 px`).
+- Не внедрялись offscreen chunk cache, переписывание рендера, изменение `computeDualVertexShore`/`drawShorelines`, дорог/мостов, атласов, `scale-config.js`, `mapgen.js`, `SAVE_VERSION = 4` и `sw.js` (`homm-proto-v27`).
+
+### 6. Результаты проверок и ограничения
+- `node --check src/render/assets.js src/render/adventure-view.js src/render/perf-monitor.js tests/perf-monitor.test.js tests/terrain-perf-p3.test.js` — без ошибок.
+- `npm test` — `75/75` тестов пройдены.
+- `npm run lint`, `npm run build`, `compile_applet`, `lint_applet` — без ошибок.
+- Node CPU microbench (`createDemoMap(7)`, центр, `390×700`, `T = 48`, загруженные атласы, 500 тёплых проходов `drawTerrainTile`): `0.2417 ms` → `0.1525 ms` (`-36.9%`), `translate`/`scale` `213` → `130` (`-39.0%`), `save`/`restore` `252` → `233` (`-19` пар в центре с озером); `drawImage` (`308`), `fillRect` (`175`) и `clip` (`173`) без изменений.
+- Ограничения: `.git` отсутствует (сверка с `86dbd8938423ca04c6fb8c94898117211c68283b` невозможна); Chromium/Playwright отсутствуют, реальный браузерный/мобильный замер FPS, GPU и визуальная идентичность не выполнялись и требуют проверки владельца.
+
 
 
 

@@ -195,7 +195,8 @@ function createModeBucket(sampleLimit) {
     currentFps: 0,
     firstFrameAt: 0,
     lastFrameAt: 0,
-    activeElapsedMs: 0
+    activeElapsedMs: 0,
+    sessionFrozen: false
   };
 }
 
@@ -386,6 +387,7 @@ export function createPerfMonitor(options = {}) {
       if (sessionStartedAt > 0 && sessionStoppedAt >= sessionStartedAt) {
         b.activeElapsedMs = sessionStoppedAt - sessionStartedAt;
       }
+      b.sessionFrozen = true;
       emitSnapshot(true);
     }
   };
@@ -397,6 +399,7 @@ export function createPerfMonitor(options = {}) {
   const recordSubsystem = (name, ms) => {
     if (destroyed || !Number.isFinite(ms) || ms < 0) return;
     const b = getBucket();
+    if (b.sessionFrozen) return;
     const entry = b.subsystems[name];
     if (!entry) return;
     entry.calls++;
@@ -406,23 +409,30 @@ export function createPerfMonitor(options = {}) {
 
   const recordRafRequest = () => {
     if (destroyed) return;
-    getBucket().rafRequested++;
+    const b = getBucket();
+    if (b.sessionFrozen) return;
+    b.rafRequested++;
   };
 
   const recordRafExecuted = () => {
     if (destroyed) return;
-    getBucket().rafExecuted++;
+    const b = getBucket();
+    if (b.sessionFrozen) return;
+    b.rafExecuted++;
   };
 
   const recordAmbientCallback = () => {
     if (destroyed) return;
-    getBucket().ambientCallbacks++;
+    const b = getBucket();
+    if (b.sessionFrozen) return;
+    b.ambientCallbacks++;
   };
 
   /** @param {number} ms */
   const recordShoreVertex = (ms) => {
     if (destroyed || !Number.isFinite(ms) || ms < 0) return;
     const b = getBucket();
+    if (b.sessionFrozen) return;
     b.shore.dualVertexCalls++;
     b.shore.shoreGeometryMs += ms;
     recordSubsystem('shoreGeometry', ms);
@@ -436,6 +446,7 @@ export function createPerfMonitor(options = {}) {
   const recordWaterLandClip = (ms, pathsCreated = 0, isMixed = false) => {
     if (destroyed || !Number.isFinite(ms) || ms < 0) return;
     const b = getBucket();
+    if (b.sessionFrozen) return;
     b.shore.waterLandClipCalls++;
     b.shore.shoreGeometryMs += ms;
     b.shore.pathsCreated += pathsCreated;
@@ -450,6 +461,7 @@ export function createPerfMonitor(options = {}) {
   const recordTransitionCache = (hit, pathsCreated = 0) => {
     if (destroyed) return;
     const b = getBucket();
+    if (b.sessionFrozen) return;
     if (hit) b.shore.transitionCacheHits++;
     else {
       b.shore.transitionCacheMisses++;
@@ -460,13 +472,17 @@ export function createPerfMonitor(options = {}) {
   /** @param {number} count */
   const recordPathsCreated = (count) => {
     if (destroyed || !Number.isFinite(count) || count <= 0) return;
-    getBucket().shore.pathsCreated += count;
+    const b = getBucket();
+    if (b.sessionFrozen) return;
+    b.shore.pathsCreated += count;
   };
 
   /** @param {number} count */
   const recordVisibleVertices = (count) => {
     if (destroyed || !Number.isFinite(count) || count < 0) return;
-    getBucket().shore.visibleVertices += count;
+    const b = getBucket();
+    if (b.sessionFrozen) return;
+    b.shore.visibleVertices += count;
   };
 
   /**
@@ -478,6 +494,7 @@ export function createPerfMonitor(options = {}) {
   const endFrame = (now, drawMs, viewport) => {
     if (destroyed) return;
     const b = getBucket();
+    if (b.sessionFrozen) return;
     b.framesRendered++;
     if (b.firstFrameAt === 0) b.firstFrameAt = now;
     if (b.lastFrameAt > 0) {

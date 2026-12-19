@@ -3,7 +3,7 @@
 // спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
 import { getTerrainTileKey } from '../data/assetMap.js';
-import { drawTileAsset } from './assets.js';
+import { drawTileAsset, prepareTerrainAtlasFrame } from './assets.js';
 import {
   drawHeroSprite,
   drawMineSprite,
@@ -34,6 +34,15 @@ export const BIOME_LAYER_ORDER = Object.freeze(['water', 'swamp', 'sand', 'dirt'
 
 /** Карта приоритета слоя биома по id (0..6) из TERRAIN. */
 export const BIOME_RANK = Object.freeze([5, 3, 2, 6, 1, 4, 0]);
+
+/** Предвычисленные неизменяемые таблицы ключей и цветов биомов (без строковых аллокаций в горячем цикле). */
+const TERRAIN_COUNT = TERRAIN.length;
+const TERRAIN_BIOME_KEYS = Object.freeze(TERRAIN.map(t => t.key));
+const TERRAIN_COLORS = Object.freeze(TERRAIN.map(t => t.color));
+const TERRAIN_FALLBACK_KEYS = Object.freeze(TERRAIN.map(t => 'tile.' + t.key));
+const TERRAIN_TILE_KEYS = Object.freeze(
+  TERRAIN.map(t => Object.freeze([0, 1, 2, 3].map(v => getTerrainTileKey(t.key, v))))
+);
 
 /** Количество визуальных подъячеек по одной оси игровой клетки (сетка 4×4, только для рендера). */
 export const VISUAL_SUBGRID = 4;
@@ -819,6 +828,123 @@ function clipShoreLandRegion(c, shoreLandPolys, bleedNorm) {
 }
 
 /**
+ * Рисует слои переходов биомов в нормализованных координатах [0..1]^2 без создания замыканий на кадр.
+ * @param {CanvasRenderingContext2D} c
+ * @param {Array<any>} layers
+ * @param {number} startIdx
+ * @param {number} px @param {number} py @param {number} T
+ * @param {any} [tileCtx]
+ */
+function drawTerrainLayersHelper(c, layers, startIdx, px, py, T, tileCtx = null) {
+  let firstIdx = -1;
+  let totalPasses = 0;
+  for (let i = startIdx; i < layers.length; i++) {
+    const layer = layers[i];
+    if (!layer.path) continue;
+    if (firstIdx < 0) firstIdx = i;
+    totalPasses++;
+    if (layer.fringePath && layer.fringeAlpha > 0) totalPasses++;
+    if (layer.softPath && layer.softAlpha > 0) totalPasses++;
+  }
+  if (firstIdx < 0) return;
+
+  const bleed = 1 + 0.6 / T;
+  const hoistTransform = totalPasses > 1;
+  if (hoistTransform) {
+    c.save();
+    c.translate(px, py);
+    c.scale(T, T);
+  }
+
+  for (let i = firstIdx; i < layers.length; i++) {
+    const layer = layers[i];
+    if (!layer.path) continue;
+    const tKey = layer.tKey || TERRAIN_TILE_KEYS[layer.tid]?.[layer.variant & 3] || getTerrainTileKey(layer.key, layer.variant);
+    const fbKey = layer.fbKey || TERRAIN_FALLBACK_KEYS[layer.tid] || ('tile.' + layer.key);
+    const fbColor = TERRAIN_COLORS[layer.tid] ?? TERRAIN[layer.tid].color;
+
+    if (layer.fringePath && layer.fringeAlpha > 0) {
+      c.save();
+      if (!hoistTransform) { c.translate(px, py); c.scale(T, T); }
+      c.clip(layer.fringePath, 'nonzero');
+      c.globalAlpha = layer.fringeAlpha;
+      const fringeDrawn = tileCtx
+        ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
+        : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+      if (!fringeDrawn) {
+        c.fillStyle = fbColor;
+        c.fillRect(0, 0, bleed, bleed);
+      }
+      c.restore();
+    }
+    if (layer.softPath && layer.softAlpha > 0) {
+      c.save();
+      if (!hoistTransform) { c.translate(px, py); c.scale(T, T); }
+      c.clip(layer.softPath, 'nonzero');
+      c.globalAlpha = layer.softAlpha;
+      const softDrawn = tileCtx
+        ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
+        : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+      if (!softDrawn) {
+        c.fillStyle = fbColor;
+        c.fillRect(0, 0, bleed, bleed);
+      }
+      c.restore();
+    }
+    c.save();
+    if (!hoistTransform) { c.translate(px, py); c.scale(T, T); }
+    c.clip(layer.path, 'nonzero');
+    const drawn = tileCtx
+      ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
+      : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+    if (!drawn) {
+      c.fillStyle = fbColor;
+      c.fillRect(0, 0, bleed, bleed);
+    }
+    if (layer.tid === 3) {
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = '#d8e7f4';
+      c.fillRect(0, 0, bleed, bleed);
+    }
+    c.restore();
+  }
+
+  if (hoistTransform) {
+    c.restore();
+  }
+}
+
+/**
+ * Рисует сдержанную рябь открытой воды и возвращает true, если были отрисованы анимированные штрихи.
+ * @param {CanvasRenderingContext2D} c
+ * @param {number} x @param {number} y @param {number} px @param {number} py
+ * @param {number} s
+ * @param {boolean} waterAtlasDrawn
+ * @param {'water' | 'land' | 'mixed'} cellShoreState
+ * @param {number} animTime
+ * @returns {boolean}
+ */
+function drawWaterWavesHelper(c, x, y, px, py, s, waterAtlasDrawn, cellShoreState, animTime) {
+  const waveStrokes = computeWaterWaveStrokes(x, y, cellShoreState, waterAtlasDrawn, animTime);
+  if (waveStrokes.length === 0) return false;
+  c.save();
+  c.lineCap = 'round';
+  for (let i = 0; i < waveStrokes.length; i++) {
+    const wv = waveStrokes[i];
+    c.strokeStyle = waterAtlasDrawn
+      ? `rgba(186, 230, 253, ${wv.alpha.toFixed(3)})`
+      : `rgba(156, 208, 253, ${wv.alpha.toFixed(3)})`;
+    c.lineWidth = wv.lineWidth * s;
+    c.beginPath();
+    c.moveTo(px + wv.x0 * s, py + wv.y0 * s);
+    c.quadraticCurveTo(px + wv.cx * s, py + wv.cy * s, px + wv.x1 * s, py + wv.y1 * s);
+    c.stroke();
+  }
+  c.restore();
+  return true;
+}
+
+/**
  * Детерминированно формирует сдержанные нерегулярные штрихи ряби строго для открытой воды
  * (shoreState === 'water'). В прибрежных, диагональных и узких протоках ('mixed') волны подавляются.
  * Координаты возвращаются в единицах базового тайла 48×48 (для масштабирования через s = T / 48).
@@ -910,20 +1036,44 @@ export function getTacticalGridEdgeStyle(tidA, tidB) {
  * @param {any} m @param {number} x @param {number} y
  */
 export function cellNeighborhoodSig(m, x, y) {
-  if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
-    return 0;
+  if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
+  const w = m.width;
+  const h = m.height;
+  if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+  const terrain = m.terrain;
+  const xi = x | 0;
+  const yi = y | 0;
+  const safe = (v) => (Number.isInteger(v) && v >= 0 && v < TERRAIN_COUNT) ? v : 0;
+
+  if (xi > 0 && yi > 0 && xi < w - 1 && yi < h - 1) {
+    const idx = yi * w + xi;
+    return ((safe(terrain[idx]) & 7)
+      | ((safe(terrain[idx - w]) & 7) << 3)
+      | ((safe(terrain[idx + 1]) & 7) << 6)
+      | ((safe(terrain[idx + w]) & 7) << 9)
+      | ((safe(terrain[idx - 1]) & 7) << 12)
+      | ((safe(terrain[idx - w - 1]) & 7) << 15)
+      | ((safe(terrain[idx - w + 1]) & 7) << 18)
+      | ((safe(terrain[idx + w + 1]) & 7) << 21)
+      | ((safe(terrain[idx + w - 1]) & 7) << 24)) >>> 0;
   }
-  const tid = terrainAtClamped(m, x, y);
-  const at = (nx, ny) => terrainAtClamped(m, nx, ny);
-  return ((tid & 7)
-    | ((at(x, y - 1) & 7) << 3)
-    | ((at(x + 1, y) & 7) << 6)
-    | ((at(x, y + 1) & 7) << 9)
-    | ((at(x - 1, y) & 7) << 12)
-    | ((at(x - 1, y - 1) & 7) << 15)
-    | ((at(x + 1, y - 1) & 7) << 18)
-    | ((at(x + 1, y + 1) & 7) << 21)
-    | ((at(x - 1, y + 1) & 7) << 24)) >>> 0;
+
+  const ym = yi > 0 ? yi - 1 : 0;
+  const yp = yi < h - 1 ? yi + 1 : h - 1;
+  const xm = xi > 0 ? xi - 1 : 0;
+  const xp = xi < w - 1 ? xi + 1 : w - 1;
+  const rowC = yi * w;
+  const rowM = ym * w;
+  const rowP = yp * w;
+  return ((safe(terrain[rowC + xi]) & 7)
+    | ((safe(terrain[rowM + xi]) & 7) << 3)
+    | ((safe(terrain[rowC + xp]) & 7) << 6)
+    | ((safe(terrain[rowP + xi]) & 7) << 9)
+    | ((safe(terrain[rowC + xm]) & 7) << 12)
+    | ((safe(terrain[rowM + xm]) & 7) << 15)
+    | ((safe(terrain[rowM + xp]) & 7) << 18)
+    | ((safe(terrain[rowP + xp]) & 7) << 21)
+    | ((safe(terrain[rowP + xm]) & 7) << 24)) >>> 0;
 }
 
 /**
@@ -996,10 +1146,13 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
     }
     const vx = mask.n ? x : mask.s ? x : mask.w ? x - 1 : mask.e ? x + 1 : mask.nw || mask.sw ? x - 1 : x + 1;
     const vy = mask.n ? y - 1 : mask.s ? y + 1 : mask.w || mask.e ? y : mask.nw || mask.ne ? y - 1 : y + 1;
+    const variant = getTerrainVariant(vx, vy);
     layers.push({
       tid: nid,
-      key: TERRAIN[nid].key,
-      variant: getTerrainVariant(vx, vy),
+      key: TERRAIN_BIOME_KEYS[nid],
+      tKey: TERRAIN_TILE_KEYS[nid][variant],
+      fbKey: TERRAIN_FALLBACK_KEYS[nid],
+      variant,
       mask,
       path,
       softPath,
@@ -1477,18 +1630,23 @@ export class AdventureView {
    * @param {number} tid @param {number} x @param {number} y
    * @param {number} px @param {number} py @param {number} T
    * @param {number} [variant]
+   * @param {any} [tileCtx]
    * @returns {boolean}
    */
-  drawBiomeBase(c, tid, x, y, px, py, T, variant = getTerrainVariant(x, y)) {
+  drawBiomeBase(c, tid, x, y, px, py, T, variant = getTerrainVariant(x, y), tileCtx = null) {
     const tdef = TERRAIN[tid] ?? TERRAIN[0];
+    const safeTid = tdef.id;
+    const v = variant & 3;
     const h = tileHash(x, y);
     const s = T / 48;
 
-    c.fillStyle = tdef.color;
+    c.fillStyle = TERRAIN_COLORS[safeTid];
     c.fillRect(px, py, T + 0.8, T + 0.8);
 
-    const tileDrawnFromAtlas = drawTileAsset(c, getTerrainTileKey(tdef.key, variant), px, py, T + 0.6, T + 0.6)
-      || drawTileAsset(c, 'tile.' + tdef.key, px, py, T + 0.6, T + 0.6);
+    const tileDrawnFromAtlas = tileCtx
+      ? tileCtx.drawBiome(c, safeTid, v, px, py, T + 0.6, T + 0.6)
+      : (drawTileAsset(c, TERRAIN_TILE_KEYS[safeTid][v], px, py, T + 0.6, T + 0.6)
+        || drawTileAsset(c, TERRAIN_FALLBACK_KEYS[safeTid], px, py, T + 0.6, T + 0.6));
 
     if (!tileDrawnFromAtlas) {
       if (tid === 0) {
@@ -1577,91 +1735,17 @@ export class AdventureView {
    * @param {CanvasRenderingContext2D} c
    * @param {any} m
    * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
+   * @param {any} [tileCtx]
    */
-  drawTerrainTile(c, m, x, y, px, py, T) {
+  drawTerrainTile(c, m, x, y, px, py, T, tileCtx = null) {
     if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
     const tid = terrainAtClamped(m, x, y);
     const s = T / 48;
     const wallBleedNorm = 0.8 / T;
     const { shoreState, shoreLandPolys, shoreLandPath, layers } = this.getCellTransitions(m, x, y);
 
-    const drawLayersRange = (startIdx) => {
-      if (layers.length <= startIdx) return;
-      const bleed = 1 + 0.6 / T;
-      for (let i = startIdx; i < layers.length; i++) {
-        const layer = layers[i];
-        if (!layer.path) continue;
-        const tKey = getTerrainTileKey(layer.key, layer.variant);
-        const fbKey = 'tile.' + layer.key;
-        if (layer.fringePath && layer.fringeAlpha > 0) {
-          c.save();
-          c.translate(px, py);
-          c.scale(T, T);
-          c.clip(layer.fringePath, 'nonzero');
-          c.globalAlpha = layer.fringeAlpha;
-          const fringeDrawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
-            || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
-          if (!fringeDrawn) {
-            c.fillStyle = TERRAIN[layer.tid].color;
-            c.fillRect(0, 0, bleed, bleed);
-          }
-          c.restore();
-        }
-        if (layer.softPath && layer.softAlpha > 0) {
-          c.save();
-          c.translate(px, py);
-          c.scale(T, T);
-          c.clip(layer.softPath, 'nonzero');
-          c.globalAlpha = layer.softAlpha;
-          const softDrawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
-            || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
-          if (!softDrawn) {
-            c.fillStyle = TERRAIN[layer.tid].color;
-            c.fillRect(0, 0, bleed, bleed);
-          }
-          c.restore();
-        }
-        c.save();
-        c.translate(px, py);
-        c.scale(T, T);
-        c.clip(layer.path, 'nonzero');
-        const drawn = drawTileAsset(c, tKey, 0, 0, bleed, bleed)
-          || drawTileAsset(c, fbKey, 0, 0, bleed, bleed);
-        if (!drawn) {
-          c.fillStyle = TERRAIN[layer.tid].color;
-          c.fillRect(0, 0, bleed, bleed);
-        }
-        if (layer.tid === 3) {
-          c.globalCompositeOperation = 'multiply';
-          c.fillStyle = '#d8e7f4';
-          c.fillRect(0, 0, bleed, bleed);
-        }
-        c.restore();
-      }
-    };
-
-    const drawWaterWaves = (waterAtlasDrawn, cellShoreState) => {
-      const waveStrokes = computeWaterWaveStrokes(x, y, cellShoreState, waterAtlasDrawn, this.animTime);
-      if (waveStrokes.length === 0) return;
-      if (this && typeof this._hasAmbientAnim === 'boolean') this._hasAmbientAnim = true;
-      c.save();
-      c.lineCap = 'round';
-      for (let i = 0; i < waveStrokes.length; i++) {
-        const wv = waveStrokes[i];
-        c.strokeStyle = waterAtlasDrawn
-          ? `rgba(186, 230, 253, ${wv.alpha.toFixed(3)})`
-          : `rgba(156, 208, 253, ${wv.alpha.toFixed(3)})`;
-        c.lineWidth = wv.lineWidth * s;
-        c.beginPath();
-        c.moveTo(px + wv.x0 * s, py + wv.y0 * s);
-        c.quadraticCurveTo(px + wv.cx * s, py + wv.cy * s, px + wv.x1 * s, py + wv.y1 * s);
-        c.stroke();
-      }
-      c.restore();
-    };
-
     if (tid === 6) {
-      const waterDrawn = this.drawBiomeBase(c, 6, x, y, px, py, T);
+      const waterDrawn = this.drawBiomeBase(c, 6, x, y, px, py, T, undefined, tileCtx);
       if (shoreState === 'mixed' && shoreLandPolys.length > 0) {
         if (shoreLandPath && layers.length > 0) {
           c.save();
@@ -1670,34 +1754,38 @@ export class AdventureView {
           clipShoreLandRegion(c, shoreLandPolys, wallBleedNorm);
           c.scale(1 / T, 1 / T);
           c.translate(-px, -py);
-          this.drawBiomeBase(c, layers[0].tid, x, y, px, py, T, layers[0].variant);
-          drawLayersRange(1);
+          this.drawBiomeBase(c, layers[0].tid, x, y, px, py, T, layers[0].variant, tileCtx);
+          if (layers.length > 1) {
+            drawTerrainLayersHelper(c, layers, 1, px, py, T, tileCtx);
+          }
           c.restore();
         }
-      } else {
-        drawWaterWaves(waterDrawn, shoreState);
+      } else if (drawWaterWavesHelper(c, x, y, px, py, s, waterDrawn, shoreState, this.animTime)) {
+        if (this && typeof this._hasAmbientAnim === 'boolean') this._hasAmbientAnim = true;
       }
       return;
     }
 
     if (shoreState === 'mixed' && shoreLandPath) {
-      this.drawBiomeBase(c, 6, x, y, px, py, T);
+      this.drawBiomeBase(c, 6, x, y, px, py, T, undefined, tileCtx);
       c.save();
       c.translate(px, py);
       c.scale(T, T);
       clipShoreLandRegion(c, shoreLandPolys, wallBleedNorm);
       c.scale(1 / T, 1 / T);
       c.translate(-px, -py);
-      this.drawBiomeBase(c, tid, x, y, px, py, T);
-      drawLayersRange(0);
+      this.drawBiomeBase(c, tid, x, y, px, py, T, undefined, tileCtx);
+      if (layers.length > 0) {
+        drawTerrainLayersHelper(c, layers, 0, px, py, T, tileCtx);
+      }
       c.restore();
       return;
     }
 
-    this.drawBiomeBase(c, tid, x, y, px, py, T);
-    c.save();
-    drawLayersRange(0);
-    c.restore();
+    this.drawBiomeBase(c, tid, x, y, px, py, T, undefined, tileCtx);
+    if (layers.length > 0) {
+      drawTerrainLayersHelper(c, layers, 0, px, py, T, tileCtx);
+    }
   }
 
   /**
@@ -2031,10 +2119,11 @@ export class AdventureView {
     const x1 = Math.min(m.width - 1, Math.floor((cam.x + this.w) / T)), y1 = Math.min(m.height - 1, Math.floor((cam.y + this.h) / T));
 
     let tSub = perf ? performance.now() : 0;
+    const tileCtx = prepareTerrainAtlasFrame(TERRAIN_BIOME_KEYS);
     let visibleWaterTiles = 0;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (perf && m.terrain[y * m.width + x] === 6) visibleWaterTiles++;
-      this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T);
+      this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T, tileCtx);
     }
     if (perf) {
       perf.recordSubsystem('terrain', performance.now() - tSub);

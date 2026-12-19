@@ -281,3 +281,67 @@ test('7. Корректная очистка сессионных таймеро
     globalThis.clearTimeout = savedClear;
   }
 });
+
+test('8. Завершённая сессия замораживает бакет и не завышает drawsPerSec относительно fps.avg', () => {
+  const savedSet = globalThis.setTimeout;
+  const savedClear = globalThis.clearTimeout;
+  let fakeNow = 1000;
+  /** @type {Array<() => void>} */
+  const cbs = [];
+  globalThis.setTimeout = (cb) => { cbs.push(cb); return cbs.length; };
+  globalThis.clearTimeout = () => {};
+
+  try {
+    const mon = createPerfMonitor({ sampleLimit: 240, nowFn: () => fakeNow, uiThrottleMs: 0 });
+    mon.startSession('idle', 10);
+
+    // 100 кадров за 10 с (интервал 100 мс => ~10 FPS и ~10 draw/s)
+    for (let i = 0; i < 100; i++) {
+      fakeNow = 1000 + i * 100;
+      mon.recordRafRequest();
+      mon.recordRafExecuted();
+      mon.recordSubsystem('terrain', 5);
+      mon.endFrame(fakeNow, 6);
+    }
+
+    // Таймер 10с срабатывает
+    fakeNow = 11000;
+    cbs[0]();
+    const afterStop = mon.getSnapshot();
+    assert.equal(afterStop.recording, false);
+    assert.equal(afterStop.framesRendered, 100);
+    assert.equal(afterStop.fps.avg, 10);
+    assert.equal(afterStop.drawsPerSec, 10);
+
+    // Дополнительные кадры после остановки не должны попадать в завершённый бакет
+    for (let i = 0; i < 85; i++) {
+      fakeNow = 10100 + i * 100;
+      mon.recordRafRequest();
+      mon.recordRafExecuted();
+      mon.recordAmbientCallback();
+      mon.recordSubsystem('terrain', 9);
+      mon.endFrame(fakeNow, 12);
+    }
+    const afterWait = mon.getSnapshot();
+    assert.equal(afterWait.framesRendered, 100);
+    assert.equal(afterWait.drawsPerSec, 10);
+    assert.equal(afterWait.fps.avg, 10);
+    assert.equal(afterWait.scheduler.rafExecuted, 100);
+    assert.equal(afterWait.scheduler.ambientCallbacks, 0);
+    assert.equal(afterWait.subsystems.terrain.calls, 100);
+
+    // resetMode размораживает бакет для пассивного live-режима
+    mon.resetMode('idle');
+    mon.endFrame(20000, 4);
+    mon.endFrame(20050, 4);
+    const liveSnap = mon.getSnapshot();
+    assert.equal(liveSnap.framesRendered, 2);
+    assert.equal(liveSnap.fps.avg, 20);
+
+    mon.destroy();
+  } finally {
+    globalThis.setTimeout = savedSet;
+    globalThis.clearTimeout = savedClear;
+  }
+});
+

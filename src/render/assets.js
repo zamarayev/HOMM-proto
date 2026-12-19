@@ -24,6 +24,38 @@ const readyListeners = [];
 
 const TERRAIN_VARIANT_RE = /^tile\.(grass|dirt|sand|snow|swamp|rough|water)\.\d+$/;
 
+/** @type {Map<string, boolean>} */
+const terrainVariantKeyCache = new Map();
+
+/** @type {Map<string, { entry: any, natW: number, natH: number, src: { x: number, y: number, w: number, h: number } }>} */
+const tileSourceRectCache = new Map();
+
+/** @param {string} key */
+function isTerrainVariantKey(key) {
+  let cached = terrainVariantKeyCache.get(key);
+  if (cached === undefined) {
+    cached = TERRAIN_VARIANT_RE.test(key);
+    terrainVariantKeyCache.set(key, cached);
+  }
+  return cached;
+}
+
+/**
+ * @param {string} key
+ * @param {{ atlas: string, x: number, y: number, w: number, h: number }} entry
+ * @param {number} atlasWidth
+ * @param {number} atlasHeight
+ */
+function getCachedTileSourceRect(key, entry, atlasWidth, atlasHeight) {
+  const cached = tileSourceRectCache.get(key);
+  if (cached && cached.entry === entry && cached.natW === atlasWidth && cached.natH === atlasHeight) {
+    return cached.src;
+  }
+  const src = resolveTileSourceRect(entry, atlasWidth, atlasHeight);
+  tileSourceRectCache.set(key, { entry, natW: atlasWidth, natH: atlasHeight, src });
+  return src;
+}
+
 function notifyReady() {
   for (const fn of readyListeners) fn();
 }
@@ -199,6 +231,75 @@ export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
 }
 
 /**
+ * Подготавливает единый контекст отрисовки ландшафтных тайлов на один кадр:
+ * проверяет готовность terrain_expansion и tiles ровно один раз за кадр
+ * и предразрешает прямоугольники выборки без regex и повторных вызовов getAtlas/ensureAtlasMeta.
+ * @param {readonly string[]} biomeKeys
+ */
+export function prepareTerrainAtlasFrame(biomeKeys) {
+  const metaState = ensureAtlasMeta(TERRAIN_EXPANSION_ATLAS);
+  const expAtlas = getAtlas(TERRAIN_EXPANSION_ATLAS);
+  const expReady = metaState.status === 'ready'
+    && !!metaState.meta
+    && expAtlas.ok && !expAtlas.failed && !!expAtlas.img
+    && expAtlas.img.naturalWidth === metaState.meta.width
+    && expAtlas.img.naturalHeight === metaState.meta.height;
+  const expImg = expReady ? expAtlas.img : null;
+  const expW = expImg ? expImg.naturalWidth : 0;
+  const expH = expImg ? expImg.naturalHeight : 0;
+
+  const tilesAtlas = getAtlas('tiles');
+  const tilesImg = (tilesAtlas.ok && !tilesAtlas.failed && tilesAtlas.img) ? tilesAtlas.img : null;
+  const tilesW = tilesImg ? tilesImg.naturalWidth : 0;
+  const tilesH = tilesImg ? tilesImg.naturalHeight : 0;
+
+  /** @type {Array<Array<{ img: HTMLImageElement, src: { x: number, y: number, w: number, h: number } } | null>>} */
+  const byTidVariant = new Array(biomeKeys.length);
+  for (let tid = 0; tid < biomeKeys.length; tid++) {
+    const bKey = biomeKeys[tid];
+    const fbKey = 'tile.' + bKey;
+    const fbEntry = tilesImg ? ASSET_MAP[fbKey] : null;
+    const fbSlot = (tilesImg && fbEntry && fbEntry.atlas === 'tiles')
+      ? { img: tilesImg, src: getCachedTileSourceRect(fbKey, fbEntry, tilesW, tilesH) }
+      : null;
+    /** @type {Array<{ img: HTMLImageElement, src: { x: number, y: number, w: number, h: number } } | null>} */
+    const variants = new Array(TERRAIN_EXPANSION_VARIANTS);
+    for (let v = 0; v < TERRAIN_EXPANSION_VARIANTS; v++) {
+      let slot = null;
+      if (expImg) {
+        const vKey = `tile.${bKey}.${v}`;
+        const vEntry = ASSET_MAP[vKey];
+        if (vEntry && vEntry.atlas === TERRAIN_EXPANSION_ATLAS) {
+          slot = { img: expImg, src: getCachedTileSourceRect(vKey, vEntry, expW, expH) };
+        }
+      }
+      variants[v] = slot || fbSlot;
+    }
+    byTidVariant[tid] = variants;
+  }
+
+  return {
+    expReady,
+    tilesReady: !!tilesImg,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {number} tid
+     * @param {number} variant
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     * @returns {boolean}
+     */
+    drawBiome(c, tid, variant, dx, dy, dw, dh) {
+      const row = byTidVariant[tid];
+      const slot = row ? row[variant & 3] : null;
+      if (!slot) return false;
+      const src = slot.src;
+      c.drawImage(slot.img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
+      return true;
+    }
+  };
+}
+
+/**
  * Отрисовка тайла ландшафта по прямоугольной области с использованием кэшированного атласа.
  * @param {CanvasRenderingContext2D} c
  * @param {string} key
@@ -206,9 +307,10 @@ export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
  * @returns {boolean}
  */
 export function drawTileAsset(c, key, dx, dy, dw, dh) {
-  if (TERRAIN_VARIANT_RE.test(key)) {
+  let expAtlas = null;
+  if (isTerrainVariantKey(key)) {
     const metaState = ensureAtlasMeta(TERRAIN_EXPANSION_ATLAS);
-    const expAtlas = getAtlas(TERRAIN_EXPANSION_ATLAS);
+    expAtlas = getAtlas(TERRAIN_EXPANSION_ATLAS);
     if (metaState.status !== 'ready' || !metaState.meta) return false;
     if (!expAtlas.ok || expAtlas.failed || !expAtlas.img) return false;
     if (expAtlas.img.naturalWidth !== metaState.meta.width || expAtlas.img.naturalHeight !== metaState.meta.height) {
@@ -217,9 +319,9 @@ export function drawTileAsset(c, key, dx, dy, dw, dh) {
   }
   const f = ASSET_MAP[key];
   if (!f) return false;
-  const atlas = getAtlas(f.atlas);
+  const atlas = (expAtlas && f.atlas === TERRAIN_EXPANSION_ATLAS) ? expAtlas : getAtlas(f.atlas);
   if (!atlas.ok || atlas.failed || !atlas.img) return false;
-  const src = resolveTileSourceRect(f, atlas.img.naturalWidth, atlas.img.naturalHeight);
+  const src = getCachedTileSourceRect(key, f, atlas.img.naturalWidth, atlas.img.naturalHeight);
   c.drawImage(atlas.img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
   return true;
 }

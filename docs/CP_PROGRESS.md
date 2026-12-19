@@ -597,4 +597,18 @@
   3. `tests/road-geometry.test.js` (17 тестов: H/V/D/L/T/`+`/`X`/`2×2`/`1×1`, `createDemoMap(7)`, `seeds 1..100`, границы viewport, дубли, иммутабельность, порядок слоёв, `stepCostBetween`, `SAVE_VERSION = 4`, SW `v30`); `tests/snow-render-opt.test.js`: проверка SW `>= 29`.
 - **Проверки и Node mock:** `node --check`, `npm test` (`100/100`), `npm run lint`, `npm run build` — ОК. Node mock `drawRoads` (20 000 вызовов, не браузер/GPU): `seed = 7` `ops: 193 → 109`, `avgMs: 0.01249 → 0.01586 ms`; `seed = 3` `ops: 275 → 179`, `avgMs: 0.01259 → 0.01562 ms`. Ограничение: без браузера и телефона визуальная проверка (включая `2×2`/`3×2` площадку на `seed = 3` и углы L-поворотов) оставлена владельцу.
 
+---
+
+## Package 3.3C3 — Bridge Geometry Audit (READ-ONLY)
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; исходный код, тесты и `sw.js` не изменялись; без `git commit` и `git push`).
+- **Проверенная база (GitHub API):** `01de1c82983696fb7260a45816e5012c87b61272` (parent `1d0e0dc7a8aeecb4ab904b232fb1124a40be42ce`, SW `homm-proto-v30`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C3_BRIDGE_GEOMETRY_AUDIT.md`](./CP_PACKAGE_3_3C3_BRIDGE_GEOMETRY_AUDIT.md)
+- **Ключевые выводы:**
+  1. `src/data/mapgen.js:59` перезаписывает любую воду под дорогой в `dirt` (`terrain = 1`), поэтому `roadOnWaterTotal = 0` на всех `100` сидах, а `drawRoads()` (`src/render/adventure-view.js:2072-2133`) опирается только на `nearWater` (`OR` по 4 ортогональным соседям).
+  2. Текущие 3 доски (`0.44 T × 0.11 T`, шаг `0.17 T`) жёстко горизонтальны (подходят только к `straight_V`), в `2.10×` шире полотна `0.21 T` и оставляют разрыв `0.55 T` (орто) / `0.964 T` (диаг.) между клетками. Из `855` клеток `nearWater` на `seeds = 1..100`: `straight_V = 1` (`0.12%`), `straight_H = 81`, `straight_D = 213`, `bend = 514` (`503` излома `135°` и `11` углов `90°`), `junction = 46`.
+  3. **Выбор триггера требует решения владельца (`NEEDS_OWNER_DECISION`):** при строгом фильтре реальных переправ (`orthoBothFlank || diagBothFlank`) `30/100` карт, включая `seed = 7` (где все 4 клетки `[B]` идут лишь по сухому берегу озера), останутся без досок; при сохранении `nearWater` доски остаются и на береговых участках.
+  4. **Рекомендация:** посегментный алгоритм поверх существующего `collectRoadSegments(m, x0, y0, x1, y1)` с поворотом досок строго перпендикулярно `atan2(dy, dx)`, шириной `~0.26–0.30 T` и отступом от центров узлов (без изменений `mapgen.js`, `map.roads`, `collectRoadSegments`, Dual-Grid и `SAVE_VERSION = 4`).
+  5. **Ограничения:** `.git`, Chromium/Playwright и мобильное устройство отсутствуют — браузерная и мобильная визуальная проверки не выполнялись.
+
+
 

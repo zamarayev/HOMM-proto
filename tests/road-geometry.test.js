@@ -102,6 +102,8 @@ function makeRecordingCtx() {
     lineWidth: 0,
     save() { ops.push({ op: 'save' }); },
     restore() { ops.push({ op: 'restore' }); },
+    translate() {},
+    rotate() {},
     beginPath() { ops.push({ op: 'beginPath' }); },
     moveTo(x, y) { ops.push({ op: 'moveTo', x, y }); },
     lineTo(x, y) { ops.push({ op: 'lineTo', x, y }); },
@@ -309,7 +311,7 @@ test('3.3C2-14. Отсутствие мутации исходных дорож�
   assert.deepEqual(Array.from(m.terrain), terrainBefore);
 });
 
-test('3.3C2-15. Порядок слоёв отрисовки, мосты и Service Worker homm-proto-v30', () => {
+test('3.3C2-15. Порядок слоёв отрисовки, сохранность прибрежных настилов и Service Worker >= homm-proto-v30', () => {
   const viewSrc = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   const idxTile = viewSrc.indexOf('this.drawTerrainTile(');
   const idxShore = viewSrc.indexOf('this.drawShorelines(');
@@ -318,16 +320,19 @@ test('3.3C2-15. Порядок слоёв отрисовки, мосты и Serv
   const idxPath = viewSrc.indexOf('this.drawPath(');
   assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
 
-  // На seed=7 (0 площадок 2×2) fillRect/strokeRect вызваны только для 4 мостов × 3 доски = 12
+  // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются (Package 3.3C4)
   const m = createDemoMap(7);
   const ctx = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, ctx, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
-  assert.equal(ctx.ops.filter(o => o.op === 'fillRect').length, 12);
-  assert.equal(ctx.ops.filter(o => o.op === 'strokeRect').length, 12);
+  const fills = ctx.ops.filter(o => o.op === 'fillRect').length;
+  const strokes = ctx.ops.filter(o => o.op === 'strokeRect').length;
+  assert.ok(fills > 0, 'expected coastal shorewalk planks on seed=7');
+  assert.equal(fills, strokes);
   assert.equal(ctx.ops.filter(o => o.op === 'stroke').length, 4);
 
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v30';/);
+  const mCache = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(mCache && Number(mCache[1]) >= 30, 'expected SW cache version >= homm-proto-v30');
 });
 
 test('3.3C2-16. Неизменность stepCostBetween (ортогональная и диагональная дорога)', () => {

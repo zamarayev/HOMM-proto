@@ -1280,6 +1280,165 @@ export function collectRoadPlazas(m, x0 = 0, y0 = 0, x1 = (m?.width ?? 1) - 1, y
   return plazas;
 }
 
+const BRIDGE_DECK_STYLE = Object.freeze({
+  bridge: Object.freeze({ width: 0.28, thickness: 0.09, step: 0.16, fill: '#7a4d26', stroke: 'rgba(34, 19, 8, 0.78)' }),
+  shorewalk: Object.freeze({ width: 0.24, thickness: 0.085, step: 0.16, fill: '#855a34', stroke: 'rgba(42, 26, 12, 0.62)' })
+});
+
+/**
+ * Чистая детерминированная классификация и генерация деревянных настилов поверх рёбер collectRoadSegments:
+ * - 'bridge': переправа, где ортогональный сегмент зажат водой с противоположных сторон хотя бы у одного конца,
+ *   либо диагональный сегмент проходит между двумя водными клетками.
+ * - 'shorewalk': прибрежная гать на дороге рядом с водой (без превращения касания берега в длинный лишний настил).
+ * Не меняет m, m.roads, m.terrain, collectRoadSegments и collectRoadPlazas.
+ * @param {{ width: number, height: number, roads?: ArrayLike<any>, terrain?: ArrayLike<number> } | null | undefined} m
+ * @param {number} [x0] @param {number} [y0] @param {number} [x1] @param {number} [y1]
+ * @param {Array<{ x1: number, y1: number, x2: number, y2: number }>} [precomputedSegments]
+ * @returns {{ decks: Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>, planks: Array<{ kind: 'bridge' | 'shorewalk', x: number, y: number, angle: number, width: number, thickness: number, segX1: number, segY1: number, segX2: number, segY2: number }> }}
+ */
+export function collectBridgeDecks(m, x0 = 0, y0 = 0, x1 = (m?.width ?? 1) - 1, y1 = (m?.height ?? 1) - 1, precomputedSegments = undefined) {
+  if (!m || !m.roads || !m.terrain || m.width <= 0 || m.height <= 0) {
+    return { decks: [], planks: [] };
+  }
+  const w = m.width, h = m.height, terrain = m.terrain;
+  const isWater = (x, y) => x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === 6;
+  const nearWater = (x, y) => isWater(x + 1, y) || isWater(x - 1, y) || isWater(x, y + 1) || isWater(x, y - 1);
+
+  const segments = precomputedSegments ?? collectRoadSegments(m, x0, y0, x1, y1);
+  /** @type {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} */
+  const decks = [];
+  /** @type {Map<string, Array<{ dx: number, dy: number, mode: 'full' | 'start' | 'end', activeAtNode: boolean }>>} */
+  const nodeDirs = new Map();
+
+  const registerNode = (nx, ny, dx, dy, activeAtNode) => {
+    const key = `${nx},${ny}`;
+    let list = nodeDirs.get(key);
+    if (!list) {
+      list = [];
+      nodeDirs.set(key, list);
+    }
+    list.push({ dx, dy, mode: 'full', activeAtNode });
+  };
+
+  for (const s of segments) {
+    const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+    if (dx === 0 && dy === 0) continue; // изолированная клетка 1×1 не имеет оси
+    const isDiag = dx !== 0 && dy !== 0;
+
+    let isBridge = false;
+    if (isDiag) {
+      isBridge = isWater(s.x2, s.y1) && isWater(s.x1, s.y2);
+    } else {
+      const px = -dy, py = dx;
+      const squeezed1 = isWater(s.x1 + px, s.y1 + py) && isWater(s.x1 - px, s.y1 - py);
+      const squeezed2 = isWater(s.x2 + px, s.y2 + py) && isWater(s.x2 - px, s.y2 - py);
+      isBridge = squeezed1 || squeezed2;
+    }
+
+    /** @type {'bridge' | 'shorewalk' | null} */
+    let kind = null;
+    /** @type {'full' | 'start' | 'end'} */
+    let mode = 'full';
+
+    if (isBridge) {
+      kind = 'bridge';
+      mode = 'full';
+    } else {
+      const nw1 = nearWater(s.x1, s.y1);
+      const nw2 = nearWater(s.x2, s.y2);
+      const diagFlank = isDiag && (isWater(s.x2, s.y1) || isWater(s.x1, s.y2));
+      if ((nw1 && nw2) || diagFlank) {
+        kind = 'shorewalk';
+        mode = 'full';
+      } else if (nw1) {
+        kind = 'shorewalk';
+        mode = 'start';
+      } else if (nw2) {
+        kind = 'shorewalk';
+        mode = 'end';
+      }
+    }
+    if (!kind) continue;
+
+    const length = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    decks.push({ kind, x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, angle, length, mode });
+    // Регистрируем только лучи, чьи доски реально подходят к данному узлу
+    registerNode(s.x1, s.y1, dx, dy, mode !== 'end');
+    registerNode(s.x2, s.y2, -dx, -dy, mode !== 'start');
+  }
+
+  // Для узлов, лежащих на границе viewport, учитываем возможную коллинеарность/поворот при выборе отступа
+  const endpointPad = (nx, ny, dirX, dirY) => {
+    const list = nodeDirs.get(`${nx},${ny}`);
+    if (!list) return 0.16;
+    const active = list.filter(e => e.activeAtNode);
+    if (active.length <= 1) return 0.16;
+    let hasOpposite = false;
+    for (const e of active) {
+      if (e.dx === dirX && e.dy === dirY) continue;
+      if (e.dx === -dirX && e.dy === -dirY) {
+        hasOpposite = true;
+      } else {
+        // Любой неколлинеарный соседний настил (≥ 90° после 3.3C2): защитный отступ 0.20 T исключает наложение углов
+        return 0.20;
+      }
+    }
+    return hasOpposite ? 0.08 : 0.16;
+  };
+
+  /** @type {Array<{ kind: 'bridge' | 'shorewalk', x: number, y: number, angle: number, width: number, thickness: number, segX1: number, segY1: number, segX2: number, segY2: number }>} */
+  const planks = [];
+  for (const d of decks) {
+    const style = BRIDGE_DECK_STYLE[d.kind];
+    const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
+    const ux = dx / d.length, uy = dy / d.length;
+    const sx = d.x1 + 0.5, sy = d.y1 + 0.5;
+    const pad1 = d.mode === 'end' ? 0 : endpointPad(d.x1, d.y1, dx, dy);
+    const pad2 = d.mode === 'start' ? 0 : endpointPad(d.x2, d.y2, -dx, -dy);
+
+    let tStart = pad1;
+    let tEnd = d.length - pad2;
+    if (d.mode === 'start') {
+      tStart = pad1;
+      tEnd = Math.min(d.length - 0.16, pad1 + 0.34);
+    } else if (d.mode === 'end') {
+      tEnd = d.length - pad2;
+      tStart = Math.max(0.16, tEnd - 0.34);
+    }
+    if (tEnd < tStart) {
+      const mid = d.length * 0.5;
+      planks.push({
+        kind: d.kind,
+        x: sx + ux * mid,
+        y: sy + uy * mid,
+        angle: d.angle,
+        width: style.width,
+        thickness: style.thickness,
+        segX1: d.x1, segY1: d.y1, segX2: d.x2, segY2: d.y2
+      });
+      continue;
+    }
+
+    const span = tEnd - tStart;
+    const count = span < 1e-6 ? 1 : Math.max(2, Math.round(span / style.step) + 1);
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? (tStart + tEnd) * 0.5 : tStart + (span * i) / (count - 1);
+      planks.push({
+        kind: d.kind,
+        x: sx + ux * t,
+        y: sy + uy * t,
+        angle: d.angle,
+        width: style.width,
+        thickness: style.thickness,
+        segX1: d.x1, segY1: d.y1, segX2: d.x2, segY2: d.y2
+      });
+    }
+  }
+
+  return { decks, planks };
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {
@@ -2068,17 +2227,9 @@ export class AdventureView {
    * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
    */
   drawRoads(c, m, x0, y0, x1, y1, T, cam) {
-    const hasRoad = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.roads[y * m.width + x];
-    const nearWater = (x, y) => {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < m.width && ny < m.height && m.terrain[ny * m.width + nx] === 6) return true;
-      }
-      return false;
-    };
-
     const segments = collectRoadSegments(m, x0, y0, x1, y1);
     const plazas = collectRoadPlazas(m, x0, y0, x1, y1);
+    const { planks } = collectBridgeDecks(m, x0, y0, x1, y1, segments);
     const traceRoadGraph = () => {
       c.beginPath();
       for (const s of segments) {
@@ -2090,48 +2241,61 @@ export class AdventureView {
     };
 
     c.save();
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    // 1. Мягкая тень и земляная обочина (без жёсткой трубчатой каймы на поворотах и стыках)
-    traceRoadGraph();
-    c.strokeStyle = 'rgba(54, 40, 24, 0.28)';
-    c.lineWidth = T * 0.34;
-    c.stroke();
-    // 2. Тонкий приглушённый край колеи
-    c.strokeStyle = 'rgba(92, 68, 42, 0.42)';
-    c.lineWidth = T * 0.26;
-    c.stroke();
-    // 3. Внутреннее полотно дороги
-    c.strokeStyle = '#b99d6c';
-    c.lineWidth = T * 0.21;
-    c.stroke();
-    // 2×2 перекрёстки-площадки: заполняем внутреннюю полость непрозрачным полотном #b99d6c,
-    // чтобы не оставалось пустого квадратного просвета и не возникало двойного наложения альфы.
-    if (plazas.length > 0) {
-      c.fillStyle = '#b99d6c';
-      for (const p of plazas) {
-        c.fillRect(p.x * T + T / 2 - cam.x, p.y * T + T / 2 - cam.y, T, T);
+    try {
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      // 1. Мягкая тень и земляная обочина (без жёсткой трубчатой каймы на поворотах и стыках)
+      traceRoadGraph();
+      c.strokeStyle = 'rgba(54, 40, 24, 0.28)';
+      c.lineWidth = T * 0.34;
+      c.stroke();
+      // 2. Тонкий приглушённый край колеи
+      c.strokeStyle = 'rgba(92, 68, 42, 0.42)';
+      c.lineWidth = T * 0.26;
+      c.stroke();
+      // 3. Внутреннее полотно дороги
+      c.strokeStyle = '#b99d6c';
+      c.lineWidth = T * 0.21;
+      c.stroke();
+      // 2×2 перекрёстки-площадки: заполняем внутреннюю полость непрозрачным полотном #b99d6c,
+      // чтобы не оставалось пустого квадратного просвета и не возникало двойного наложения альфы.
+      if (plazas.length > 0) {
+        c.fillStyle = '#b99d6c';
+        for (const p of plazas) {
+          c.fillRect(p.x * T + T / 2 - cam.x, p.y * T + T / 2 - cam.y, T, T);
+        }
       }
-    }
-    // 4. Лёгкий осветлённый след по центру дороги
-    c.strokeStyle = 'rgba(224, 204, 162, 0.34)';
-    c.lineWidth = T * 0.10;
-    c.stroke();
+      // 4. Лёгкий осветлённый след по центру дороги
+      c.strokeStyle = 'rgba(224, 204, 162, 0.34)';
+      c.lineWidth = T * 0.10;
+      c.stroke();
 
-    // Деревянный настил / гать на участках дороги рядом с водой
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      if (!hasRoad(x, y) || !nearWater(x, y)) continue;
-      const px = x * T - cam.x, py = y * T - cam.y;
-      c.fillStyle = '#784c28';
-      c.strokeStyle = 'rgba(38, 22, 10, 0.72)';
-      c.lineWidth = 1;
-      for (let i = 0; i < 3; i++) {
-        const by = py + T * (0.28 + i * 0.17);
-        c.fillRect(px + T * 0.28, by, T * 0.44, T * 0.11);
-        c.strokeRect(px + T * 0.28, by, T * 0.44, T * 0.11);
+      // Деревянные мосты и прибрежные гати, ориентированные перпендикулярно оси каждого сегмента
+      if (planks.length > 0) {
+        c.lineWidth = Math.min(1, Math.max(0.6, T * 0.022));
+        let lastKind = null;
+        for (const p of planks) {
+          if (p.kind !== lastKind) {
+            const st = BRIDGE_DECK_STYLE[p.kind];
+            c.fillStyle = st.fill;
+            c.strokeStyle = st.stroke;
+            lastKind = p.kind;
+          }
+          c.save();
+          try {
+            c.translate(p.x * T - cam.x, p.y * T - cam.y);
+            c.rotate(p.angle);
+            const pw = p.thickness * T, ph = p.width * T;
+            c.fillRect(-pw / 2, -ph / 2, pw, ph);
+            c.strokeRect(-pw / 2, -ph / 2, pw, ph);
+          } finally {
+            c.restore();
+          }
+        }
       }
+    } finally {
+      c.restore();
     }
-    c.restore();
   }
 
   /** @param {CanvasRenderingContext2D} c @param {any} o @param {number} px @param {number} py @param {number} T */

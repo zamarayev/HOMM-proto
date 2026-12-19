@@ -610,5 +610,18 @@
   4. **Рекомендация:** посегментный алгоритм поверх существующего `collectRoadSegments(m, x0, y0, x1, y1)` с поворотом досок строго перпендикулярно `atan2(dy, dx)`, шириной `~0.26–0.30 T` и отступом от центров узлов (без изменений `mapgen.js`, `map.roads`, `collectRoadSegments`, Dual-Grid и `SAVE_VERSION = 4`).
   5. **Ограничения:** `.git`, Chromium/Playwright и мобильное устройство отсутствуют — браузерная и мобильная визуальная проверки не выполнялись.
 
+---
+
+## Package 3.3C4 — Bridge & Shorewalk Geometry Fix
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **Фактическая база (GitHub API):** `44199001e0afc15ffca9715d031f0b3e822867a2` (parent `01de1c82983696fb7260a45816e5012c87b61272`, SW `homm-proto-v30` → `homm-proto-v31`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C4_BRIDGE_GEOMETRY_FIX.md`](./CP_PACKAGE_3_3C4_BRIDGE_GEOMETRY_FIX.md)
+- **Ключевые изменения:**
+  1. `src/render/adventure-view.js`: добавлена чистая экспортируемая функция `collectBridgeDecks(m, x0, y0, x1, y1, precomputedSegments)` с разделением `bridge` (переправа через воду: противоположные водные стороны на орто-сегменте или обе стороны диагонали) и `shorewalk` (прибрежная гать; одноконечное касание рисует компактный настил `~0.34 T` только у водного конца). Доски в `drawRoads()` ориентированы перпендикулярно `atan2(dy, dx)` с локальным `save/try/translate/rotate/finally/restore`, шириной `0.28 T` (`bridge`) / `0.24 T` (`shorewalk`), толщиной `0.09 T` / `0.085 T`, шагом `~0.16 T` и адаптивным отступом `0.08 / 0.16 / 0.20 T` (`0` наложений на поворотах/развилках). `collectRoadSegments`, `collectRoadPlazas`, `mapgen.js`, `map.roads`, `map.terrain`, `pathfinding.js`, `SAVE_VERSION = 4` не изменены.
+  2. `sw.js`: `CACHE` поднят до `homm-proto-v31` (`ASSETS` без изменений).
+  3. `tests/bridge-geometry.test.js` (создан: 6 комплексных тестов включая SAT-проверку непересечения на `seeds = 1..100`, углы, шаг, `seed=7/1/23`, viewport, `save/restore` при ошибке); `tests/road-geometry.test.js` (`translate`/`rotate` в mock, проверка сохранности прибрежных настилов на `seed = 7` и SW `>= v30`).
+- **Проверки и Node mock:** `node --check`, `npm test` (`106/106`), `npm run lint`, `npm run build` — ОК. Выборка `seeds = 1..100`: `271 bridge`, `853 shorewalk`, `5852` доски, `0` пересечений/NaN/дубликатов. Node mock `drawRoads` (20 000 вызовов, не браузер/GPU): `seed = 7` `0.01803 → 0.01569 ms`; `seed = 1` `0.01755 → 0.02558 ms`; `seed = 23` `0.01563 → 0.02618 ms`; `seed = 3` `0.01545 → 0.02796 ms`.
+
+
 
 

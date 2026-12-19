@@ -1205,6 +1205,81 @@ function ensureTerrainCacheMap(view, m) {
   }
 }
 
+const ROAD_HALF_DIRS = Object.freeze([[1, 0], [0, 1], [1, 1], [1, -1]]);
+
+/**
+ * Чистый детерминированный сбор дорожных сегментов в координатах логической сетки.
+ * Подавляет диагональные хорды при наличии хотя бы одной ортогональной альтернативы,
+ * исключая треугольные карманы на L/T/+-стыках и перекрестья внутри 2×2.
+ * @param {{ width: number, height: number, roads?: ArrayLike<any> } | null | undefined} m
+ * @param {number} [x0] @param {number} [y0] @param {number} [x1] @param {number} [y1]
+ * @returns {Array<{ x1: number, y1: number, x2: number, y2: number }>}
+ */
+export function collectRoadSegments(m, x0 = 0, y0 = 0, x1 = (m?.width ?? 1) - 1, y1 = (m?.height ?? 1) - 1) {
+  if (!m || !m.roads || m.width <= 0 || m.height <= 0) return [];
+  const w = m.width, h = m.height, roads = m.roads;
+  const hasRoad = (x, y) => x >= 0 && y >= 0 && x < w && y < h && !!roads[y * w + x];
+  const minX = Math.max(0, Math.floor(x0) - 1);
+  const maxX = Math.min(w - 1, Math.ceil(x1) + 1);
+  const minY = Math.max(0, Math.floor(y0) - 1);
+  const maxY = Math.min(h - 1, Math.ceil(y1) + 1);
+  if (minX > maxX || minY > maxY) return [];
+
+  /** @type {Array<{ x1: number, y1: number, x2: number, y2: number }>} */
+  const segments = [];
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (!hasRoad(x, y)) continue;
+      let hasAnyNeighbor = false;
+      for (const [dx, dy] of ROAD_HALF_DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (!hasRoad(nx, ny)) continue;
+        hasAnyNeighbor = true;
+        if (dx !== 0 && dy !== 0 && (hasRoad(x + dx, y) || hasRoad(x, y + dy))) continue;
+        segments.push({ x1: x, y1: y, x2: nx, y2: ny });
+      }
+      if (!hasAnyNeighbor) {
+        let connectedBack = false;
+        for (const [dx, dy] of ROAD_HALF_DIRS) {
+          if (hasRoad(x - dx, y - dy)) { connectedBack = true; break; }
+        }
+        if (!connectedBack) segments.push({ x1: x, y1: y, x2: x, y2: y });
+      }
+    }
+  }
+  return segments;
+}
+
+/**
+ * Верхние левые углы кластеров дороги 2×2, попадающих в видимую область.
+ * Используются для бесшовного заполнения внутренней полости 2×2-площадки цветом полотна
+ * без возвращения лишних диагональных хорд.
+ * @param {{ width: number, height: number, roads?: ArrayLike<any> } | null | undefined} m
+ * @param {number} [x0] @param {number} [y0] @param {number} [x1] @param {number} [y1]
+ * @returns {Array<{ x: number, y: number }>}
+ */
+export function collectRoadPlazas(m, x0 = 0, y0 = 0, x1 = (m?.width ?? 1) - 1, y1 = (m?.height ?? 1) - 1) {
+  if (!m || !m.roads || m.width < 2 || m.height < 2) return [];
+  const w = m.width, h = m.height, roads = m.roads;
+  const hasRoad = (x, y) => x >= 0 && y >= 0 && x < w && y < h && !!roads[y * w + x];
+  const minX = Math.max(0, Math.floor(x0) - 1);
+  const maxX = Math.min(w - 2, Math.ceil(x1));
+  const minY = Math.max(0, Math.floor(y0) - 1);
+  const maxY = Math.min(h - 2, Math.ceil(y1));
+  if (minX > maxX || minY > maxY) return [];
+
+  /** @type {Array<{ x: number, y: number }>} */
+  const plazas = [];
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (hasRoad(x, y) && hasRoad(x + 1, y) && hasRoad(x, y + 1) && hasRoad(x + 1, y + 1)) {
+        plazas.push({ x, y });
+      }
+    }
+  }
+  return plazas;
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {
@@ -2002,16 +2077,15 @@ export class AdventureView {
       return false;
     };
 
+    const segments = collectRoadSegments(m, x0, y0, x1, y1);
+    const plazas = collectRoadPlazas(m, x0, y0, x1, y1);
     const traceRoadGraph = () => {
       c.beginPath();
-      for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-        if (!hasRoad(x, y)) continue;
-        const cx = x * T + T / 2 - cam.x, cy = y * T + T / 2 - cam.y;
-        c.moveTo(cx, cy); c.lineTo(cx, cy);
-        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-          if (!hasRoad(x + dx, y + dy)) continue;
-          c.moveTo(cx, cy); c.lineTo(cx + dx * T, cy + dy * T);
-        }
+      for (const s of segments) {
+        const sx = s.x1 * T + T / 2 - cam.x, sy = s.y1 * T + T / 2 - cam.y;
+        const ex = s.x2 * T + T / 2 - cam.x, ey = s.y2 * T + T / 2 - cam.y;
+        c.moveTo(sx, sy);
+        c.lineTo(ex, ey);
       }
     };
 
@@ -2031,6 +2105,14 @@ export class AdventureView {
     c.strokeStyle = '#b99d6c';
     c.lineWidth = T * 0.21;
     c.stroke();
+    // 2×2 перекрёстки-площадки: заполняем внутреннюю полость непрозрачным полотном #b99d6c,
+    // чтобы не оставалось пустого квадратного просвета и не возникало двойного наложения альфы.
+    if (plazas.length > 0) {
+      c.fillStyle = '#b99d6c';
+      for (const p of plazas) {
+        c.fillRect(p.x * T + T / 2 - cam.x, p.y * T + T / 2 - cam.y, T, T);
+      }
+    }
     // 4. Лёгкий осветлённый след по центру дороги
     c.strokeStyle = 'rgba(224, 204, 162, 0.34)';
     c.lineWidth = T * 0.10;

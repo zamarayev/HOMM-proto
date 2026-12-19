@@ -270,7 +270,8 @@ test('3.3B4-2. AdventureView: предзапечённый снег убирае
   }
 });
 
-test('3.3B4-3. sw.js использует homm-proto-v29', () => {
+test('3.3B4-3. sw.js использует homm-proto-v29 или новее', () => {
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v29';/);
+  const mCache = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(mCache && Number(mCache[1]) >= 29, 'expected SW cache version >= homm-proto-v29');
 });

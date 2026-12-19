@@ -585,3 +585,16 @@
   4. Подавление диагонали при `hasRoad(x+dx,y) || hasRoad(x,y+dy)` устраняет все треугольники и сохраняет связность на `100/100` карт (`0` разрывов) без изменения `map.roads` и A* (`stepCostBetween`). Мосты (`nearWater`, 3 горизонтальные доски независимо от направления) зафиксированы как отдельная будущая задача.
   5. **Ограничения:** `.git`, Chromium/Playwright и мобильное устройство отсутствуют — браузерная и мобильная визуальная проверка не выполнялись.
 
+---
+
+## Package 3.3C2 — Road Junction Geometry Fix
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **Фактическая база (GitHub API):** `1d0e0dc7a8aeecb4ab904b232fb1124a40be42ce` (parent `190cb0139ea54bdb857c48fc2df0750a0119d53a`, SW `homm-proto-v29` → `homm-proto-v30`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C2_ROAD_JUNCTION_FIX.md`](./CP_PACKAGE_3_3C2_ROAD_JUNCTION_FIX.md)
+- **Ключевые изменения:**
+  1. `src/render/adventure-view.js`: вынесены чистые функции `collectRoadSegments(m, x0, y0, x1, y1)` (подавление диагоналей при `hasRoad(x+dx,y) || hasRoad(x,y+dy)`, сохранение чистых диагоналей, `X` и изолированных `1×1`, `0` дубликатов, без мутации `m`) и `collectRoadPlazas(m, x0, y0, x1, y1)` (поиск `2×2`-кластеров). `drawRoads()` / `traceRoadGraph()` используют `collectRoadSegments`, а полость `2×2`-площадки заполняется непрозрачным `#b99d6c` между 3-м и 4-м `stroke()` без лишних диагоналей и двойной альфы (`0` доп. вызовов при отсутствии `2×2`). Ширины, цвета, тени, `lineCap`/`lineJoin`, порядок слоёв и мосты `nearWater` не менялись.
+  2. `sw.js`: `CACHE` поднят до `homm-proto-v30` (`ASSETS` без изменений).
+  3. `tests/road-geometry.test.js` (17 тестов: H/V/D/L/T/`+`/`X`/`2×2`/`1×1`, `createDemoMap(7)`, `seeds 1..100`, границы viewport, дубли, иммутабельность, порядок слоёв, `stepCostBetween`, `SAVE_VERSION = 4`, SW `v30`); `tests/snow-render-opt.test.js`: проверка SW `>= 29`.
+- **Проверки и Node mock:** `node --check`, `npm test` (`100/100`), `npm run lint`, `npm run build` — ОК. Node mock `drawRoads` (20 000 вызовов, не браузер/GPU): `seed = 7` `ops: 193 → 109`, `avgMs: 0.01249 → 0.01586 ms`; `seed = 3` `ops: 275 → 179`, `avgMs: 0.01259 → 0.01562 ms`. Ограничение: без браузера и телефона визуальная проверка (включая `2×2`/`3×2` площадку на `seed = 3` и углы L-поворотов) оставлена владельцу.
+
+

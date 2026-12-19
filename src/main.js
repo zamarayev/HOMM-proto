@@ -301,6 +301,11 @@ if (typeof location === 'object' && new URLSearchParams(location.search).get('tu
     .then(({ initScaleTuner }) => initScaleTuner({ onChange: requestRedraw }))
     .catch(() => {});
 }
+if (typeof location === 'object' && new URLSearchParams(location.search).get('perf') === '1') {
+  import('./render/perf-monitor.js')
+    .then(({ initPerfDiagnostics }) => initPerfDiagnostics({ view }))
+    .catch(() => {});
+}
 
 function buildEnemyArmy(monster) {
   const def = CREATURES[monster.creatureId];

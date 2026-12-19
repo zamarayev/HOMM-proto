@@ -369,6 +369,17 @@ function polyFromDualParts(parts) {
   return pts;
 }
 
+/** @type {any} */
+let _perfHook = null;
+
+/**
+ * Подключает внешний сборщик метрик (?perf=1). При null накладные расходы в горячих циклах отсутствуют.
+ * @param {any} hook
+ */
+export function setPerfHook(hook) {
+  _perfHook = hook || null;
+}
+
 /**
  * Единая геометрия Dual-Grid Marching Squares для вершины сетки (vx, vy) в [-0.5..+0.5]^2.
  * Кривые ориентированы так, что суша всегда находится справа (CW в экранных координатах),
@@ -376,6 +387,15 @@ function polyFromDualParts(parts) {
  * @param {any} m @param {number} vx @param {number} vy
  */
 export function computeDualVertexShore(m, vx, vy) {
+  if (!_perfHook) return computeDualVertexShoreRaw(m, vx, vy);
+  const t0 = performance.now();
+  const res = computeDualVertexShoreRaw(m, vx, vy);
+  _perfHook.recordShoreVertex(performance.now() - t0);
+  return res;
+}
+
+/** @param {any} m @param {number} vx @param {number} vy */
+function computeDualVertexShoreRaw(m, vx, vy) {
   if (!isMapValid(m)) return { vx, vy, bits: 0, curves: [], landPolys: [] };
   const tl = !isWaterTile(m, vx - 1, vy - 1);
   const tr = !isWaterTile(m, vx, vy - 1);
@@ -604,6 +624,16 @@ function emitNetAxisIntervals(intervals, fixedVal, vertical, outEdges) {
  * @param {any} m @param {number} x @param {number} y @param {any} [PathCtor]
  */
 export function buildCellWaterLandClip(m, x, y, PathCtor = globalThis.Path2D) {
+  if (!_perfHook) return buildCellWaterLandClipRaw(m, x, y, PathCtor);
+  const t0 = performance.now();
+  const res = buildCellWaterLandClipRaw(m, x, y, PathCtor);
+  const pathsCreated = (res.shoreLandPath ? 1 : 0) + (res.shorePath ? 1 : 0);
+  _perfHook.recordWaterLandClip(performance.now() - t0, pathsCreated, res.shoreState === 'mixed');
+  return res;
+}
+
+/** @param {any} m @param {number} x @param {number} y @param {any} [PathCtor] */
+function buildCellWaterLandClipRaw(m, x, y, PathCtor = globalThis.Path2D) {
   if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
     return { shoreState: /** @type {'water' | 'land' | 'mixed'} */ ('land'), shoreLandPolys: [], shoreLandPath: null, shorePath: null };
   }
@@ -960,6 +990,10 @@ export function computeCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
     if (path) appendMaskSubpaths(path, mask, x, y, 0);
     if (softPath) appendMaskSubpaths(softPath, mask, x, y, FEATHER_OFFSET);
     if (fringePath) appendMaskSubpaths(fringePath, mask, x, y, FRINGE_OFFSET);
+    if (_perfHook) {
+      const layerPaths = (path ? 1 : 0) + (softPath ? 1 : 0) + (fringePath ? 1 : 0);
+      if (layerPaths > 0) _perfHook.recordPathsCreated(layerPaths);
+    }
     const vx = mask.n ? x : mask.s ? x : mask.w ? x - 1 : mask.e ? x + 1 : mask.nw || mask.sw ? x - 1 : x + 1;
     const vy = mask.n ? y - 1 : mask.s ? y + 1 : mask.w || mask.e ? y : mask.nw || mask.ne ? y - 1 : y + 1;
     layers.push({
@@ -1012,6 +1046,8 @@ export class AdventureView {
     this._unbindCv = null;
     /** @type {ResizeObserver | null} */
     this._ro = null;
+    /** @type {any} */
+    this._perf = null;
     this._terrainCacheMap = null;
     this._terrainCacheTerrain = null;
     this._terrainCacheW = 0;
@@ -1024,6 +1060,7 @@ export class AdventureView {
     this.onPan = () => {};
     this._onFrame = (/** @type {number} */ now = performance.now()) => {
       this._rafId = 0;
+      if (this._perf) this._perf.recordRafExecuted();
       if (this.isHidden()) {
         this.cancelScheduledFrame();
         return;
@@ -1104,6 +1141,7 @@ export class AdventureView {
         this._ambientTimer = 0;
       }
       if (!this._rafId && typeof requestAnimationFrame === 'function') {
+        if (this._perf) this._perf.recordRafRequest();
         this._rafId = requestAnimationFrame(this._onFrame);
       }
       return;
@@ -1123,6 +1161,7 @@ export class AdventureView {
     if (nextWaitMs < Infinity && !this._rafId && !this._ambientTimer) {
       this._ambientTimer = setTimeout(() => {
         this._ambientTimer = 0;
+        if (this._perf) this._perf.recordAmbientCallback();
         if (this.isHidden()) return;
         if (!this.reducedMotion && this._hasAmbientAnim) {
           this._ambientDue = true;
@@ -1131,6 +1170,12 @@ export class AdventureView {
         this.scheduleFrame();
       }, nextWaitMs);
     }
+  }
+  /** @param {any} monitor */
+  attachPerf(monitor) {
+    this._perf = monitor || null;
+    if (monitor) setPerfHook(monitor);
+    else if (_perfHook) setPerfHook(null);
   }
   requestFrame() {
     this.dirty = true;
@@ -1157,6 +1202,10 @@ export class AdventureView {
     this._destroyed = true;
     this._ambientDue = false;
     this.cancelScheduledFrame();
+    if (this._perf) {
+      if (_perfHook === this._perf) setPerfHook(null);
+      this._perf = null;
+    }
     if (this._unbindCv) {
       this._unbindCv();
       this._unbindCv = null;
@@ -1201,6 +1250,9 @@ export class AdventureView {
     if (!entry || entry.sig !== sig) {
       entry = computeCellTransitions(m, x, y, PathCtor);
       this._terrainTransitionCache.set(idx, entry);
+      if (_perfHook) _perfHook.recordTransitionCache(false, 0);
+    } else if (_perfHook) {
+      _perfHook.recordTransitionCache(true, 0);
     }
     return entry;
   }
@@ -1693,6 +1745,9 @@ export class AdventureView {
       c.clip();
     }
 
+    if (_perfHook) {
+      _perfHook.recordVisibleVertices((vxMax - vxMin + 1) * (vyMax - vyMin + 1));
+    }
     c.beginPath();
     for (let vy = vyMin; vy <= vyMax; vy++) {
       for (let vx = vxMin; vx <= vxMax; vx++) {
@@ -1963,6 +2018,8 @@ export class AdventureView {
       this.dirty = true;
       return;
     }
+    const perf = this._perf;
+    const drawT0 = perf ? performance.now() : 0;
     if (typeof this._hasAmbientAnim === 'boolean') this._hasAmbientAnim = false;
     if (typeof this.lastAmbientTick === 'number' && this.lastAmbientTick === 0) {
       this.lastAmbientTick = now;
@@ -1973,20 +2030,41 @@ export class AdventureView {
     const x0 = Math.max(0, Math.floor(cam.x / T)), y0 = Math.max(0, Math.floor(cam.y / T));
     const x1 = Math.min(m.width - 1, Math.floor((cam.x + this.w) / T)), y1 = Math.min(m.height - 1, Math.floor((cam.y + this.h) / T));
 
+    let tSub = perf ? performance.now() : 0;
+    let visibleWaterTiles = 0;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (perf && m.terrain[y * m.width + x] === 6) visibleWaterTiles++;
       this.drawTerrainTile(c, m, x, y, x * T - cam.x, y * T - cam.y, T);
+    }
+    if (perf) {
+      perf.recordSubsystem('terrain', performance.now() - tSub);
+      tSub = performance.now();
     }
 
     this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);
+    if (perf) {
+      perf.recordSubsystem('shorelineDraw', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
+    if (perf) {
+      perf.recordSubsystem('grid', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     this.drawRoads(c, m, x0, y0, x1, y1, T, cam);
+    if (perf) {
+      perf.recordSubsystem('roads', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     // Объекты карты: ресурсы, шахты, отряды, города
+    let visibleObjects = 0;
     for (const o of m.objects) {
       const margin = o.type === 'town' ? 2 : 1;
       if (o.x < x0 - margin || o.x > x1 + margin || o.y < y0 - 1 || o.y > y1 + margin) continue;
+      if (perf) visibleObjects++;
       const px = o.x * T - cam.x, py = o.y * T - cam.y;
       const phase = this.animTime + o.x * 0.7 + o.y * 0.5;
       if (o.type === 'resource') {
@@ -2000,6 +2078,10 @@ export class AdventureView {
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
         drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
       }
+    }
+    if (perf) {
+      perf.recordSubsystem('objects', performance.now() - tSub);
+      tSub = performance.now();
     }
 
     // Подсветка выбранного контекста (герой или замок)
@@ -2017,8 +2099,16 @@ export class AdventureView {
         c.restore();
       }
     }
+    if (perf && this.selection) {
+      perf.recordSubsystem('selection', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     this.drawPath(c, m, T, cam);
+    if (perf && this.path?.tiles?.length) {
+      perf.recordSubsystem('path', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     // Герои
     for (const h of st.heroes) {
@@ -2026,10 +2116,35 @@ export class AdventureView {
       const phase = this.heroMoving ? this.animTime * 4 : 0;
       drawHeroSprite(c, cx, cy, T, this.heroFacing, ownerFlagColor(h.owner), phase, h.gender);
     }
+    if (perf) {
+      perf.recordSubsystem('heroes', performance.now() - tSub);
+      tSub = performance.now();
+    }
 
     this.drawPopups(c, T, cam, now);
+    if (perf && this.popups.length) {
+      perf.recordSubsystem('popups', performance.now() - tSub);
+      tSub = performance.now();
+    }
     if (this.debugTap && this.debugMarker && now < this.debugMarker.until) {
       this.drawDebugTap(c, T, cam, this.debugMarker);
+      if (perf) perf.recordSubsystem('debugTap', performance.now() - tSub);
+    }
+    if (perf) {
+      const visibleTiles = Math.max(0, x1 - x0 + 1) * Math.max(0, y1 - y0 + 1);
+      perf.endFrame(now, performance.now() - drawT0, {
+        mapWidth: m.width,
+        mapHeight: m.height,
+        visibleTiles,
+        visibleWaterTiles,
+        visibleObjects,
+        canvasWidth: this.cv.width,
+        canvasHeight: this.cv.height,
+        cssWidth: this.w,
+        cssHeight: this.h,
+        zoomTile: T,
+        dpr: this.dpr
+      });
     }
   }
 

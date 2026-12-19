@@ -365,7 +365,7 @@
     - Final Verification.
     - Очистку Canvas event listeners при `destroy()`.
     - Защиту `resize()` после `destroy()`.
-- **Package 3.3B1-P2:** `NOT_STARTED`
+- **Package 3.3B1-P2:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца)
 - **Package 3.3B1-P3:** `NOT_STARTED`
 - **Package 3.3B1-P4:** `NOT_STARTED`
 - **Package 3.3B1-P5:** `NOT_STARTED`
@@ -403,6 +403,45 @@
 - Chromium / Playwright отсутствовали в локальном окружении.
 - Реальный FPS и GPU-профиль на телефоне не измерялись.
 - Node-тесты подтверждают логику планировщика, но не реальную визуальную плавность.
+
+---
+
+## CP-B3.1B / Package 3.3B1-P2 — Real Performance Diagnostics
+
+### 1. Статус
+- **Package 3.3B1-P2:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца на реальном устройстве)
+- **Package 3.3B1-P3:** `NOT_STARTED`
+- **Package 3.3B1-P4:** `NOT_STARTED`
+- **Package 3.3B1-P5:** `NOT_STARTED`
+
+### 2. Состав диагностической системы
+- **`src/render/perf-monitor.js` (подключается лениво только при `?perf=1`):**
+  - Ограниченные кольцевые буферы (`Float64Array`, `DEFAULT_SAMPLE_LIMIT = 240`) для `frameTime` и `drawTime`, расчёт `avg`, `p95`, `max`, `FPS` (текущий и средний) и `drawsPerSec`.
+  - Раздельный учёт 6 режимов измерения: `idle`, `camera`, `zoom`, `water`, `land`, `objects` (ручные интервалы записи `10 с` / `15 с`, без автоматического перемещения камеры и без постоянных фоновых таймеров).
+  - Сбор метрик подсистем (`terrain`, `shoreGeometry`, `shorelineDraw`, `grid`, `roads`, `objects`, `selection`, `path`, `heroes`, `popups`, `debugTap`), счётчиков береговой геометрии (`computeDualVertexShore`, `buildCellWaterLandClip`, `visibleVertices`, `mixedShoreCells`, `pathsCreated`, `transitionCacheHits`/`Misses`), планировщика (`rafRequested`, `rafExecuted`, `ambientCallbacks`) и видимой области (`visibleTiles`, `visibleWaterTiles`, `visibleObjects`, `canvasWidth/Height`, `zoomTile`, `dpr`).
+  - Компактная сворачиваемая мобильная панель поверх игры (обновляется не чаще 1 раза в `400 мс` по событию кадра, без влияния на `drawTime`), кнопки `Copy Report` (с fallback через `<textarea>`) и `Download JSON`.
+- **Точечные zero-overhead точки подключения (`src/render/adventure-view.js`, `src/main.js`):**
+  - Без `?perf=1` модуль не загружается, `this._perf === null` и `_perfHook === null`, вызовы `performance.now()` внутри `draw()` и горячих циклов не выполняются.
+  - Игровая механика, `SAVE_VERSION`, `mapgen`, pathfinding, `m.roads`, `drawShorelines`, `computeDualVertexShore`, атласы и `sw.js` не изменялись.
+
+### 3. Изменённые файлы
+- `src/render/perf-monitor.js` *(новый файл)*
+- `src/render/adventure-view.js`
+- `src/main.js`
+- `tests/perf-monitor.test.js` *(новый файл)*
+- `docs/CP_PROGRESS.md`
+
+### 4. Результаты проверок
+- `node --check src/render/perf-monitor.js src/render/adventure-view.js src/main.js tests/perf-monitor.test.js` — без ошибок.
+- `node --test tests/perf-monitor.test.js` — `7/7` тестов пройдены.
+- `npm test` — `72/72` тестов пройдены.
+- `npm run lint`, `npm run build`, `compile_applet`, `lint_applet` — без ошибок.
+
+### 5. Ограничения измерений
+- Реальный браузерный/мобильный прогон в окружении AI Studio не выполнялся (Chromium/Playwright отсутствуют); реальные FPS и GPU-профиль на телефоне подлежат замеру владельцем через `?perf=1`.
+- `drawTimeMs` отражает только CPU-время выполнения `AdventureView.draw()` через `performance.now()`, без времени GPU-композитинга и драйвера.
+- `sw.js` не менялся (`homm-proto-v27`); при установленном ранее Service Worker на телефоне для подхвата обновлённых JS-модулей может потребоваться обновление кэша/перезагрузка.
+
 
 
 

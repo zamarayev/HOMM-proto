@@ -381,13 +381,15 @@
 - `tests/frame-scheduling.test.js`
 - `docs/CP_PROGRESS.md`
 
-### 4. Результаты проверок (включая Review Fix)
+### 4. Результаты проверок (включая Review Fix и Final Pre-Push Verification)
+- В финальном аудите исправлено снятие canvas-слушателей (`pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `wheel` через `_unbindCv`), сброс `_ambientDue` в `destroy()` и ранняя проверка `if (this._destroyed) return;` в `resize()`.
 - `node --check src/render/adventure-view.js src/main.js tests/frame-scheduling.test.js` — без ошибок.
-- `node --test tests/frame-scheduling.test.js` — `15/15` тестов пройдены (включая 4 дополнительных review-fix проверки: `resize()` при воде/`heroMoving`/RAF, отмена `_ambientTimer` при событии и уходе на сушу, повторные `suspend`/`resume` + `resize`/`visibilitychange`, завершение `debugMarker` 3000 мс и `popups` при `reducedMotion`).
-- `npm test` — `64/64` тестов пройдены.
+- `node --test tests/frame-scheduling.test.js` — `16/16` тестов пройдены (включая тест 19 на полное снятие RAF, таймера, `visibilitychange`, `ResizeObserver` и canvas-слушателей при `destroy()`).
+- `npm test` — `65/65` тестов пройдены.
 - `npm run lint`, `npm run build`, `compile_applet`, `lint_applet` — без ошибок.
 
 ### 5. Известные ограничения
-- Живой браузерный прогон (DevTools FPS / Playwright) и замеры реального времени отрисовки/GPU в браузере в этом локальном окружении не проводились; поведение планировщика и отсутствие холостых `draw()`/`RAF` подтверждено детерминированными Node-тестами и симуляцией.
+- Живой браузерный прогон (DevTools FPS / Playwright) и замеры реального времени отрисовки/GPU в браузере в этом локальном окружении не проводились (Playwright/Chromium отсутствуют); поведение планировщика и отсутствие холостых `draw()`/`RAF` подтверждено детерминированными Node-тестами и симуляцией.
+
 
 

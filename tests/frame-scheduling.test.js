@@ -43,8 +43,14 @@ function createCanvasMock({ w = 390, h = 700, hidden = false } = {}) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
     emit(type, ev) {
-      for (const fn of listeners.get(type) ?? []) fn(ev);
+      for (const fn of [...(listeners.get(type) ?? [])]) fn(ev);
     },
     getBoundingClientRect() {
       return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
@@ -743,4 +749,57 @@ test('18. Review-fix: завершение debugMarker через 3000 мс и p
     view.destroy();
   }, { reducedMotion: true });
 });
+
+test('19. Final verification: destroy() при активных задачах отменяет RAF, timer, visibilitychange, ResizeObserver и слушатели canvas', () => {
+  const savedRO = globalThis.ResizeObserver;
+  let roDisconnected = false;
+  globalThis.ResizeObserver = class MockResizeObserver {
+    constructor(cb) { this.cb = cb; }
+    observe() {}
+    disconnect() { roDisconnected = true; }
+  };
+  try {
+    withMockEnv((env) => {
+      const cv = createCanvasMock({ w: 300, h: 300 });
+      const st = makeDryState({ w: 16, h: 16 });
+      for (let y = 1; y <= 5; y++) for (let x = 1; x <= 5; x++) st.map.terrain[y * 16 + x] = 6;
+      const view = new AdventureView(cv, () => st);
+      env.stepRaf(16);
+      const spy = instrumentDraw(view);
+
+      // Активны ambient timer и отложенный RAF
+      assert.equal(env.timers.size, 1);
+      view.setHeroMoving(true);
+      assert.equal(env.rafs.size, 1);
+
+      view.destroy();
+
+      assert.equal(env.rafs.size, 0);
+      assert.equal(env.timers.size, 0);
+      assert.equal(roDisconnected, true);
+      for (const list of cv.listeners.values()) {
+        assert.equal(list.length, 0);
+      }
+
+      // После destroy() ни один внешний вызов не планирует кадры и не меняет размеры canvas
+      const wBefore = view.w;
+      const hBefore = view.h;
+      cv.clientWidth = 800;
+      cv.clientHeight = 600;
+      view.resize();
+      view.requestFrame();
+      view.resume();
+      env.doc.emit('visibilitychange');
+      env.advanceTime(2000);
+      assert.equal(view.w, wBefore);
+      assert.equal(view.h, hBefore);
+      assert.equal(env.rafs.size, 0);
+      assert.equal(env.timers.size, 0);
+      assert.equal(spy.count, 0);
+    });
+  } finally {
+    globalThis.ResizeObserver = savedRO;
+  }
+});
+
 

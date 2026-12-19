@@ -1008,6 +1008,8 @@ export class AdventureView {
     this._destroyed = false;
     /** @type {(() => void) | null} */
     this._onVisibilityChange = null;
+    /** @type {(() => void) | null} */
+    this._unbindCv = null;
     /** @type {ResizeObserver | null} */
     this._ro = null;
     this._terrainCacheMap = null;
@@ -1153,7 +1155,12 @@ export class AdventureView {
   }
   destroy() {
     this._destroyed = true;
+    this._ambientDue = false;
     this.cancelScheduledFrame();
+    if (this._unbindCv) {
+      this._unbindCv();
+      this._unbindCv = null;
+    }
     if (this._onVisibilityChange && typeof document === 'object' && document !== null && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', this._onVisibilityChange);
       this._onVisibilityChange = null;
@@ -1207,6 +1214,7 @@ export class AdventureView {
     return { minTile, maxTile };
   }
   resize() {
+    if (this._destroyed) return;
     const w = this.cv.clientWidth;
     const h = this.cv.clientHeight;
     if (w <= 0 || h <= 0) {
@@ -1300,7 +1308,7 @@ export class AdventureView {
     let pinching = false;
     let lastPinchDist = 0;
 
-    cv.addEventListener('pointerdown', e => {
+    const onPointerDown = (/** @type {PointerEvent} */ e) => {
       try { cv.setPointerCapture(e.pointerId); } catch {}
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
@@ -1315,9 +1323,10 @@ export class AdventureView {
         const pts = [...pointers.values()];
         lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       }
-    });
+    };
+    cv.addEventListener('pointerdown', onPointerDown);
 
-    cv.addEventListener('pointermove', e => {
+    const onPointerMove = (/** @type {PointerEvent} */ e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size >= 2) {
@@ -1342,7 +1351,8 @@ export class AdventureView {
         this.onPan();
       }
       if (drag) { this.cam.x = down.cx - dx; this.cam.y = down.cy - dy; this.clamp(); this.requestFrame(); }
-    });
+    };
+    cv.addEventListener('pointermove', onPointerMove);
 
     const onEnd = (/** @type {PointerEvent} */ e) => {
       const wasTap = e.type === 'pointerup' && !drag && !pinching && pointers.size === 1 && !!down;
@@ -1376,7 +1386,7 @@ export class AdventureView {
     cv.addEventListener('pointerup', onEnd);
     cv.addEventListener('pointercancel', onEnd);
 
-    cv.addEventListener('wheel', e => {
+    const onWheel = (/** @type {WheelEvent} */ e) => {
       e.preventDefault();
       const r = cv.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
@@ -1385,7 +1395,17 @@ export class AdventureView {
       const my = (e.clientY - r.top) * (this.h / r.height);
       this.setZoomAt(this.tile * factor, mx, my);
       this.onPan();
-    }, { passive: false });
+    };
+    cv.addEventListener('wheel', onWheel, { passive: false });
+
+    this._unbindCv = () => {
+      if (typeof cv.removeEventListener !== 'function') return;
+      cv.removeEventListener('pointerdown', onPointerDown);
+      cv.removeEventListener('pointermove', onPointerMove);
+      cv.removeEventListener('pointerup', onEnd);
+      cv.removeEventListener('pointercancel', onEnd);
+      cv.removeEventListener('wheel', onWheel);
+    };
 
     if (!this._onVisibilityChange && typeof document === 'object' && document !== null && typeof document.addEventListener === 'function') {
       this._onVisibilityChange = () => {

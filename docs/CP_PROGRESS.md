@@ -571,3 +571,17 @@
   2. `src/render/adventure-view.js`: `_snowTintCache` (очищается в `destroy()`); `drawBiomeBase`, `layer.path` и `layer.softPath` используют запечённый снег (устранено `+3.4..+3.5 L` расхождение кромки `softPath` и `multiply`-проходы); безусловный фоновый `fillRect` в `drawBiomeBase` выполняется только при `!tileDrawnFromAtlas` (все 28 кадров `terrain_expansion.png` и 5 `tile.*` кадров `tiles.png` проверены: `minAlpha = 255`).
   3. `sw.js`: `CACHE` поднят до `homm-proto-v29`; `tests/snow-render-opt.test.js` добавлен (`83/83` тестов пройдены, `lint`, `build` — ОК).
 - **Node mock (`createDemoMap(7)`, `390×700`, `DPR=2`, `T=48`):** `SNOW`: `multiplyOps 70 → 0`, `fillRect 239 → 29` (`terrain: 0`), `save/restore 335 → 296`, `clip 238 → 199`; `LAND`: `multiplyOps 47 → 0`, `fillRect 201 → 19` (`terrain: 0`); `LAKE`: `fillRect 199 → 24` (`terrain: 0`, `baked: 0`). Ограничение: без браузера и телефона pixel-diff, Skia/GPU-время и zoom-out (`T=24`) не проверялись.
+
+---
+
+## Package 3.3C1 — Road Junction Geometry Audit (READ-ONLY)
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; исходный код, тесты и `sw.js` не изменялись; без `git commit` и `git push`).
+- **Проверенная база (GitHub API):** `190cb0139ea54bdb857c48fc2df0750a0119d53a` (parent `40f64d3d767168440c88bffafdeb13181249b5ce`, SW `homm-proto-v29`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C1_ROAD_JUNCTION_AUDIT.md`](./CP_PACKAGE_3_3C1_ROAD_JUNCTION_AUDIT.md)
+- **Ключевые выводы:**
+  1. Дороги полностью процедурные (`AdventureView.drawRoads` / `traceRoadGraph`, `src/render/adventure-view.js:1995-2053`); дорожных спрайтов в `ASSET_MAP` нет, поэтому ошибки атласа/поворотов/inset исключены.
+  2. **Подтверждённая первопричина треугольников и «кривых» стыков:** `traceRoadGraph()` безусловно рисует диагональное ребро `(x,y) → (x+dx,y+dy)` для всех 4 направлений `[[1,0],[0,1],[1,1],[1,-1]]`, не подавляя его при наличии ортогонального соседа `(x+dx,y)` или `(x,y+dy)`. На L/T/4-way узлах и `2×2` кластерах это замыкает прямоугольные треугольники `K3` с пустым карманом земли внутри (`r ≈ 0.2929 T`, при `T = 48` до тени `~5.90 px`, до полотна `~9.02 px`).
+  3. **Диагностика `createDemoMap` (Node):** на `seed = 7` (узел `mid = (15,11)`) образуются 2 замкнутых треугольника `{(13,10),(14,10),(14,11)}` и `{(14,10),(14,11),(15,11)}` с избыточными диагоналями `(13,10)→(14,11)` и `(14,10)→(15,11)`; по `seeds = 1..100` треугольники встречаются в `94/100` карт (`2×2` перекрестья `X` — в `2/100`, максимум `8` треугольников на `seed = 3`).
+  4. Подавление диагонали при `hasRoad(x+dx,y) || hasRoad(x,y+dy)` устраняет все треугольники и сохраняет связность на `100/100` карт (`0` разрывов) без изменения `map.roads` и A* (`stepCostBetween`). Мосты (`nearWater`, 3 горизонтальные доски независимо от направления) зафиксированы как отдельная будущая задача.
+  5. **Ограничения:** `.git`, Chromium/Playwright и мобильное устройство отсутствуют — браузерная и мобильная визуальная проверка не выполнялись.
+

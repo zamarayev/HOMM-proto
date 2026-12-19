@@ -357,8 +357,18 @@
 ## CP-B3.1B / Package 3.3B1-P1 — Frame Scheduling & Idle Rendering
 
 ### 1. Статус
-- **Package 3.3B1-P1:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки владельца; включает **Review Fix: Scheduler Edge Cases**)
-- **Package 3.3B1-P2..P5:** `NOT_STARTED`
+- **Package 3.3B1-P1:** `PUBLISHED` (commit `7358a278f4f927a2da5d8221b6ad1bf750694cc5`, `"fix(render): improve resource cleanup and lifecycle management in AdventureView"`)
+  - Включает:
+    - Event-driven RAF scheduler.
+    - Idle rendering и ambient timer.
+    - Review Fix: scheduler edge cases.
+    - Final Verification.
+    - Очистку Canvas event listeners при `destroy()`.
+    - Защиту `resize()` после `destroy()`.
+- **Package 3.3B1-P2:** `NOT_STARTED`
+- **Package 3.3B1-P3:** `NOT_STARTED`
+- **Package 3.3B1-P4:** `NOT_STARTED`
+- **Package 3.3B1-P5:** `NOT_STARTED`
 
 ### 2. Что исправлено
 - **Событийное планирование кадров и единый `resize()` (`src/render/adventure-view.js`):**
@@ -389,7 +399,11 @@
 - `npm run lint`, `npm run build`, `compile_applet`, `lint_applet` — без ошибок.
 
 ### 5. Известные ограничения
-- Живой браузерный прогон (DevTools FPS / Playwright) и замеры реального времени отрисовки/GPU в браузере в этом локальном окружении не проводились (Playwright/Chromium отсутствуют); поведение планировщика и отсутствие холостых `draw()`/`RAF` подтверждено детерминированными Node-тестами и симуляцией.
+- Реальный браузерный прогон не выполнялся.
+- Chromium / Playwright отсутствовали в локальном окружении.
+- Реальный FPS и GPU-профиль на телефоне не измерялись.
+- Node-тесты подтверждают логику планировщика, но не реальную визуальную плавность.
+
 
 
 

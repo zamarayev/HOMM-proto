@@ -560,3 +560,14 @@
   3. На сцене `SNOW (24,16)` Package 3.3B2-Fix оставил неизменными `238 clip`, `333 drawImage`, `239 fillRect` (из них `135` полностью перекрываются непрозрачным атласом), `70 multiply`-проходов, `109` `alpha < 1` отрисовок и `1926 pathSegs` (`460 clip`, `760 drawImage`, `501 fillRect` при `T=24`).
   4. Ограничения: Chromium/Playwright и мобильное устройство отсутствуют — Skia/GPU-время, реальный FPS и браузерный рендер не проверялись.
 
+---
+
+## Package 3.3B4 — Snow Rendering Optimization & Visual Consistency
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **База (GitHub API):** `40f64d3d767168440c88bffafdeb13181249b5ce` (SW `homm-proto-v28` → `homm-proto-v29`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3B4_SNOW_RENDERING_OPTIMIZATION.md`](./CP_PACKAGE_3_3B4_SNOW_RENDERING_OPTIMIZATION.md)
+- **Ключевые изменения:**
+  1. `src/render/assets.js`: добавлены `SNOW_TINT_COLOR = '#d8e7f4'`, ограниченный `createTintedTileCache(8)` (точное Canvas2D `multiply`-запекание без мутации атласа, освобождение буферов в `clear()`, безопасный fallback при отсутствии Canvas) и метод `drawSnowTinted` в `prepareTerrainAtlasFrame(biomeKeys, snowTintCache)`.
+  2. `src/render/adventure-view.js`: `_snowTintCache` (очищается в `destroy()`); `drawBiomeBase`, `layer.path` и `layer.softPath` используют запечённый снег (устранено `+3.4..+3.5 L` расхождение кромки `softPath` и `multiply`-проходы); безусловный фоновый `fillRect` в `drawBiomeBase` выполняется только при `!tileDrawnFromAtlas` (все 28 кадров `terrain_expansion.png` и 5 `tile.*` кадров `tiles.png` проверены: `minAlpha = 255`).
+  3. `sw.js`: `CACHE` поднят до `homm-proto-v29`; `tests/snow-render-opt.test.js` добавлен (`83/83` тестов пройдены, `lint`, `build` — ОК).
+- **Node mock (`createDemoMap(7)`, `390×700`, `DPR=2`, `T=48`):** `SNOW`: `multiplyOps 70 → 0`, `fillRect 239 → 29` (`terrain: 0`), `save/restore 335 → 296`, `clip 238 → 199`; `LAND`: `multiplyOps 47 → 0`, `fillRect 201 → 19` (`terrain: 0`); `LAKE`: `fillRect 199 → 24` (`terrain: 0`, `baked: 0`). Ограничение: без браузера и телефона pixel-diff, Skia/GPU-время и zoom-out (`T=24`) не проверялись.

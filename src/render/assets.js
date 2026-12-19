@@ -24,6 +24,101 @@ const readyListeners = [];
 
 const TERRAIN_VARIANT_RE = /^tile\.(grass|dirt|sand|snow|swamp|rough|water)\.\d+$/;
 
+export const SNOW_TINT_COLOR = '#d8e7f4';
+
+/**
+ * Создаёт ограниченное хранилище предзапечённых Canvas-вариантов тайлов
+ * с точным Canvas2D multiply-композитингом (без мутации исходного атласа).
+ * При отсутствии поддержки Canvas в среде возвращает null на getOrCreate.
+ * @param {number} [maxEntries=8]
+ */
+export function createTintedTileCache(maxEntries = 8) {
+  const limit = Math.max(1, maxEntries | 0);
+  /** @type {Map<string, { img: any, sx: number, sy: number, sw: number, sh: number, tint: string, canvas: HTMLCanvasElement }>} */
+  const map = new Map();
+
+  const releaseCanvas = (/** @type {any} */ cv) => {
+    if (!cv) return;
+    try {
+      cv.width = 0;
+      cv.height = 0;
+    } catch {
+      // ignore read-only mock canvas
+    }
+  };
+
+  return {
+    get size() {
+      return map.size;
+    },
+    /**
+     * @param {string} key
+     * @param {{ img: any, src: { x: number, y: number, w: number, h: number } }} slot
+     * @param {string} tintColor
+     * @returns {HTMLCanvasElement | null}
+     */
+    getOrCreate(key, slot, tintColor) {
+      if (!slot || !slot.img || !slot.src) return null;
+      const { x: sx, y: sy, w: sw, h: sh } = slot.src;
+      if (!(sw > 0) || !(sh > 0)) return null;
+
+      const existing = map.get(key);
+      if (
+        existing
+        && existing.img === slot.img
+        && existing.sx === sx
+        && existing.sy === sy
+        && existing.sw === sw
+        && existing.sh === sh
+        && existing.tint === tintColor
+      ) {
+        return existing.canvas;
+      }
+
+      if (typeof document !== 'object' || document === null || typeof document.createElement !== 'function') {
+        return null;
+      }
+
+      try {
+        const cv = document.createElement('canvas');
+        if (!cv || typeof cv.getContext !== 'function') return null;
+        cv.width = sw;
+        cv.height = sh;
+        const off = cv.getContext('2d');
+        if (!off || typeof off.drawImage !== 'function' || typeof off.fillRect !== 'function') {
+          releaseCanvas(cv);
+          return null;
+        }
+        off.drawImage(slot.img, sx, sy, sw, sh, 0, 0, sw, sh);
+        off.globalCompositeOperation = 'multiply';
+        off.fillStyle = tintColor;
+        off.fillRect(0, 0, sw, sh);
+        off.globalCompositeOperation = 'source-over';
+
+        if (existing) {
+          releaseCanvas(existing.canvas);
+          map.delete(key);
+        } else if (map.size >= limit) {
+          const oldestKey = map.keys().next().value;
+          if (oldestKey !== undefined) {
+            const oldest = map.get(oldestKey);
+            if (oldest) releaseCanvas(oldest.canvas);
+            map.delete(oldestKey);
+          }
+        }
+        map.set(key, { img: slot.img, sx, sy, sw, sh, tint: tintColor, canvas: cv });
+        return cv;
+      } catch {
+        return null;
+      }
+    },
+    clear() {
+      for (const entry of map.values()) releaseCanvas(entry.canvas);
+      map.clear();
+    }
+  };
+}
+
 /** @type {Map<string, boolean>} */
 const terrainVariantKeyCache = new Map();
 
@@ -235,8 +330,9 @@ export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
  * проверяет готовность terrain_expansion и tiles ровно один раз за кадр
  * и предразрешает прямоугольники выборки без regex и повторных вызовов getAtlas/ensureAtlasMeta.
  * @param {readonly string[]} biomeKeys
+ * @param {ReturnType<typeof createTintedTileCache> | null} [snowTintCache=null]
  */
-export function prepareTerrainAtlasFrame(biomeKeys) {
+export function prepareTerrainAtlasFrame(biomeKeys, snowTintCache = null) {
   const metaState = ensureAtlasMeta(TERRAIN_EXPANSION_ATLAS);
   const expAtlas = getAtlas(TERRAIN_EXPANSION_ATLAS);
   const expReady = metaState.status === 'ready'
@@ -253,6 +349,7 @@ export function prepareTerrainAtlasFrame(biomeKeys) {
   const tilesW = tilesImg ? tilesImg.naturalWidth : 0;
   const tilesH = tilesImg ? tilesImg.naturalHeight : 0;
 
+  const snowTid = biomeKeys.indexOf('snow');
   /** @type {Array<Array<{ img: HTMLImageElement, src: { x: number, y: number, w: number, h: number } } | null>>} */
   const byTidVariant = new Array(biomeKeys.length);
   for (let tid = 0; tid < biomeKeys.length; tid++) {
@@ -294,6 +391,26 @@ export function prepareTerrainAtlasFrame(biomeKeys) {
       if (!slot) return false;
       const src = slot.src;
       c.drawImage(slot.img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
+      return true;
+    },
+    /**
+     * Отрисовывает предзапечённый вариант снега с multiply #d8e7f4 без переключения blend-режима.
+     * Возвращает false при недоступности оффскрин-канваса или атласа (вызывающий код использует fallback).
+     * @param {CanvasRenderingContext2D} c
+     * @param {number} variant
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     * @returns {boolean}
+     */
+    drawSnowTinted(c, variant, dx, dy, dw, dh) {
+      if (!snowTintCache || snowTid < 0) return false;
+      const row = byTidVariant[snowTid];
+      const v = variant & 3;
+      const slot = row ? row[v] : null;
+      if (!slot) return false;
+      const cacheKey = (expImg && slot.img === expImg) ? `exp:${v}` : 'fb';
+      const tinted = snowTintCache.getOrCreate(cacheKey, slot, SNOW_TINT_COLOR);
+      if (!tinted) return false;
+      c.drawImage(tinted, 0, 0, tinted.width, tinted.height, dx, dy, dw, dh);
       return true;
     }
   };

@@ -374,5 +374,6 @@ test('3.3B2-Fix: drawShorelines не вызывает computeDualVertexShore н�
   assert.ok(body.includes('computeDualVertexCurves('));
 
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v28';/);
+  const mCache = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(mCache && Number(mCache[1]) >= 28, 'expected SW cache version >= homm-proto-v28');
 });

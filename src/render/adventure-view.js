@@ -3,7 +3,7 @@
 // спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
 import { getTerrainTileKey } from '../data/assetMap.js';
-import { drawTileAsset, prepareTerrainAtlasFrame } from './assets.js';
+import { SNOW_TINT_COLOR, createTintedTileCache, drawTileAsset, prepareTerrainAtlasFrame } from './assets.js';
 import {
   drawHeroSprite,
   drawMineSprite,
@@ -885,9 +885,15 @@ function drawTerrainLayersHelper(c, layers, startIdx, px, py, T, tileCtx = null)
       if (!hoistTransform) { c.translate(px, py); c.scale(T, T); }
       c.clip(layer.softPath, 'nonzero');
       c.globalAlpha = layer.softAlpha;
-      const softDrawn = tileCtx
-        ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
-        : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+      let softDrawn = false;
+      if (layer.tid === 3 && tileCtx && typeof tileCtx.drawSnowTinted === 'function') {
+        softDrawn = tileCtx.drawSnowTinted(c, layer.variant, 0, 0, bleed, bleed);
+      }
+      if (!softDrawn) {
+        softDrawn = tileCtx
+          ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
+          : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+      }
       if (!softDrawn) {
         c.fillStyle = fbColor;
         c.fillRect(0, 0, bleed, bleed);
@@ -897,16 +903,24 @@ function drawTerrainLayersHelper(c, layers, startIdx, px, py, T, tileCtx = null)
     c.save();
     if (!hoistTransform) { c.translate(px, py); c.scale(T, T); }
     c.clip(layer.path, 'nonzero');
-    const drawn = tileCtx
-      ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
-      : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+    let snowTinted = false;
+    let drawn = false;
+    if (layer.tid === 3 && tileCtx && typeof tileCtx.drawSnowTinted === 'function') {
+      snowTinted = tileCtx.drawSnowTinted(c, layer.variant, 0, 0, bleed, bleed);
+      drawn = snowTinted;
+    }
+    if (!drawn) {
+      drawn = tileCtx
+        ? tileCtx.drawBiome(c, layer.tid, layer.variant, 0, 0, bleed, bleed)
+        : (drawTileAsset(c, tKey, 0, 0, bleed, bleed) || drawTileAsset(c, fbKey, 0, 0, bleed, bleed));
+    }
     if (!drawn) {
       c.fillStyle = fbColor;
       c.fillRect(0, 0, bleed, bleed);
     }
-    if (layer.tid === 3) {
+    if (layer.tid === 3 && !snowTinted) {
       c.globalCompositeOperation = 'multiply';
-      c.fillStyle = '#d8e7f4';
+      c.fillStyle = SNOW_TINT_COLOR;
       c.fillRect(0, 0, bleed, bleed);
     }
     c.restore();
@@ -1229,6 +1243,7 @@ export class AdventureView {
     this._terrainTransitionCache = new Map();
     /** @type {Map<number, { bits: number, curves: ReadonlyArray<any> }>} */
     this._shoreVertexCache = new Map();
+    this._snowTintCache = createTintedTileCache(8);
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
@@ -1394,6 +1409,7 @@ export class AdventureView {
       this._ro = null;
     }
     this.invalidateTerrainCache();
+    if (this._snowTintCache) this._snowTintCache.clear();
   }
   invalidateTerrainCache() {
     this._terrainCacheMap = null;
@@ -1674,15 +1690,22 @@ export class AdventureView {
     const h = tileHash(x, y);
     const s = T / 48;
 
-    c.fillStyle = TERRAIN_COLORS[safeTid];
-    c.fillRect(px, py, T + 0.8, T + 0.8);
-
-    const tileDrawnFromAtlas = tileCtx
-      ? tileCtx.drawBiome(c, safeTid, v, px, py, T + 0.6, T + 0.6)
-      : (drawTileAsset(c, TERRAIN_TILE_KEYS[safeTid][v], px, py, T + 0.6, T + 0.6)
-        || drawTileAsset(c, TERRAIN_FALLBACK_KEYS[safeTid], px, py, T + 0.6, T + 0.6));
+    let snowTinted = false;
+    let tileDrawnFromAtlas = false;
+    if (tid === 3 && tileCtx && typeof tileCtx.drawSnowTinted === 'function') {
+      snowTinted = tileCtx.drawSnowTinted(c, v, px, py, T + 0.6, T + 0.6);
+      tileDrawnFromAtlas = snowTinted;
+    }
+    if (!tileDrawnFromAtlas) {
+      tileDrawnFromAtlas = tileCtx
+        ? tileCtx.drawBiome(c, safeTid, v, px, py, T + 0.6, T + 0.6)
+        : (drawTileAsset(c, TERRAIN_TILE_KEYS[safeTid][v], px, py, T + 0.6, T + 0.6)
+          || drawTileAsset(c, TERRAIN_FALLBACK_KEYS[safeTid], px, py, T + 0.6, T + 0.6));
+    }
 
     if (!tileDrawnFromAtlas) {
+      c.fillStyle = TERRAIN_COLORS[safeTid];
+      c.fillRect(px, py, T + 0.8, T + 0.8);
       if (tid === 0) {
         c.fillStyle = (h & 1) ? 'rgba(130, 195, 85, 0.16)' : 'rgba(20, 45, 15, 0.12)';
         c.beginPath();
@@ -1751,13 +1774,13 @@ export class AdventureView {
       }
     }
 
-    if (tid === 3) {
+    if (tid === 3 && !snowTinted) {
       c.save();
       c.beginPath();
       c.rect(px, py, T + 0.8, T + 0.8);
       c.clip();
       c.globalCompositeOperation = 'multiply';
-      c.fillStyle = '#d8e7f4';
+      c.fillStyle = SNOW_TINT_COLOR;
       c.fillRect(px, py, T + 0.8, T + 0.8);
       c.restore();
     }
@@ -2161,7 +2184,7 @@ export class AdventureView {
     const x1 = Math.min(m.width - 1, Math.floor((cam.x + this.w) / T)), y1 = Math.min(m.height - 1, Math.floor((cam.y + this.h) / T));
 
     let tSub = perf ? performance.now() : 0;
-    const tileCtx = prepareTerrainAtlasFrame(TERRAIN_BIOME_KEYS);
+    const tileCtx = prepareTerrainAtlasFrame(TERRAIN_BIOME_KEYS, this._snowTintCache);
     let visibleWaterTiles = 0;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (perf && m.terrain[y * m.width + x] === 6) visibleWaterTiles++;

@@ -389,40 +389,24 @@ export function setPerfHook(hook) {
   _perfHook = hook || null;
 }
 
-/**
- * Единая геометрия Dual-Grid Marching Squares для вершины сетки (vx, vy) в [-0.5..+0.5]^2.
- * Кривые ориентированы так, что суша всегда находится справа (CW в экранных координатах),
- * диагональные перемычки (bits = 5, 10) разрешаются по суше без самопересечений.
- * @param {any} m @param {number} vx @param {number} vy
- */
-export function computeDualVertexShore(m, vx, vy) {
-  if (!_perfHook) return computeDualVertexShoreRaw(m, vx, vy);
-  const t0 = performance.now();
-  const res = computeDualVertexShoreRaw(m, vx, vy);
-  _perfHook.recordShoreVertex(performance.now() - t0);
-  return res;
-}
+const EMPTY_CURVES = Object.freeze([]);
 
 /** @param {any} m @param {number} vx @param {number} vy */
-function computeDualVertexShoreRaw(m, vx, vy) {
-  if (!isMapValid(m)) return { vx, vy, bits: 0, curves: [], landPolys: [] };
+function dualVertexBits(m, vx, vy) {
   const tl = !isWaterTile(m, vx - 1, vy - 1);
   const tr = !isWaterTile(m, vx, vy - 1);
   const br = !isWaterTile(m, vx, vy);
   const bl = !isWaterTile(m, vx - 1, vy);
-  const bits = (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
-  if (bits === 0) return { vx, vy, bits, curves: [], landPolys: [] };
-  if (bits === 15) {
-    return {
-      vx, vy, bits, curves: [],
-      landPolys: [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]]
-    };
-  }
+  return (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
+}
 
-  /** @type {[number, number]} */ const C_TL = [-0.5, -0.5];
-  /** @type {[number, number]} */ const C_TR = [0.5, -0.5];
-  /** @type {[number, number]} */ const C_BR = [0.5, 0.5];
-  /** @type {[number, number]} */ const C_BL = [-0.5, 0.5];
+/**
+ * Вычисляет только кривые берега Dual-Grid для вершины (vx, vy) без построения landPolys и sampling.
+ * @param {number} vx @param {number} vy @param {number} bits
+ */
+function computeDualVertexCurvesFromBits(vx, vy, bits) {
+  if (bits === 0 || bits === 15) return EMPTY_CURVES;
+
   /** @type {[number, number]} */ const T = [shoreJitX(vx, vy - 1), -0.5];
   /** @type {[number, number]} */ const R = [0.5, shoreJitY(vx, vy)];
   /** @type {[number, number]} */ const B = [shoreJitX(vx, vy), 0.5];
@@ -440,86 +424,105 @@ function computeDualVertexShoreRaw(m, vx, vy) {
   };
   const C = (p0, c1, c2, p3) => ({ kind: 'C', p0, p1: c1, p2: c2, p3 });
 
-  /** @type {Array<any>} */
-  let curves = [];
-  /** @type {Array<Array<[number, number]>>} */
-  let landPolys = [];
+  switch (bits) {
+    case 1: return [corner(L, B[0], L[1], B)];
+    case 2: return [corner(B, B[0], R[1], R)];
+    case 3: return [C(L, [L[0] + 0.34, L[1]], [R[0] - 0.34, R[1]], R)];
+    case 4: return [corner(R, T[0], R[1], T)];
+    case 5: return [corner(L, T[0], L[1], T), corner(R, B[0], R[1], B)];
+    case 6: return [C(B, [B[0], B[1] - 0.34], [T[0], T[1] + 0.34], T)];
+    case 7: return [corner(L, T[0], L[1], T)];
+    case 8: return [corner(T, T[0], L[1], L)];
+    case 9: return [C(T, [T[0], T[1] + 0.34], [B[0], B[1] - 0.34], B)];
+    case 10: return [corner(T, T[0], R[1], R), corner(B, B[0], L[1], L)];
+    case 11: return [corner(T, T[0], R[1], R)];
+    case 12: return [C(R, [R[0] - 0.34, R[1]], [L[0] + 0.34, L[1]], L)];
+    case 13: return [corner(R, B[0], R[1], B)];
+    case 14: return [corner(B, B[0], L[1], L)];
+    default: return EMPTY_CURVES;
+  }
+}
+
+/**
+ * Строит полигоны суши Dual-Grid по уже вычисленным кривым вершины.
+ * @param {number} bits @param {ReadonlyArray<any>} curves
+ * @returns {Array<Array<[number, number]>>}
+ */
+function computeDualVertexLandPolysFromCurves(bits, curves) {
+  if (bits === 0) return [];
+  if (bits === 15) return [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]];
+
+  /** @type {[number, number]} */ const C_TL = [-0.5, -0.5];
+  /** @type {[number, number]} */ const C_TR = [0.5, -0.5];
+  /** @type {[number, number]} */ const C_BR = [0.5, 0.5];
+  /** @type {[number, number]} */ const C_BL = [-0.5, 0.5];
+  const c1 = curves[0];
+  const c2 = curves[1];
 
   switch (bits) {
-    case 1: {
-      const c1 = corner(L, B[0], L[1], B);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL])];
-      break;
-    }
-    case 2: {
-      const c1 = corner(B, B[0], R[1], R);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR])];
-      break;
-    }
-    case 3: {
-      const c1 = C(L, [L[0] + 0.34, L[1]], [R[0] - 0.34, R[1]], R);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR, C_BL])];
-      break;
-    }
-    case 4: {
-      const c1 = corner(R, T[0], R[1], T);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR])];
-      break;
-    }
-    case 5: {
-      const c1 = corner(L, T[0], L[1], T);
-      const c2 = corner(R, B[0], R[1], B);
-      curves = [c1, c2]; landPolys = [polyFromDualParts([c1, C_TR, c2, C_BL])];
-      break;
-    }
-    case 6: {
-      const c1 = C(B, [B[0], B[1] - 0.34], [T[0], T[1] + 0.34], T);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR, C_BR])];
-      break;
-    }
-    case 7: {
-      const c1 = corner(L, T[0], L[1], T);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TR, C_BR, C_BL])];
-      break;
-    }
-    case 8: {
-      const c1 = corner(T, T[0], L[1], L);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL])];
-      break;
-    }
-    case 9: {
-      const c1 = C(T, [T[0], T[1] + 0.34], [B[0], B[1] - 0.34], B);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL, C_TL])];
-      break;
-    }
-    case 10: {
-      const c1 = corner(T, T[0], R[1], R);
-      const c2 = corner(B, B[0], L[1], L);
-      curves = [c1, c2]; landPolys = [polyFromDualParts([c1, C_BR, c2, C_TL])];
-      break;
-    }
-    case 11: {
-      const c1 = corner(T, T[0], R[1], R);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BR, C_BL, C_TL])];
-      break;
-    }
-    case 12: {
-      const c1 = C(R, [R[0] - 0.34, R[1]], [L[0] + 0.34, L[1]], L);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL, C_TR])];
-      break;
-    }
-    case 13: {
-      const c1 = corner(R, B[0], R[1], B);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_BL, C_TL, C_TR])];
-      break;
-    }
-    case 14: {
-      const c1 = corner(B, B[0], L[1], L);
-      curves = [c1]; landPolys = [polyFromDualParts([c1, C_TL, C_TR, C_BR])];
-      break;
-    }
+    case 1: return [polyFromDualParts([c1, C_BL])];
+    case 2: return [polyFromDualParts([c1, C_BR])];
+    case 3: return [polyFromDualParts([c1, C_BR, C_BL])];
+    case 4: return [polyFromDualParts([c1, C_TR])];
+    case 5: return [polyFromDualParts([c1, C_TR, c2, C_BL])];
+    case 6: return [polyFromDualParts([c1, C_TR, C_BR])];
+    case 7: return [polyFromDualParts([c1, C_TR, C_BR, C_BL])];
+    case 8: return [polyFromDualParts([c1, C_TL])];
+    case 9: return [polyFromDualParts([c1, C_BL, C_TL])];
+    case 10: return [polyFromDualParts([c1, C_BR, c2, C_TL])];
+    case 11: return [polyFromDualParts([c1, C_BR, C_BL, C_TL])];
+    case 12: return [polyFromDualParts([c1, C_TL, C_TR])];
+    case 13: return [polyFromDualParts([c1, C_BL, C_TL, C_TR])];
+    case 14: return [polyFromDualParts([c1, C_TL, C_TR, C_BR])];
+    default: return [];
   }
-  return { vx, vy, bits, curves, landPolys };
+}
+
+/**
+ * Возвращает только кривые берега Dual-Grid для вершины (vx, vy) без построения landPolys.
+ * @param {any} m @param {number} vx @param {number} vy
+ */
+export function computeDualVertexCurves(m, vx, vy) {
+  if (!_perfHook) {
+    if (!isMapValid(m)) return EMPTY_CURVES;
+    return computeDualVertexCurvesFromBits(vx, vy, dualVertexBits(m, vx, vy));
+  }
+  const t0 = performance.now();
+  const curves = isMapValid(m)
+    ? computeDualVertexCurvesFromBits(vx, vy, dualVertexBits(m, vx, vy))
+    : EMPTY_CURVES;
+  _perfHook.recordShoreVertex(performance.now() - t0);
+  return curves;
+}
+
+/**
+ * Единая геометрия Dual-Grid Marching Squares для вершины сетки (vx, vy) в [-0.5..+0.5]^2.
+ * Кривые ориентированы так, что суша всегда находится справа (CW в экранных координатах),
+ * диагональные перемычки (bits = 5, 10) разрешаются по суше без самопересечений.
+ * @param {any} m @param {number} vx @param {number} vy
+ */
+export function computeDualVertexShore(m, vx, vy) {
+  if (!_perfHook) return computeDualVertexShoreRaw(m, vx, vy);
+  const t0 = performance.now();
+  const res = computeDualVertexShoreRaw(m, vx, vy);
+  _perfHook.recordShoreVertex(performance.now() - t0);
+  return res;
+}
+
+/** @param {any} m @param {number} vx @param {number} vy */
+function computeDualVertexShoreRaw(m, vx, vy) {
+  if (!isMapValid(m)) return { vx, vy, bits: 0, curves: [], landPolys: [] };
+  const bits = dualVertexBits(m, vx, vy);
+  if (bits === 0) return { vx, vy, bits, curves: [], landPolys: [] };
+  if (bits === 15) {
+    return {
+      vx, vy, bits, curves: [],
+      landPolys: computeDualVertexLandPolysFromCurves(bits, EMPTY_CURVES)
+    };
+  }
+  const curves = computeDualVertexCurvesFromBits(vx, vy, bits);
+  const landPolys = computeDualVertexLandPolysFromCurves(bits, curves);
+  return { vx, vy, bits, curves: /** @type {Array<any>} */ (curves), landPolys };
 }
 
 function clipPolyHalfPlane(poly, insideFn, intersectFn) {
@@ -1171,6 +1174,23 @@ function isDocumentHidden() {
   return typeof document === 'object' && document !== null && document.hidden === true;
 }
 
+/** @param {any} view @param {any} m */
+function ensureTerrainCacheMap(view, m) {
+  if (
+    view._terrainCacheMap !== m
+    || view._terrainCacheTerrain !== m.terrain
+    || view._terrainCacheW !== m.width
+    || view._terrainCacheH !== m.height
+  ) {
+    view._terrainCacheMap = m;
+    view._terrainCacheTerrain = m.terrain;
+    view._terrainCacheW = m.width;
+    view._terrainCacheH = m.height;
+    view._terrainTransitionCache.clear();
+    if (view._shoreVertexCache) view._shoreVertexCache.clear();
+  }
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {
@@ -1207,6 +1227,8 @@ export class AdventureView {
     this._terrainCacheH = 0;
     /** @type {Map<number, { sig: number, shoreState: 'water'|'land'|'mixed', shoreLandPolys: Array<Array<[number, number]>>, shoreLandPath: Path2D | null, shorePath: Path2D | null, layers: Array<any> }>} */
     this._terrainTransitionCache = new Map();
+    /** @type {Map<number, { bits: number, curves: ReadonlyArray<any> }>} */
+    this._shoreVertexCache = new Map();
     /** @type {Array<{x:number, y:number, text:string, color:string, start:number, duration:number}>} */
     this.popups = [];
     this.onTap = (/** @type {number} */ _x, /** @type {number} */ _y) => {};
@@ -1379,24 +1401,36 @@ export class AdventureView {
     this._terrainCacheW = 0;
     this._terrainCacheH = 0;
     this._terrainTransitionCache.clear();
+    this._shoreVertexCache.clear();
+  }
+  /** @param {any} m @param {number} vx @param {number} vy */
+  getDualVertexCurves(m, vx, vy) {
+    if (!isMapValid(m)) return EMPTY_CURVES;
+    if (!Number.isInteger(vx) || !Number.isInteger(vy) || vx < 0 || vy < 0 || vx > m.width || vy > m.height) {
+      return computeDualVertexCurves(m, vx, vy);
+    }
+    ensureTerrainCacheMap(this, m);
+    const idx = vy * (m.width + 1) + vx;
+    const bits = dualVertexBits(m, vx, vy);
+    let entry = this._shoreVertexCache.get(idx);
+    if (!entry || entry.bits !== bits) {
+      if (_perfHook) {
+        const t0 = performance.now();
+        entry = { bits, curves: computeDualVertexCurvesFromBits(vx, vy, bits) };
+        _perfHook.recordShoreVertex(performance.now() - t0);
+      } else {
+        entry = { bits, curves: computeDualVertexCurvesFromBits(vx, vy, bits) };
+      }
+      this._shoreVertexCache.set(idx, entry);
+    }
+    return entry.curves;
   }
   /** @param {any} m @param {number} x @param {number} y @param {any} [PathCtor] */
   getCellTransitions(m, x, y, PathCtor = globalThis.Path2D) {
     if (!isMapValid(m) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= m.width || y >= m.height) {
       return computeCellTransitions(m, x, y, PathCtor);
     }
-    if (
-      this._terrainCacheMap !== m
-      || this._terrainCacheTerrain !== m.terrain
-      || this._terrainCacheW !== m.width
-      || this._terrainCacheH !== m.height
-    ) {
-      this._terrainCacheMap = m;
-      this._terrainCacheTerrain = m.terrain;
-      this._terrainCacheW = m.width;
-      this._terrainCacheH = m.height;
-      this._terrainTransitionCache.clear();
-    }
+    ensureTerrainCacheMap(this, m);
     const idx = y * m.width + x;
     const sig = cellNeighborhoodSig(m, x, y);
     let entry = this._terrainTransitionCache.get(idx);
@@ -1800,12 +1834,28 @@ export class AdventureView {
     const vxMax = Math.min(m.width, Math.ceil(x1) + 1);
     const vyMin = Math.max(0, Math.floor(y0));
     const vyMax = Math.min(m.height, Math.ceil(y1) + 1);
+
+    if (_perfHook) {
+      _perfHook.recordVisibleVertices((vxMax - vxMin + 1) * (vyMax - vyMin + 1));
+    }
+    const hasVertexCache = !!(this && typeof this.getDualVertexCurves === 'function');
+    /** @type {Array<{ vx: number, vy: number, curves: ReadonlyArray<any> }>} */
+    const activeVertices = [];
+    for (let vy = vyMin; vy <= vyMax; vy++) {
+      for (let vx = vxMin; vx <= vxMax; vx++) {
+        const curves = hasVertexCache
+          ? this.getDualVertexCurves(m, vx, vy)
+          : computeDualVertexCurves(m, vx, vy);
+        if (curves.length > 0) activeVertices.push({ vx, vy, curves });
+      }
+    }
+    if (activeVertices.length === 0) return;
+
     const cxMin = Math.max(0, Math.floor(x0) - 1);
     const cxMax = Math.min(m.width - 1, Math.ceil(x1) + 1);
     const cyMin = Math.max(0, Math.floor(y0) - 1);
     const cyMax = Math.min(m.height - 1, Math.ceil(y1) + 1);
     const canPolyClip = typeof c.lineTo === 'function' && typeof c.closePath === 'function';
-    let hasCurves = false;
 
     c.save();
     c.beginPath();
@@ -1833,43 +1883,35 @@ export class AdventureView {
       c.clip();
     }
 
-    if (_perfHook) {
-      _perfHook.recordVisibleVertices((vxMax - vxMin + 1) * (vyMax - vyMin + 1));
-    }
     c.beginPath();
-    for (let vy = vyMin; vy <= vyMax; vy++) {
-      for (let vx = vxMin; vx <= vxMax; vx++) {
-        const dv = computeDualVertexShore(m, vx, vy);
-        if (dv.curves.length === 0) continue;
-        hasCurves = true;
-        const bx = vx * T - cam.x;
-        const by = vy * T - cam.y;
-        for (let k = 0; k < dv.curves.length; k++) {
-          const cv = dv.curves[k];
-          c.moveTo(bx + cv.p0[0] * T, by + cv.p0[1] * T);
-          if (cv.kind === 'Q') {
-            c.quadraticCurveTo(bx + cv.p1[0] * T, by + cv.p1[1] * T, bx + cv.p2[0] * T, by + cv.p2[1] * T);
-          } else {
-            c.bezierCurveTo(
-              bx + cv.p1[0] * T, by + cv.p1[1] * T,
-              bx + cv.p2[0] * T, by + cv.p2[1] * T,
-              bx + cv.p3[0] * T, by + cv.p3[1] * T
-            );
-          }
+    for (let i = 0; i < activeVertices.length; i++) {
+      const av = activeVertices[i];
+      const bx = av.vx * T - cam.x;
+      const by = av.vy * T - cam.y;
+      const curves = av.curves;
+      for (let k = 0; k < curves.length; k++) {
+        const cv = curves[k];
+        c.moveTo(bx + cv.p0[0] * T, by + cv.p0[1] * T);
+        if (cv.kind === 'Q') {
+          c.quadraticCurveTo(bx + cv.p1[0] * T, by + cv.p1[1] * T, bx + cv.p2[0] * T, by + cv.p2[1] * T);
+        } else {
+          c.bezierCurveTo(
+            bx + cv.p1[0] * T, by + cv.p1[1] * T,
+            bx + cv.p2[0] * T, by + cv.p2[1] * T,
+            bx + cv.p3[0] * T, by + cv.p3[1] * T
+          );
         }
       }
     }
 
-    if (hasCurves) {
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      c.strokeStyle = 'rgba(126, 192, 214, 0.28)';
-      c.lineWidth = Math.max(1.2, 0.08 * T);
-      c.stroke();
-      c.strokeStyle = 'rgba(214, 242, 252, 0.24)';
-      c.lineWidth = Math.max(0.8, 0.036 * T);
-      c.stroke();
-    }
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(126, 192, 214, 0.28)';
+    c.lineWidth = Math.max(1.2, 0.08 * T);
+    c.stroke();
+    c.strokeStyle = 'rgba(214, 242, 252, 0.24)';
+    c.lineWidth = Math.max(0.8, 0.036 * T);
+    c.stroke();
     c.restore();
   }
 

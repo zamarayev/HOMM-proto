@@ -515,9 +515,35 @@
   3. Поднять `sw.js` `CACHE` до `homm-proto-v28`, чтобы гарантировать доставку обновлённых JS-модулей (включая P1–P3) на телефон для честного замера `?perf=1`.
   4. Провести замер на реальном устройстве до перехода к offscreen chunk cache (P4).
 
+---
 
+## Package 3.3B2-Fix — Shoreline Pass & Clip Fast-Path
 
+### 1. Статус
+- **Package 3.3B2-Fix:** `COMPLETED_LOCAL` (не опубликовано; ожидает проверки и push владельцем)
+- Заявленная база: `070995217740a6928fa567d8619ea22f53d1b1a5` (локальный `.git` отсутствует, сверка по git локально невозможна).
 
+### 2. Выполненные изменения
+1. **`src/render/adventure-view.js` — разделение генерации `curves` и `landPolys`:**
+   - Выделены `dualVertexBits(m, vx, vy)`, `computeDualVertexCurvesFromBits(vx, vy, bits)` и `computeDualVertexLandPolysFromCurves(bits, curves)` без дублирования математики Dual-Grid.
+   - Экспортирован `computeDualVertexCurves(m, vx, vy)`: для прохода береговых линий больше не строятся `landPolys`, не вызываются `polyFromDualParts()` и `sampleShoreCurve()`. Для `bits = 0`/`15`/невалидной карты возвращается `EMPTY_CURVES = Object.freeze([])`.
+2. **`src/render/adventure-view.js` — кэш береговых кривых вершин `_shoreVertexCache`:**
+   - Ключ — целочисленный индекс `vy * (m.width + 1) + vx`, значение — `{ bits, curves }` с проверкой точной 4-битной маски `dualVertexBits`. Размер строго ограничен `(m.width + 1) * (m.height + 1)`. Координаты вне границ и нецелые значения обходят кэш.
+   - Выделена модульная функция `ensureTerrainCacheMap(view, m)` (совместимая с минимальными test stubs), сбрасывающая `_terrainTransitionCache` и `_shoreVertexCache` при смене карты/буфера `terrain`/размеров; `invalidateTerrainCache()` (вызывается из `destroy()`) также очищает `_shoreVertexCache`.
+   - При попадании в кэш `_perfHook.recordShoreVertex()` не вызывается — учитываются только реальные пересчёты.
+3. **`src/render/adventure-view.js` — fast-path и сохранение точной `evenodd`-маски в `drawShorelines()`:**
+   - Сначала сканируются видимые вершины (через `this.getDualVertexCurves` или fallback `computeDualVertexCurves` для `null`/stub). Если активных береговых кривых `0`, функция выходит сразу: `0` `save/restore`, `0` `beginPath`, `0` `clip('evenodd')`, `0` обходов `getCellTransitions()`.
+   - При наличии кривых сохраняется **точная исходная `evenodd`-маска** (внешний прямоугольник карты + все ячейки с `cell.shoreState !== 'water'`) и выполняются те же 2 прохода `stroke()` по уже собранным вершинам без повторного вычисления.
+4. **`sw.js`:** `CACHE` поднят с `'homm-proto-v27'` до `'homm-proto-v28'` (список `ASSETS` не изменялся).
+5. **`tests/shoreline-fast-path.test.js`:** добавлены 4 регрессионных теста (паритет `computeDualVertexCurves` и `computeDualVertexShore` для `bits 0..15`, fast-path без `clip`/`save`/`restore`, побитовое совпадение `evenodd`-маски и `stroke`-команд с эталоном на `LAKE`/`SNOW`/острове/канале/`T=1`, инвалидация/границы/очистка `_shoreVertexCache`, отсутствие прямого вызова `computeDualVertexShore` и версия `homm-proto-v28`).
 
-
-
+### 3. Проверки и Node-метрики (НЕ браузер и НЕ мобильный GPU)
+- `node --check src/render/adventure-view.js sw.js tests/shoreline-fast-path.test.js` — без ошибок.
+- `npm test` — `80/80` пройдены.
+- `npm run lint`, `npm run build` — без ошибок.
+- Изолированный `drawShorelines` (`createDemoMap(7)`, `390×700`, `DPR=2`, `T=48`, 1000 тёплых проходов, парное сравнение old vs new):
+  - `LAND (3,3)`: `0.0887 ms → 0.0230 ms` (`-74.1%`), `pathSegs: 801 → 0`, `clip: 1 → 0`, `save/restore: 1 → 0`, `beginPath: 2 → 0`, `dualVertexCalls: 160 → 0`.
+  - `LAKE (14,10)`: `0.1212 ms → 0.0586 ms` (`-51.6%`), `pathSegs: 1313 → 1313` (точная маска сохранена), `dualVertexCalls: 160 → 0`.
+  - `SNOW (24,16)`: `0.0575 ms → 0.0477 ms` (`-17.0%`), `pathSegs: 900 → 900` (точная маска сохранена), `dualVertexCalls: 160 → 0`.
+- Полный `draw()` (400 тёплых проходов, BEFORE до правок vs AFTER): `LAND`: `0.362 → 0.241 ms` (`pathSegs: 1760 → 888`), `LAKE`: `0.477 → 0.221 ms`, `SNOW`: `0.461 → 0.199 ms`; `dualVertexCallsWarm1`: `160 → 0` во всех трёх зонах (часть разброса `warmMs` относится к JIT/GC в коротком Node-прогоне).
+- Ограничения: `.git` отсутствует; Chromium/Playwright отсутствуют — браузерная попиксельная проверка, мобильный FPS, p50/p95 frame time и GPU-профиль не выполнялись и требуют проверки владельцем на устройстве.

@@ -177,6 +177,7 @@ test('3.3C7.1-01. Узлы: отдельные тайлы поворота 135°
   assert.equal(p135.junctions.length, 1);
   assert.equal(p135.junctions[0].key, 'bridge.bend_135');
   assert.equal(p135.junctions[0].kind, 'bend_135');
+  assert.ok(Math.abs(p135.junctions[0].angle + 3 * Math.PI / 4) < 1e-9, 'bend artwork must rotate to the actual W+SE orientation');
 
   // Развилки deg=3 и deg=4
   const deg3 = [

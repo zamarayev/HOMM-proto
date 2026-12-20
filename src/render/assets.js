@@ -317,6 +317,7 @@ export function getBridgeAtlasStatus() {
     imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
     imageFailed: Boolean(imgEntry?.failed),
     frameCount: BRIDGE_ATLAS_KEYS.length + BRIDGE_JUNCTION_ATLAS_KEYS.length,
+    junctionAtlasRequested: atlases.has(BRIDGE_JUNCTION_ATLAS),
     junctionAtlasReady: Boolean(atlases.get(BRIDGE_JUNCTION_ATLAS)?.ok && !atlases.get(BRIDGE_JUNCTION_ATLAS)?.failed),
     junctionAtlasFailed: Boolean(atlases.get(BRIDGE_JUNCTION_ATLAS)?.failed)
   };

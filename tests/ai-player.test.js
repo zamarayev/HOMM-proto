@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runAiTurn } from '../src/core/ai-player.js';
+import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
+import { CREATURES } from '../src/data/creatures.js';
+
+function fixture() {
+  const map = createTileMap(8, 5, 0);
+  const aiHero = createHero({ id: 'ai-hero', owner: 1, name: 'AI', x: 1, y: 2, attack: 10, defense: 10 });
+  aiHero.movementPoints = 8;
+  aiHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const humanHero = createHero({ id: 'human-hero', owner: 0, name: 'Human', x: 1, y: 1, attack: 2, defense: 2 });
+  humanHero.movementPoints = 8;
+  humanHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'tower', x: 1, y: 2,
+    buildings: { village_hall: true }, dwellings: { spearman: 10 } });
+  return {
+    day: 1, currentPlayer: 1,
+    players: [
+      { id: 0, isAI: false, resources: createResourcePool({ gold: 100 }) },
+      { id: 1, isAI: true, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) }
+    ],
+    heroes: [humanHero, aiHero], towns: [aiTown], map
+  };
+}
+
+test('AI turn ignores a human player id', () => {
+  const state = fixture();
+  const before = structuredClone(state);
+  const result = runAiTurn(state, 0);
+  assert.equal(result.moved, 0);
+  assert.deepEqual(state, before);
+});
+
+test('AI builds the next affordable town hall upgrade', () => {
+  const state = fixture();
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:town_hall']);
+  assert.equal(state.towns[0].buildings.town_hall, true);
+  assert.equal(state.players[1].resources.gold, 7500);
+});
+
+test('AI recruits its strongest available dwelling stack when hero is in town', () => {
+  const state = fixture();
+  state.towns[0].buildings.town_hall = true;
+  const result = runAiTurn(state, 1);
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx10$/);
+  assert.equal(state.heroes[1].army[0].count, 110);
+  assert.equal(state.towns[0].dwellings.spearman, 0);
+});
+
+test('AI moves toward and collects a reachable resource for its own player', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });
+  const result = runAiTurn(state, 1);
+  assert.ok(result.moved > 0);
+  assert.equal(state.players[1].resources.gold, 10500);
+  assert.equal(state.map.objects.some(o => o.id === 'ai-gold'), false);
+  assert.equal(state.players[0].resources.gold, 100);
+});
+
+test('AI captures an unowned mine and leaves human assets untouched', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'mine', id: 'ai-ore-mine', x: 3, y: 2, resource: 'ore', owner: null, dailyIncome: 1 });
+  const result = runAiTurn(state, 1);
+  assert.equal(state.map.objects.find(o => o.id === 'ai-ore-mine').owner, 1);
+  assert.equal(result.captured, 1);
+  assert.equal(state.players[0].resources.gold, 100);
+});
+
+test('AI auto-resolves a weak neutral encounter and removes the defeated monster', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'monster', id: 'weak-guard', x: 2, y: 2, creatureId: 'spearman', count: 1 });
+  const result = runAiTurn(state, 1);
+  assert.equal(result.battles, 1);
+  assert.equal(state.map.objects.some(o => o.id === 'weak-guard'), false);
+  assert.ok(state.heroes[1].army.some(s => s && s.count > 0));
+});

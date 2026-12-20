@@ -1441,97 +1441,110 @@ export function collectBridgeDecks(m, x0 = 0, y0 = 0, x1 = (m?.width ?? 1) - 1, 
 
 const BRIDGE_VISUAL_STYLE = Object.freeze({
   bridge: Object.freeze({
-    shadowWidth: 0.40,
-    shadowColor: 'rgba(20, 12, 6, 0.26)',
-    shadowOffsetX: 0.01,
-    shadowOffsetY: 0.035,
-    baseWidth: 0.35,
-    baseColor: '#3f2713',
-    beamWidth: 0.325,
-    beamColor: '#613c1d',
-    beamHighlightOffset: 0.135,
-    beamHighlightColor: 'rgba(125, 82, 44, 0.72)',
-    deckWidth: 0.215,
-    deckColor: '#9b7143',
-    tintLightColor: 'rgba(176, 136, 86, 0.34)',
-    tintDarkColor: 'rgba(116, 80, 44, 0.22)',
-    plankWidth: 0.205,
-    plankThickness: 0.115,
-    seamHalfWidth: 0.104,
-    seamStep: 0.15,
-    nailOffset: 0.088,
+    shadowWidth: 0.54,
+    shadowColor: 'rgba(14, 9, 4, 0.34)',
+    shadowOffsetX: 0.015,
+    shadowOffsetY: 0.045,
+    baseWidth: 0.48,
+    baseColor: '#2c1a0d',
+    beamWidth: 0.43,
+    beamColor: '#5a371b',
+    beamInnerShadowWidth: 0.31,
+    beamInnerShadowColor: '#3e2512',
+    beamHighlightOffset: 0.185,
+    beamHighlightColor: 'rgba(176, 126, 72, 0.72)',
+    deckWidth: 0.29,
+    deckColor: '#a87442',
+    deckSheenWidth: 0.12,
+    deckSheenColor: 'rgba(218, 174, 114, 0.22)',
+    tintLightColor: 'rgba(212, 166, 108, 0.28)',
+    tintDarkColor: 'rgba(104, 66, 32, 0.24)',
+    plankWidth: 0.278,
+    plankThickness: 0.155,
+    seamHalfWidth: 0.132,
+    seamStep: 0.21,
+    seamBendPad: 0.16,
+    railBendPad: 0.20,
+    nailOffset: 0.185,
     nailRadius: 0.013,
-    nailColor: 'rgba(42, 24, 10, 0.48)'
+    nailColor: 'rgba(30, 18, 8, 0.56)'
   }),
   shorewalk: Object.freeze({
-    shadowWidth: 0.265,
-    shadowColor: 'rgba(30, 19, 9, 0.16)',
-    baseWidth: 0.245,
-    baseColor: '#5e3f22',
-    deckWidth: 0.205,
-    deckColor: '#9e7b51',
-    seamHalfWidth: 0.096,
-    seamStep: 0.165
+    shadowWidth: 0.29,
+    shadowColor: 'rgba(28, 18, 9, 0.16)',
+    baseWidth: 0.26,
+    baseColor: '#785636',
+    deckWidth: 0.22,
+    deckColor: '#b08e61',
+    seamHalfWidth: 0.098,
+    seamStep: 0.22,
+    seamBendPad: 0.14
   })
 });
 
-/**
- * Строит геометрию непрерывных слоёв моста и прибрежной гати поверх decks из collectBridgeDecks().
- * Все координаты — в единицах логической сетки (без зависимости от T и камеры).
- * Не меняет входной массив decks, m, collectRoadSegments, collectRoadPlazas или классификацию C4.
- * @param {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} decks
- */
-export function buildBridgeRenderGeometry(decks) {
-  const empty = () => ({
-    spans: [],
-    seams: [],
-    tintLight: [],
-    tintDark: [],
-    railHighlights: [],
-    nails: []
-  });
-  const out = { bridge: empty(), shorewalk: empty() };
-  if (!decks || decks.length === 0) return out;
-
-  /** @type {Map<string, Array<{ dx: number, dy: number, kind: 'bridge' | 'shorewalk' }>>} */
-  const nodeDirs = new Map();
-  const regNode = (nx, ny, dx, dy, kind) => {
-    const key = `${nx},${ny}`;
-    let list = nodeDirs.get(key);
-    if (!list) {
-      list = [];
-      nodeDirs.set(key, list);
-    }
-    list.push({ dx, dy, kind });
+function createEmptyFlatBridgeGeom() {
+  return {
+    bridge: { spans: [], seams: [], tintLight: [], tintDark: [], railHighlights: [], nails: [] },
+    shorewalk: { spans: [], seams: [] }
   };
+}
 
-  for (const d of decks) {
-    if (!d || !(d.length > 0) || !Number.isFinite(d.length)) continue;
-    const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
-    if (d.mode !== 'end') regNode(d.x1, d.y1, dx, dy, d.kind);
-    if (d.mode !== 'start') regNode(d.x2, d.y2, -dx, -dy, d.kind);
-  }
+const _bridgeFlatScratch = createEmptyFlatBridgeGeom();
 
-  const nodePad = (nx, ny, dirX, dirY, kind, basePad, bendPad, collinearPad) => {
-    const list = nodeDirs.get(`${nx},${ny}`);
-    if (!list || list.length <= 1) return basePad;
-    let hasOpposite = false;
-    for (const e of list) {
-      if (e.dx === dirX && e.dy === dirY && e.kind === kind) continue;
-      if (e.dx === -dirX && e.dy === -dirY) {
-        hasOpposite = true;
-      } else {
-        return bendPad;
+/**
+ * Вычисляет безопасный отступ от узла (nx, ny) без создания Map или строковых ключей.
+ * @param {Array<any>} decks
+ */
+function computeDeckNodePad(decks, nx, ny, dirX, dirY, kind, basePad, bendPad, collinearPad) {
+  let count = 0;
+  let hasOpposite = false;
+  for (let i = 0; i < decks.length; i++) {
+    const e = decks[i];
+    if (!e || !(e.length > 0) || !Number.isFinite(e.length)) continue;
+    const edx = e.x2 - e.x1, edy = e.y2 - e.y1;
+    if (e.mode !== 'end' && e.x1 === nx && e.y1 === ny) {
+      count++;
+      if (!(edx === dirX && edy === dirY && e.kind === kind)) {
+        if (edx === -dirX && edy === -dirY) hasOpposite = true;
+        else return bendPad;
       }
     }
-    return hasOpposite ? collinearPad : basePad;
-  };
+    if (e.mode !== 'start' && e.x2 === nx && e.y2 === ny) {
+      count++;
+      const rdx = -edx, rdy = -edy;
+      if (!(rdx === dirX && rdy === dirY && e.kind === kind)) {
+        if (rdx === -dirX && rdy === -dirY) hasOpposite = true;
+        else return bendPad;
+      }
+    }
+  }
+  if (count <= 1) return basePad;
+  return hasOpposite ? collinearPad : basePad;
+}
 
-  for (const d of decks) {
+/**
+ * Заполняет переиспользуемые плоские массивы координат (без Map и промежуточных объектов).
+ * @param {Array<any>} decks
+ * @param {ReturnType<typeof createEmptyFlatBridgeGeom>} out
+ */
+function populateBridgeRenderGeometryFlat(decks, out) {
+  const br = out.bridge;
+  const sw = out.shorewalk;
+  br.spans.length = 0; br.seams.length = 0; br.tintLight.length = 0; br.tintDark.length = 0;
+  br.railHighlights.length = 0; br.nails.length = 0;
+  sw.spans.length = 0; sw.seams.length = 0;
+  if (!decks || decks.length === 0) return out;
+
+  const brStyle = BRIDGE_VISUAL_STYLE.bridge;
+  const swStyle = BRIDGE_VISUAL_STYLE.shorewalk;
+
+  for (let idx = 0; idx < decks.length; idx++) {
+    const d = decks[idx];
     if (!d || !(d.length > 0) || !Number.isFinite(d.length)) continue;
-    const bucket = out[d.kind];
-    if (!bucket) continue;
-    const style = BRIDGE_VISUAL_STYLE[d.kind];
+    const isBridge = d.kind === 'bridge';
+    if (!isBridge && d.kind !== 'shorewalk') continue;
+    const bucket = isBridge ? br : sw;
+    const style = isBridge ? brStyle : swStyle;
     const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
     const ux = dx / d.length, uy = dy / d.length;
     const nx = -uy, ny = ux;
@@ -1543,78 +1556,111 @@ export function buildBridgeRenderGeometry(decks) {
     } else if (d.mode === 'end') {
       s0 = Math.max(d.length * 0.48, d.length - 0.52);
     }
-    bucket.spans.push({
-      x1: sx + ux * s0,
-      y1: sy + uy * s0,
-      x2: sx + ux * s1,
-      y2: sy + uy * s1,
-      angle: d.angle,
-      length: s1 - s0
-    });
+    bucket.spans.push(sx + ux * s0, sy + uy * s0, sx + ux * s1, sy + uy * s1);
 
-    // Внутренние швы досок: безопасный отступ от вершин поворотов и развилок исключает перекрестия
-    const pad1 = d.mode === 'end' ? 0.04 : nodePad(d.x1, d.y1, dx, dy, d.kind, 0.09, 0.13, 0.06);
-    const pad2 = d.mode === 'start' ? 0.04 : nodePad(d.x2, d.y2, -dx, -dy, d.kind, 0.09, 0.13, 0.06);
+    // Внутренние швы досок: безопасный отступ от вершин поворотов/развилок исключает перекрестия
+    const pad1 = d.mode === 'end' ? 0.04 : computeDeckNodePad(decks, d.x1, d.y1, dx, dy, d.kind, 0.10, style.seamBendPad, 0.08);
+    const pad2 = d.mode === 'start' ? 0.04 : computeDeckNodePad(decks, d.x2, d.y2, -dx, -dy, d.kind, 0.10, style.seamBendPad, 0.08);
     const tStart = s0 + (d.mode === 'end' ? 0.04 : pad1);
     const tEnd = s1 - (d.mode === 'start' ? 0.04 : pad2);
 
-    if (tEnd > tStart + 0.04) {
+    if (tEnd > tStart + 0.05) {
       const span = tEnd - tStart;
       const seamCount = Math.max(2, Math.round(span / style.seamStep) + 1);
       const seamHw = style.seamHalfWidth;
       for (let i = 0; i < seamCount; i++) {
         const t = tStart + (span * i) / (seamCount - 1);
         const px = sx + ux * t, py = sy + uy * t;
-        bucket.seams.push({
-          x1: px - nx * seamHw,
-          y1: py - ny * seamHw,
-          x2: px + nx * seamHw,
-          y2: py + ny * seamHw
-        });
+        bucket.seams.push(px - nx * seamHw, py - ny * seamHw, px + nx * seamHw, py + ny * seamHw);
       }
 
-      if (d.kind === 'bridge') {
-        const boardHw = BRIDGE_VISUAL_STYLE.bridge.plankWidth * 0.5;
-        const nailOff = BRIDGE_VISUAL_STYLE.bridge.nailOffset;
+      if (isBridge) {
+        const boardHw = brStyle.plankWidth * 0.5;
+        const nailOff = brStyle.nailOffset;
         for (let i = 0; i < seamCount - 1; i++) {
           const tm = tStart + (span * (i + 0.5)) / (seamCount - 1);
           const cx = sx + ux * tm, cy = sy + uy * tm;
-          const board = {
-            x1: cx - nx * boardHw,
-            y1: cy - ny * boardHw,
-            x2: cx + nx * boardHw,
-            y2: cy + ny * boardHw
-          };
-          if (i % 2 === 0) bucket.tintLight.push(board);
-          else bucket.tintDark.push(board);
-          bucket.nails.push(
-            { x: cx - nx * nailOff, y: cy - ny * nailOff },
-            { x: cx + nx * nailOff, y: cy + ny * nailOff }
-          );
+          const tintArr = (i & 1) === 0 ? br.tintLight : br.tintDark;
+          tintArr.push(cx - nx * boardHw, cy - ny * boardHw, cx + nx * boardHw, cy + ny * boardHw);
+          br.nails.push(cx - nx * nailOff, cy - ny * nailOff, cx + nx * nailOff, cy + ny * nailOff);
         }
       }
     }
 
-    if (d.kind === 'bridge') {
-      const hPad1 = nodePad(d.x1, d.y1, dx, dy, 'bridge', 0.02, 0.16, 0);
-      const hPad2 = nodePad(d.x2, d.y2, -dx, -dy, 'bridge', 0.02, 0.16, 0);
+    if (isBridge) {
+      const hPad1 = computeDeckNodePad(decks, d.x1, d.y1, dx, dy, 'bridge', 0.02, brStyle.railBendPad, 0);
+      const hPad2 = computeDeckNodePad(decks, d.x2, d.y2, -dx, -dy, 'bridge', 0.02, brStyle.railBendPad, 0);
       const hs0 = s0 + hPad1, hs1 = s1 - hPad2;
       if (hs1 > hs0 + 0.05) {
-        const ro = BRIDGE_VISUAL_STYLE.bridge.beamHighlightOffset;
-        for (const side of [-1, 1]) {
-          const ox = nx * ro * side, oy = ny * ro * side;
-          bucket.railHighlights.push({
-            x1: sx + ux * hs0 + ox,
-            y1: sy + uy * hs0 + oy,
-            x2: sx + ux * hs1 + ox,
-            y2: sy + uy * hs1 + oy
-          });
-        }
+        const ro = brStyle.beamHighlightOffset;
+        const ox = nx * ro, oy = ny * ro;
+        const ax = sx + ux * hs0, ay = sy + uy * hs0;
+        const bx = sx + ux * hs1, by = sy + uy * hs1;
+        br.railHighlights.push(ax - ox, ay - oy, bx - ox, by - oy);
+        br.railHighlights.push(ax + ox, ay + oy, bx + ox, by + oy);
       }
     }
   }
 
   return out;
+}
+
+/**
+ * Строит чистую геометрию непрерывных слоёв моста и прибрежной гати поверх decks из collectBridgeDecks().
+ * Все координаты — в единицах логической сетки (без зависимости от T и камеры).
+ * Не меняет входной массив decks, m, collectRoadSegments, collectRoadPlazas или классификацию C4.
+ * @param {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} decks
+ */
+export function buildBridgeRenderGeometry(decks) {
+  const flat = populateBridgeRenderGeometryFlat(decks, createEmptyFlatBridgeGeom());
+  const toSegs = (arr) => {
+    const res = new Array(arr.length / 4);
+    for (let i = 0, j = 0; i < arr.length; i += 4, j++) {
+      res[j] = { x1: arr[i], y1: arr[i + 1], x2: arr[i + 2], y2: arr[i + 3] };
+    }
+    return res;
+  };
+  const toSpans = (arr) => {
+    const res = new Array(arr.length / 4);
+    for (let i = 0, j = 0; i < arr.length; i += 4, j++) {
+      const dx = arr[i + 2] - arr[i], dy = arr[i + 3] - arr[i + 1];
+      res[j] = {
+        x1: arr[i],
+        y1: arr[i + 1],
+        x2: arr[i + 2],
+        y2: arr[i + 3],
+        angle: Math.atan2(dy, dx),
+        length: Math.hypot(dx, dy)
+      };
+    }
+    return res;
+  };
+  const toPts = (arr) => {
+    const res = new Array(arr.length / 2);
+    for (let i = 0, j = 0; i < arr.length; i += 2, j++) {
+      res[j] = { x: arr[i], y: arr[i + 1] };
+    }
+    return res;
+  };
+
+  return {
+    bridge: {
+      spans: toSpans(flat.bridge.spans),
+      seams: toSegs(flat.bridge.seams),
+      tintLight: toSegs(flat.bridge.tintLight),
+      tintDark: toSegs(flat.bridge.tintDark),
+      railHighlights: toSegs(flat.bridge.railHighlights),
+      nails: toPts(flat.bridge.nails)
+    },
+    shorewalk: {
+      spans: toSpans(flat.shorewalk.spans),
+      seams: toSegs(flat.shorewalk.seams),
+      tintLight: [],
+      tintDark: [],
+      railHighlights: [],
+      nails: []
+    }
+  };
 }
 
 export class AdventureView {
@@ -2417,11 +2463,12 @@ export class AdventureView {
         c.lineTo(ex, ey);
       }
     };
-    const traceGridLines = (lines, ox = 0, oy = 0) => {
+    const traceFlatLines = (arr, ox = 0, oy = 0) => {
       c.beginPath();
-      for (const ln of lines) {
-        c.moveTo(ln.x1 * T - cam.x + ox, ln.y1 * T - cam.y + oy);
-        c.lineTo(ln.x2 * T - cam.x + ox, ln.y2 * T - cam.y + oy);
+      const baseX = ox - cam.x, baseY = oy - cam.y;
+      for (let i = 0; i < arr.length; i += 4) {
+        c.moveTo(arr[i] * T + baseX, arr[i + 1] * T + baseY);
+        c.lineTo(arr[i + 2] * T + baseX, arr[i + 3] * T + baseY);
       }
     };
 
@@ -2457,14 +2504,14 @@ export class AdventureView {
 
       // Цельные батчевые слои береговых гатей (shorewalk) и капитальных мостов (bridge)
       if (decks.length > 0) {
-        const geom = buildBridgeRenderGeometry(decks);
+        const geom = populateBridgeRenderGeometryFlat(decks, _bridgeFlatScratch);
 
-        // Shorewalk: более простой настил без массивных боковых балок и крепежа
+        // Shorewalk: более простой береговой переход, не конкурирует с капитальным мостом
         if (geom.shorewalk.spans.length > 0) {
           const sw = BRIDGE_VISUAL_STYLE.shorewalk;
           c.lineCap = 'round';
           c.lineJoin = 'round';
-          traceGridLines(geom.shorewalk.spans);
+          traceFlatLines(geom.shorewalk.spans);
           c.strokeStyle = sw.shadowColor;
           c.lineWidth = T * sw.shadowWidth;
           c.stroke();
@@ -2476,75 +2523,86 @@ export class AdventureView {
           c.stroke();
           if (geom.shorewalk.seams.length > 0) {
             c.lineCap = 'butt';
-            traceGridLines(geom.shorewalk.seams);
-            const alpha = T <= 28 ? 0.16 : 0.26;
-            c.strokeStyle = `rgba(54, 34, 16, ${alpha})`;
-            c.lineWidth = Math.max(0.5, T * 0.012);
+            traceFlatLines(geom.shorewalk.seams);
+            const alpha = T <= 28 ? 0.11 : 0.17;
+            c.strokeStyle = `rgba(56, 36, 18, ${alpha})`;
+            c.lineWidth = Math.max(0.45, T * 0.010);
             c.stroke();
           }
         }
 
-        // Bridge: тень → тёмное основание → продольные дубовые балки → сплошное полотно → вариация досок → швы → крепёж
+        // Bridge: тень → основание → две отчётливые продольные балки → внутренний паз →
+        // основной деревянный настил → продольный блик/накат → мягкая вариация оттенков →
+        // сдержанные вторичные швы → световые грани балок (всегда) → болты балок (T >= 56)
         if (geom.bridge.spans.length > 0) {
           const br = BRIDGE_VISUAL_STYLE.bridge;
           c.lineCap = 'round';
           c.lineJoin = 'round';
-          traceGridLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
+          traceFlatLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
           c.strokeStyle = br.shadowColor;
           c.lineWidth = T * br.shadowWidth;
           c.stroke();
 
-          traceGridLines(geom.bridge.spans);
+          traceFlatLines(geom.bridge.spans);
           c.strokeStyle = br.baseColor;
           c.lineWidth = T * br.baseWidth;
           c.stroke();
           c.strokeStyle = br.beamColor;
           c.lineWidth = T * br.beamWidth;
           c.stroke();
+          c.strokeStyle = br.beamInnerShadowColor;
+          c.lineWidth = T * br.beamInnerShadowWidth;
+          c.stroke();
           c.strokeStyle = br.deckColor;
           c.lineWidth = T * br.deckWidth;
           c.stroke();
 
-          // Сдержанная вариация оттенков соседних досок (без тяжёлой лестницы/зебры)
+          // Непрерывный тёплый след по центру настила усиливает цельность деревянной поверхности
+          c.strokeStyle = br.deckSheenColor;
+          c.lineWidth = T * br.deckSheenWidth;
+          c.stroke();
+
+          // Умеренная разница оттенков древесины между соседними досками
           c.lineCap = 'butt';
           if (geom.bridge.tintLight.length > 0) {
-            traceGridLines(geom.bridge.tintLight);
+            traceFlatLines(geom.bridge.tintLight);
             c.strokeStyle = br.tintLightColor;
             c.lineWidth = T * br.plankThickness;
             c.stroke();
           }
           if (geom.bridge.tintDark.length > 0) {
-            traceGridLines(geom.bridge.tintDark);
+            traceFlatLines(geom.bridge.tintDark);
             c.strokeStyle = br.tintDarkColor;
             c.lineWidth = T * br.plankThickness;
             c.stroke();
           }
 
-          // Тонкие поперечные швы досок (смягчены при T <= 28)
+          // Деликатные вторичные поперечные швы (не доминируют над настилом и балками)
           if (geom.bridge.seams.length > 0) {
-            traceGridLines(geom.bridge.seams);
-            const alpha = T <= 28 ? 0.24 : T <= 48 ? 0.38 : 0.46;
-            c.strokeStyle = `rgba(48, 28, 12, ${alpha})`;
-            c.lineWidth = Math.max(0.55, T * 0.014);
+            traceFlatLines(geom.bridge.seams);
+            const alpha = T <= 28 ? 0.13 : T <= 48 ? 0.19 : 0.24;
+            c.strokeStyle = `rgba(46, 28, 12, ${alpha})`;
+            c.lineWidth = Math.max(0.45, T * 0.011);
             c.stroke();
           }
 
-          // Лёгкий световой блик на продольных балках (при T >= 42)
-          if (T >= 42 && geom.bridge.railHighlights.length > 0) {
+          // Отчётливая верхняя грань двух продольных балок на всех масштабах (включая T = 24)
+          if (geom.bridge.railHighlights.length > 0) {
             c.lineCap = 'round';
-            traceGridLines(geom.bridge.railHighlights);
+            traceFlatLines(geom.bridge.railHighlights);
             c.strokeStyle = br.beamHighlightColor;
-            c.lineWidth = Math.max(0.6, T * 0.014);
+            c.lineWidth = Math.max(0.75, T * 0.019);
             c.stroke();
           }
 
-          // Небольшие шляпки крепежа у краёв досок только на крупном масштабе (T >= 56)
+          // Небольшие болты на продольных балках на крупном масштабе (T >= 56)
           if (T >= 56 && geom.bridge.nails.length > 0) {
             const nr = T * br.nailRadius;
+            const nails = geom.bridge.nails;
             c.fillStyle = br.nailColor;
             c.beginPath();
-            for (const n of geom.bridge.nails) {
-              const nx = n.x * T - cam.x, ny = n.y * T - cam.y;
+            for (let i = 0; i < nails.length; i += 2) {
+              const nx = nails[i] * T - cam.x, ny = nails[i + 1] * T - cam.y;
               c.moveTo(nx + nr, ny);
               c.arc(nx, ny, nr, 0, Math.PI * 2);
             }

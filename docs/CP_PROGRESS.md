@@ -634,6 +634,18 @@
   3. Тесты: добавлен `tests/bridge-visual.test.js` (`3.3C5-1..3.3C5-6`); адаптированы `tests/bridge-geometry.test.js` (`3.3C4-6`: `stroke()` и `SW >= v31`) и `tests/road-geometry.test.js` (`3.3C2-15`: батчевые `stroke`-вызовы `shorewalk`).
 - **Проверки и Node mock:** `node --check`, `npm test` (`112/112`), `npm run lint`, `npm run build` — ОК. Выборка `seeds = 1..100`: `271 bridge`, `853 shorewalk`, `2092`/`4303` швов, `3642` гвоздя, `0` перекрестий/NaN. Node mock `drawRoads` (20 000 вызовов, `T=48`, не браузер/GPU): `ops` снижены на `28.3%–38.2%` (`seed=7`: `229→153`, `seed=1`: `551→395`, `seed=23`: `633→391`, `seed=3`: `623→403`), CPU mock `avgMs`: `0.01805→0.02543`, `0.02763→0.04187`, `0.02928→0.04506`, `0.02789→0.04825 ms`.
 
+---
+
+## Package 3.3C5.1 — Bridge Visual Identity Fix
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **Фактическая база (GitHub API):** `0c9b509c78b133cf1a350ce1dc4171c268444936` (parent `2dd6ac0ab73db49b09c311aa0011277da214abb0`, SW `homm-proto-v32` → `homm-proto-v33`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C5_1_BRIDGE_VISUAL_IDENTITY_FIX.md`](./CP_PACKAGE_3_3C5_1_BRIDGE_VISUAL_IDENTITY_FIX.md)
+- **Ключевые изменения:**
+  1. `src/render/adventure-view.js`: перестроена визуальная иерархия `bridge` (`тень 0.54 T → база 0.48 T → продольные дубовые балки 0.43 T → внутренний паз 0.31 T → основной настил 0.29 T #a87442 → продольный тёплый накат 0.12 T → умеренная разница оттенков досок → деликатные вторичные швы шаг 0.21 T / alpha 0.13–0.24 → светлая грань балок ±0.185 T всегда вкл. включая T=24 → болты на балках при T ≥ 56`). `shorewalk` сохранён простым (`0.29 / 0.26 / 0.22 T #b08e61`, швы `alpha 0.11–0.17`). В `drawRoads()` убраны `Map`, строковые ключи и промежуточные объекты через `computeDeckNodePad()` и `populateBridgeRenderGeometryFlat()` с `_bridgeFlatScratch`.
+  2. `sw.js`: `CACHE` поднят до `homm-proto-v33`.
+  3. `tests/bridge-visual.test.js`: обновлён (`3.3C5.1-1..3.3C5.1-6`, проверки иерархии контрастов, пропорций, болтов на балках, `T=24..108`, `seeds=1..100`, `homm-proto-v33`).
+- **Проверки и Node mock:** `node --check`, `npm test` (`112/112`), `npm run lint`, `npm run build` — ОК. Запрещённые файлы и функции C2/C4/Dual-Grid — `0` расхождений. Node mock `drawRoads` (20 000 вызовов, `T=48`, не браузер/GPU) vs C5: `seed=7` `153→147` (`0.02199→0.02073 ms`), `seed=1` `395→347` (`0.04633→0.03497 ms`), `seed=23` `391→335` (`0.04363→0.03745 ms`), `seed=3` `403→351` (`0.04839→0.04296 ms`).
+
 
 
 

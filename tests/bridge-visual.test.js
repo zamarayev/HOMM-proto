@@ -83,7 +83,6 @@ function segsIntersect(a, b, eps = 1e-6) {
   const denom = cross(rx, ry, sx, sy);
   const qpx = b.x1 - a.x1, qpy = b.y1 - a.y1;
   if (Math.abs(denom) <= eps) {
-    // Коллинеарные / параллельные отрезки: проверяем наложение только если они на одной прямой
     if (Math.abs(cross(qpx, qpy, rx, ry)) > eps) return false;
     const rLen2 = rx * rx + ry * ry;
     if (rLen2 <= eps) return false;
@@ -127,7 +126,25 @@ function assertAllFinite(geom, label) {
   }
 }
 
-test('3.3C5-1. Горизонтальный, вертикальный и диагональные (+45° / -45°) мосты', () => {
+function hexRgb(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
+function blendRgb(bg, fg, a) {
+  return bg.map((v, i) => v * (1 - a) + fg[i] * a);
+}
+function relLum(rgb) {
+  const c = rgb.map(v => {
+    const n = v / 255;
+    return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrastRatio(a, b) {
+  const la = relLum(a), lb = relLum(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+test('3.3C5.1-1. Горизонтальный, вертикальный и диагональные (+45° / -45°) мосты: настил, балки, вторичные швы', () => {
   const cases = [
     {
       name: 'H',
@@ -167,26 +184,34 @@ test('3.3C5-1. Горизонтальный, вертикальный и диа�
     assert.equal(geom.bridge.railHighlights.length, tc.count * 2, tc.name);
     assert.equal(geom.bridge.nails.length, (geom.bridge.tintLight.length + geom.bridge.tintDark.length) * 2, tc.name);
 
-    // Проверка перпендикулярности поперечных швов оси моста и параллельности бликов балок
     const ux = Math.cos(tc.angle), uy = Math.sin(tc.angle);
+    const nx = -uy, ny = ux;
+    // Поперечные швы строго перпендикулярны оси и утоплены внутрь настила (0.264 < 0.29)
     for (const s of geom.bridge.seams) {
       const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
       const len = Math.hypot(dx, dy);
       const dot = Math.abs(dx * ux + dy * uy) / len;
       assert.ok(dot < 1e-6, `${tc.name} seam not perpendicular: dot=${dot}`);
-      assert.ok(Math.abs(len - 0.208) < 1e-6, `${tc.name} seam length=${len}`);
+      assert.ok(Math.abs(len - 0.264) < 1e-6, `${tc.name} seam length=${len}`);
     }
+    // Блики продольных балок строго параллельны оси и расположены на центре балок (±0.185 T)
     for (const rh of geom.bridge.railHighlights) {
       const dx = rh.x2 - rh.x1, dy = rh.y2 - rh.y1;
       const len = Math.hypot(dx, dy);
       const cross = Math.abs(dx * uy - dy * ux) / len;
       assert.ok(cross < 1e-6, `${tc.name} rail highlight not parallel: cross=${cross}`);
     }
+    // Болты расположены прямо на продольных балках (±0.185 T), а не в центре настила
+    const span0 = geom.bridge.spans[0];
+    for (const pt of geom.bridge.nails) {
+      const dist = Math.abs((pt.x - span0.x1) * nx + (pt.y - span0.y1) * ny);
+      assert.ok(Math.abs(dist - 0.185) < 1e-6, `${tc.name} bolt offset=${dist}`);
+    }
     assertNoCrossingSeams(geom.bridge.seams, tc.name);
   }
 });
 
-test('3.3C5-2. Многоклеточный мост: непрерывность полотна и продольных балок без разрывов', () => {
+test('3.3C5.1-2. Многоклеточный мост: непрерывность полотна и двух продольных балок без разрывов', () => {
   const m = makeMap(
     9, 5,
     [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]],
@@ -197,14 +222,12 @@ test('3.3C5-2. Многоклеточный мост: непрерывность
   const geom = buildBridgeRenderGeometry(decks);
   assert.equal(geom.bridge.spans.length, 6);
 
-  // Каждый смежный пролёт состыкуется точно с нулевым зазором
   const sortedSpans = geom.bridge.spans.slice().sort((a, b) => a.x1 - b.x1);
   for (let i = 1; i < sortedSpans.length; i++) {
     const gap = Math.hypot(sortedSpans[i].x1 - sortedSpans[i - 1].x2, sortedSpans[i].y1 - sortedSpans[i - 1].y2);
     assert.ok(gap < 1e-9, `span gap at joint ${i}: ${gap}`);
   }
 
-  // Продольные световые грани балок на обеих сторонах (верхняя/нижняя) также непрерывны на коллинеарных стыках
   for (const sideSign of [-1, 1]) {
     const rails = geom.bridge.railHighlights
       .filter(r => Math.sign(r.y1 - 2.5) === sideSign)
@@ -214,15 +237,14 @@ test('3.3C5-2. Многоклеточный мост: непрерывность
       const gap = Math.hypot(rails[i].x1 - rails[i - 1].x2, rails[i].y1 - rails[i - 1].y2);
       assert.ok(gap < 1e-9, `rail highlight gap side=${sideSign} joint=${i}: ${gap}`);
     }
-    // Проверяем отступ 0.135 T от оси y = 2.5
     for (const r of rails) {
-      assert.ok(Math.abs(Math.abs(r.y1 - 2.5) - 0.135) < 1e-9);
+      assert.ok(Math.abs(Math.abs(r.y1 - 2.5) - 0.185) < 1e-9);
     }
   }
   assertNoCrossingSeams(geom.bridge.seams, 'multi-tile');
 });
 
-test('3.3C5-3. Соединения 90°, 135°, deg=3, deg=4 и стык bridge + shorewalk без перекрестий швов', () => {
+test('3.3C5.1-3. Повороты 90°/135°, развилки deg=3/deg=4 и стык bridge + shorewalk без перекрестий', () => {
   const cases = [
     ['bend-90', makeMap(5, 5, [[1, 2], [2, 2], [2, 3]], [[2, 1]])],
     ['bend-135', makeMap(6, 5, [[1, 2], [2, 2], [3, 3]], [[2, 1], [3, 2]])],
@@ -239,52 +261,78 @@ test('3.3C5-3. Соединения 90°, 135°, deg=3, deg=4 и стык bridge
     assertNoCrossingSeams([...geom.bridge.seams, ...geom.shorewalk.seams], label);
   }
 
-  // На стыке bridge и shorewalk оба типа присутствуют и не имеют наложений швов
-  const mMix = cases[4][1];
-  const mixDecks = collectBridgeDecks(mMix).decks;
+  const mixDecks = collectBridgeDecks(cases[4][1]).decks;
   assert.ok(mixDecks.some(d => d.kind === 'bridge'));
   assert.ok(mixDecks.some(d => d.kind === 'shorewalk'));
 });
 
-test('3.3C5-4. Батчевые слои drawRoads: без двойных контуров, без per-plank трансформаций, порядок слоёв', () => {
-  // Карта с одновременно shorewalk и bridge
+test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewalk и батчевые слои без per-plank трансформаций', () => {
   const m = makeMap(7, 5, [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2]], [[2, 1], [2, 3], [3, 1], [4, 1]]);
   const rec = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, rec.ctx, m, 0, 0, m.width - 1, m.height - 1, 72, { x: 0, y: 0 });
 
   assert.equal(rec.depth, 0);
-  assert.equal(rec.transforms, 0, 'C5 batched drawRoads must not call per-plank translate/rotate');
+  assert.equal(rec.transforms, 0, 'batched drawRoads must not call per-plank translate/rotate');
   assert.equal(rec.fillRects.length, 0, 'no legacy plank fillRects on non-plaza map');
   assert.equal(rec.strokeRects.length, 0, 'no legacy plank strokeRects');
 
-  // Проверяем точный порядок слоёв по цветам:
-  // 4 базовых слоя дороги -> 4 слоя shorewalk -> 8 слоёв bridge (+ 1 fill для гвоздей при T=72)
   const expectedStyles = [
-    // Дорога
+    // Обычная дорога (4 слоя)
     'rgba(54, 40, 24, 0.28)',
     'rgba(92, 68, 42, 0.42)',
     '#b99d6c',
     'rgba(224, 204, 162, 0.34)',
-    // Shorewalk (проще: тень, край, полотно, мягкие швы)
-    'rgba(30, 19, 9, 0.16)',
-    '#5e3f22',
-    '#9e7b51',
-    'rgba(54, 34, 16, 0.26)',
-    // Bridge (полный: тень, основание, балки, полотно, tintLight, tintDark, швы, блик балок)
-    'rgba(20, 12, 6, 0.26)',
-    '#3f2713',
-    '#613c1d',
-    '#9b7143',
-    'rgba(176, 136, 86, 0.34)',
-    'rgba(116, 80, 44, 0.22)',
-    'rgba(48, 28, 12, 0.46)',
-    'rgba(125, 82, 44, 0.72)'
+    // Shorewalk (проще: тень, край, настил, мягкие швы)
+    'rgba(28, 18, 9, 0.16)',
+    '#785636',
+    '#b08e61',
+    'rgba(56, 36, 18, 0.17)',
+    // Bridge (тень, основание, балки, внутренний паз, основной настил, накат, вариация оттенков, деликатные швы, блик балок)
+    'rgba(14, 9, 4, 0.34)',
+    '#2c1a0d',
+    '#5a371b',
+    '#3e2512',
+    '#a87442',
+    'rgba(218, 174, 114, 0.22)',
+    'rgba(212, 166, 108, 0.28)',
+    'rgba(104, 66, 32, 0.24)',
+    'rgba(46, 28, 12, 0.24)',
+    'rgba(176, 126, 72, 0.72)'
   ];
   assert.deepEqual(rec.strokes.map(s => s.strokeStyle), expectedStyles);
-  assert.equal(rec.fills.length, 1, 'nails must be batched into one fill() call');
-  assert.ok(rec.arcs.length > 0 && rec.arcs.every(a => a.fillStyle === 'rgba(42, 24, 10, 0.48)'));
+  assert.equal(rec.fills.length, 1, 'beam bolts must be batched into one fill() call');
+  assert.ok(rec.arcs.length > 0 && rec.arcs.every(a => a.fillStyle === 'rgba(30, 18, 8, 0.56)'));
 
-  // В методе отрисовки сохраняется порядок drawShorelines < drawTacticalGrid < drawRoads
+  // Проверка иерархии контрастов при T=48: балки, внутренний паз и светлая грань балок > вариация досок > швы!
+  const brDeck = hexRgb('#a87442');
+  const brBeam = hexRgb('#5a371b');
+  const brGroove = hexRgb('#3e2512');
+  const brHi = blendRgb(brBeam, [176, 126, 72], 0.72);
+  const brLight = blendRgb(brDeck, [212, 166, 108], 0.28);
+  const brDark = blendRgb(brDeck, [104, 66, 32], 0.24);
+  const brSeam48 = blendRgb(brDeck, [46, 28, 12], 0.19);
+  const crGroove = contrastRatio(brDeck, brGroove);
+  const crBeam = contrastRatio(brDeck, brBeam);
+  const crHi = contrastRatio(brBeam, brHi);
+  const crTint = contrastRatio(brLight, brDark);
+  const crSeam = contrastRatio(brDeck, brSeam48);
+  assert.ok(crGroove > crBeam && crBeam > crHi, 'groove and beams must anchor hierarchy');
+  assert.ok(crBeam > crSeam && crHi > crSeam, 'beams must clearly outrank transverse seams');
+  assert.ok(crTint > crSeam, 'plank tone variation must be softer-yet-stronger than dark seam stripes');
+  assert.ok(crSeam < 1.35, `transverse seam contrast at T=48 too high: ${crSeam.toFixed(2)}`);
+
+  // Мост заметно шире обычной дороги и shorewalk
+  const roadShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(54, 40, 24, 0.28)');
+  const roadDeck = rec.strokes.find(s => s.strokeStyle === '#b99d6c');
+  const swBase = rec.strokes.find(s => s.strokeStyle === '#785636');
+  const brBase = rec.strokes.find(s => s.strokeStyle === '#2c1a0d');
+  const brBeamSt = rec.strokes.find(s => s.strokeStyle === '#5a371b');
+  const brDeckSt = rec.strokes.find(s => s.strokeStyle === '#a87442');
+  assert.ok(brBeamSt.lineWidth > roadShadow.lineWidth, 'bridge side beams must extend outside ordinary road shadow');
+  assert.ok(brDeckSt.lineWidth > roadDeck.lineWidth * 1.3, 'bridge deck must be substantially wider than ordinary road');
+  assert.ok(brBase.lineWidth > swBase.lineWidth * 1.7, 'bridge must be visually much more substantial than shorewalk');
+
+  // Порядок слоёв в AdventureView сохраняется: shorelines -> grid -> roads
   const src = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   const shorePos = src.indexOf('this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);');
   const gridPos = src.indexOf('this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);');
@@ -292,7 +340,7 @@ test('3.3C5-4. Батчевые слои drawRoads: без двойных кон
   assert.ok(shorePos >= 0 && gridPos > shorePos && roadPos > gridPos, 'layer order must stay shorelines -> grid -> roads');
 });
 
-test('3.3C5-5. Масштабирование T = 24, 48, 72, 108: zoom-gating деталей и мягкость швов', () => {
+test('3.3C5.1-5. Масштабирование T = 24, 48, 72, 108: балки читаются с T=24, швы не доминируют', () => {
   const m = makeMap(7, 5, [[1, 2], [2, 2], [3, 2], [4, 2]], [[2, 1], [2, 3], [3, 1], [3, 3]]);
 
   const runAt = (T) => {
@@ -306,44 +354,40 @@ test('3.3C5-5. Масштабирование T = 24, 48, 72, 108: zoom-gating �
   const r72 = runAt(72);
   const r108 = runAt(108);
 
-  // T = 24: без бликов балок и без гвоздей; смягчённые швы alpha=0.24
-  assert.ok(!r24.strokes.some(s => s.strokeStyle === 'rgba(125, 82, 44, 0.72)'));
-  assert.ok(r24.strokes.some(s => s.strokeStyle === 'rgba(48, 28, 12, 0.24)'));
+  // T = 24: верхние грани балок уже ВКЛЮЧЕНЫ, швы максимально мягкие (alpha=0.13), болты выключены
+  assert.ok(r24.strokes.some(s => s.strokeStyle === 'rgba(176, 126, 72, 0.72)'), 'T=24 must show lit side beams');
+  assert.ok(r24.strokes.some(s => s.strokeStyle === 'rgba(46, 28, 12, 0.13)'), 'T=24 must soften seams');
   assert.equal(r24.arcs.length, 0);
 
-  // T = 48: блики балок включены, гвозди ещё выключены; швы alpha=0.38
-  assert.ok(r48.strokes.some(s => s.strokeStyle === 'rgba(125, 82, 44, 0.72)'));
-  assert.ok(r48.strokes.some(s => s.strokeStyle === 'rgba(48, 28, 12, 0.38)'));
+  // T = 48: балки видны, швы alpha=0.19, болты ещё выключены
+  assert.ok(r48.strokes.some(s => s.strokeStyle === 'rgba(176, 126, 72, 0.72)'));
+  assert.ok(r48.strokes.some(s => s.strokeStyle === 'rgba(46, 28, 12, 0.19)'));
   assert.equal(r48.arcs.length, 0);
 
-  // T = 72 и T = 108: блики балок и гвозди включены; швы alpha=0.46
+  // T = 72 и T = 108: балки + болты на балках, швы остаются сдержанными (alpha=0.24)
   for (const [T, r] of [[72, r72], [108, r108]]) {
-    assert.ok(r.strokes.some(s => s.strokeStyle === 'rgba(125, 82, 44, 0.72)'), `T=${T} highlight`);
-    assert.ok(r.strokes.some(s => s.strokeStyle === 'rgba(48, 28, 12, 0.46)'), `T=${T} seam`);
-    assert.ok(r.arcs.length > 0, `T=${T} nails`);
-    assert.ok(Math.abs(r.arcs[0].r - T * 0.013) < 1e-9, `T=${T} nail radius`);
+    assert.ok(r.strokes.some(s => s.strokeStyle === 'rgba(176, 126, 72, 0.72)'), `T=${T} highlight`);
+    assert.ok(r.strokes.some(s => s.strokeStyle === 'rgba(46, 28, 12, 0.24)'), `T=${T} seam`);
+    assert.ok(r.arcs.length > 0, `T=${T} beam bolts`);
+    assert.ok(Math.abs(r.arcs[0].r - T * 0.013) < 1e-9, `T=${T} bolt radius`);
   }
 
-  // Ширина слоёв масштабируется строго пропорционально T
-  const base48 = r48.strokes.find(s => s.strokeStyle === '#3f2713');
-  const beam48 = r48.strokes.find(s => s.strokeStyle === '#613c1d');
-  const deck48 = r48.strokes.find(s => s.strokeStyle === '#9b7143');
-  assert.ok(Math.abs(base48.lineWidth - 48 * 0.35) < 1e-9);
-  assert.ok(Math.abs(beam48.lineWidth - 48 * 0.325) < 1e-9);
-  assert.ok(Math.abs(deck48.lineWidth - 48 * 0.215) < 1e-9);
-  assert.ok(base48.lineWidth > beam48.lineWidth && beam48.lineWidth > deck48.lineWidth);
+  // Пропорции строго масштабируются с T и сохраняют убывающий порядок ширин
+  const base48 = r48.strokes.find(s => s.strokeStyle === '#2c1a0d');
+  const beam48 = r48.strokes.find(s => s.strokeStyle === '#5a371b');
+  const groove48 = r48.strokes.find(s => s.strokeStyle === '#3e2512');
+  const deck48 = r48.strokes.find(s => s.strokeStyle === '#a87442');
+  assert.ok(Math.abs(base48.lineWidth - 48 * 0.48) < 1e-9);
+  assert.ok(Math.abs(beam48.lineWidth - 48 * 0.43) < 1e-9);
+  assert.ok(Math.abs(groove48.lineWidth - 48 * 0.31) < 1e-9);
+  assert.ok(Math.abs(deck48.lineWidth - 48 * 0.29) < 1e-9);
+  assert.ok(base48.lineWidth > beam48.lineWidth && beam48.lineWidth > groove48.lineWidth && groove48.lineWidth > deck48.lineWidth);
 });
 
-test('3.3C5-6. seeds=1..100, отсутствие мутаций, некорректный ввод, сохранение классификации C4 и SW v32', () => {
-  // Некорректный/пустой ввод
-  const empty = buildBridgeRenderGeometry([]);
-  assert.equal(empty.bridge.spans.length, 0);
-  assert.equal(empty.shorewalk.spans.length, 0);
-  const nil = buildBridgeRenderGeometry(null);
-  assert.equal(nil.bridge.spans.length, 0);
-  assert.equal(nil.shorewalk.spans.length, 0);
+test('3.3C5.1-6. seeds=1..100, неизменность C4, отсутствие мутаций, пустой ввод и SW v33', () => {
+  assert.equal(buildBridgeRenderGeometry([]).bridge.spans.length, 0);
+  assert.equal(buildBridgeRenderGeometry(null).shorewalk.spans.length, 0);
 
-  // Существующие игровые карты: seed=7 сохраняет shorewalk, seed=1 и seed=23 сохраняют bridge
   const m7 = createDemoMap(7);
   const d7 = collectBridgeDecks(m7);
   assert.ok(d7.decks.length > 0 && d7.decks.every(d => d.kind === 'shorewalk'));
@@ -369,7 +413,6 @@ test('3.3C5-6. seeds=1..100, отсутствие мутаций, некорре
   const d23 = collectBridgeDecks(m23);
   assert.ok(d23.decks.some(d => d.kind === 'bridge' && Math.abs(Math.abs(d.angle) - Math.PI / 4) < 1e-9));
 
-  // Проверка seeds=1..100: конечные координаты, отсутствие перекрестий швов
   let totalBridgeSpans = 0, totalShorewalkSpans = 0;
   for (let seed = 1; seed <= 100; seed++) {
     const m = createDemoMap(seed);
@@ -383,9 +426,9 @@ test('3.3C5-6. seeds=1..100, отсутствие мутаций, некорре
   assert.equal(totalBridgeSpans, 271, 'must preserve exact C4 bridge count across seeds 1..100');
   assert.equal(totalShorewalkSpans, 853, 'must preserve exact C4 shorewalk count across seeds 1..100');
 
-  // Проверка SW cache === homm-proto-v32 и отсутствие ?bridgePreview / showcase карт
+  // Проверка SW cache === homm-proto-v33 и отсутствие ?bridgePreview / showcase-карт
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v32';/);
+  assert.match(swSrc, /const CACHE = 'homm-proto-v33';/);
   const advSrc = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   assert.equal(/bridgePreview/i.test(advSrc), false);
 });

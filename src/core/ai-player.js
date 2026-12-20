@@ -29,7 +29,10 @@ function* runAiTurnSteps(state, playerId) {
 
   // Economic growth is deliberately conservative: one affordable hall upgrade per town/turn.
   for (const town of ownTowns) {
-    for (const id of ['town_hall', 'city_hall', 'capitol']) {
+    const buildPlan = town.faction === 'duskhold'
+      ? ['town_hall', 'city_hall', 'capitol', 'fort', 'citadel', 'dwelling_duskguard', 'dwelling_shadebow', 'dwelling_wraith', 'dwelling_nightstalker']
+      : ['town_hall', 'city_hall', 'capitol'];
+    for (const id of buildPlan) {
       if (!BUILDINGS[id] || town.buildings?.[id]) continue;
       const result = buildStructure(town, player, id);
       if (result.ok) {
@@ -142,7 +145,8 @@ function countLosses(before, after) {
 
 function recruitAtTown(town, hero, player, summary) {
   const available = Object.keys(town.dwellings ?? {})
-    .filter(id => (town.dwellings[id] ?? 0) > 0 && CREATURES[id])
+    .filter(id => (town.dwellings[id] ?? 0) > 0 && CREATURES[id]
+      && (town.faction !== 'duskhold' || CREATURES[id].faction === 'duskhold'))
     .sort((a, b) => creatureStrength(b) - creatureStrength(a) || a.localeCompare(b));
   for (const creatureId of available) {
     const count = maxRecruitCount(town, player.resources, creatureId);

@@ -181,8 +181,8 @@ export function createDemoHero2(pos = HERO2_START) {
     power: 2,
     knowledge: 2
   });
-  hero.army[0] = createCreatureStack('archer', 12, CREATURES.archer.hp);
-  hero.army[1] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  hero.army[0] = createCreatureStack('shadebow', 8, CREATURES.shadebow.hp);
+  hero.army[1] = createCreatureStack('duskguard', 12, CREATURES.duskguard.hp);
   return hero;
 }
 
@@ -199,8 +199,8 @@ export function createDemoTown2(pos = TOWN2_POS) {
     faction: 'duskhold',
     x: pos.x,
     y: pos.y,
-    buildings: { village_hall: true, dwelling_archer: true },
-    dwellings: { archer: 9 }
+    buildings: { village_hall: true, dwelling_duskguard: true },
+    dwellings: { duskguard: 12 }
   });
 }
 
@@ -248,6 +248,8 @@ export function ensureDemoCpB1Entities(state) {
   } else {
     town2.name = 'Сумрачная крепость';
     town2.faction = 'duskhold';
+    town2.buildings = { ...(town2.buildings ?? {}), village_hall: true, dwelling_duskguard: true };
+    town2.dwellings = { ...(town2.dwellings ?? {}), duskguard: Math.max(12, town2.dwellings?.duskguard ?? 0) };
   }
   if (!map.objects.some((/** @type {any} */ o) => o.type === 'town' && o.id === town2.id)) {
     map.objects.push({ type: 'town', id: town2.id, x: town2.x, y: town2.y });

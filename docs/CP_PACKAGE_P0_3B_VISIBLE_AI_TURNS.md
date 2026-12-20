@@ -39,8 +39,19 @@ https://github.com/zamarayev/HOMM-proto/actions/runs/50685385479
 - No changes to map generation, roads, bridges, pathfinding costs, combat rules, unit stats, or backend.
 - Existing synchronous AI/day-cycle APIs retained.
 
+## P0.3B.1 — Duskhold roster and dwelling progression
+- Added four faction-locked creatures: Сумрачный страж, Теневой лучник, Призрачный клинок, Ночной ужас.
+- Added faction-specific dwellings and build/recruit validation.
+- The town UI offers Duskhold units/buildings in the Duskhold castle; legacy generic dwelling stocks cannot be recruited there.
+- AI development prioritizes faction dwellings after economy/fortification.
+- Vargard starts with Duskhold units; existing saves gain the basic dwelling and stock without changing save version.
+
+## Validation for P0.3B.1
+- Added tests for faction-specific data, build/recruit restrictions, AI recruitment and dwelling growth.
+- GitHub Actions validation required before acceptance. No Vercel preview requested.
+
 ## Remaining work
-1. Add an actual unique Duskhold creature roster and faction-specific dwelling/building progression; the current AI still recruits from the existing shared creature set.
+1. Add visible AI battle presentation rather than silently auto-resolving neutral encounters.
 2. Add visible AI battle presentation rather than silently auto-resolving neutral encounters.
 3. Add defensive behavior, garrison/siege handling, human-hero interactions, and richer AI strategy.
 4. Verify movement pacing, map camera behavior, castle art, and mobile layout in a browser/phone preview.

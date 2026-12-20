@@ -10,9 +10,7 @@ test('Duskhold has four unique, combat-ready faction creatures', () => {
   const ids = ['duskguard', 'shadebow', 'wraith', 'nightstalker'];
   for (const id of ids) {
     assert.equal(CREATURES[id].faction, 'duskhold');
-    assert.ok(CREATURES[id].hp > 0);
-    assert.ok(CREATURES[id].growth > 0);
-    assert.ok(CREATURES[id].cost.gold > 0);
+    assert.ok(CREATURES[id].hp > 0 && CREATURES[id].growth > 0 && CREATURES[id].cost.gold > 0);
   }
   assert.equal(CREATURES.nightstalker.size, 2);
   assert.equal(CREATURES.shadebow.ranged, true);
@@ -31,22 +29,10 @@ test('Duskhold castle cannot recruit generic creatures from legacy dwellings', (
 });
 
 test('AI recruits from its own Duskhold roster when hero is in the castle', () => {
-  const town = createTown({
-    id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 2, y: 2,
-    buildings: { village_hall: true, dwelling_duskguard: true },
-    dwellings: { duskguard: 8 }
-  });
+  const town = createTown({ id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 2, y: 2, buildings: { village_hall: true, dwelling_duskguard: true }, dwellings: { duskguard: 8 } });
   const hero = createHero({ id: 'v', name: 'Варгард', owner: 1, x: 2, y: 2 });
   hero.army[0] = createCreatureStack('shadebow', 2, CREATURES.shadebow.hp);
-  const state = {
-    day: 2,
-    players: [
-      { id: 0, isAI: false, resources: createResourcePool({ gold: 100 }) },
-      { id: 1, isAI: true, resources: createResourcePool({ gold: 10000, ore: 20, wood: 20 }) }
-    ],
-    heroes: [hero], towns: [town],
-    map: { width: 5, height: 5, terrain: Array(25).fill(0), roads: Array(25).fill(false), objects: [] }
-  };
+  const state = { day: 2, players: [{ id: 0, isAI: false, resources: createResourcePool({ gold: 100 }) }, { id: 1, isAI: true, resources: createResourcePool({ gold: 10000, ore: 20, wood: 20 }) }], heroes: [hero], towns: [town], map: { width: 5, height: 5, terrain: Array(25).fill(0), roads: Array(25).fill(false), objects: [] } };
   const result = runAiTurn(state, 1);
   assert.ok(result.recruited.some(entry => entry.includes('duskguard')));
   assert.ok(hero.army.some(stack => stack?.creatureId === 'duskguard' && stack.count > 0));

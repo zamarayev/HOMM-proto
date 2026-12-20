@@ -14,6 +14,8 @@ test('AI demo town uses the original Duskhold faction identity', () => {
   const town = createDemoTown2();
   assert.equal(town.name, 'Сумрачная крепость');
   assert.equal(town.faction, 'duskhold');
+  assert.equal(town.buildings.dwelling_duskguard, true);
+  assert.equal(town.dwellings.duskguard, 12);
 });
 
 test('existing saved demo entities receive the new identity without changing their ownership', () => {

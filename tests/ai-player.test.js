@@ -7,10 +7,10 @@ import { CREATURES } from '../src/data/creatures.js';
 function fixture() {
   const map = createTileMap(8, 5, 0);
   const aiHero = createHero({ id: 'ai-hero', owner: 1, name: 'AI', x: 1, y: 2, attack: 10, defense: 10 });
-  aiHero.movementPoints = 8;
+  aiHero.movementPoints = 1500;
   aiHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   const humanHero = createHero({ id: 'human-hero', owner: 0, name: 'Human', x: 1, y: 1, attack: 2, defense: 2 });
-  humanHero.movementPoints = 8;
+  humanHero.movementPoints = 1500;
   humanHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
   const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'tower', x: 1, y: 2,
     buildings: { village_hall: true }, dwellings: { spearman: 10 } });
@@ -82,4 +82,47 @@ test('AI auto-resolves a weak neutral encounter and removes the defeated monster
   assert.equal(result.battles, 1);
   assert.equal(state.map.objects.some(o => o.id === 'weak-guard'), false);
   assert.ok(state.heroes[1].army.some(s => s && s.count > 0));
+});
+
+import { endDayCycle } from '../src/core/adventure.js';
+import { endTurn } from '../src/core/turn-system.js';
+import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO2_START, TOWN2_POS } from '../src/data/mapgen.js';
+
+test('end-day cycle invokes AI turn before advancing to the next day', () => {
+  const state = fixture();
+  state.currentPlayer = 0;
+  let called = 0;
+  const events = endDayCycle(state, endTurn, (current, player, index) => {
+    if (!player?.isAI) return [];
+    called++;
+    return [{ type: 'ai_turn', player: player.id ?? index, summary: runAiTurn(current, player.id ?? index) }];
+  });
+  assert.equal(called, 1);
+  assert.equal(events.filter(e => e.type === 'ai_turn').length, 1);
+  assert.equal(state.currentPlayer, 0);
+  assert.equal(state.day, 2);
+});
+
+test('untouched day-one demo save migrates the second hero and town to AI ownership', () => {
+  const state = {
+    day: 1, currentPlayer: 0,
+    heroes: [createHero({ id: 'human', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    map: createDemoMap()
+  };
+  ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].owner, 1);
+  assert.equal(state.towns[1].owner, 1);
+});
+
+test('progressed demo save retains existing ownership instead of being rewritten', () => {
+  const state = {
+    day: 2, currentPlayer: 0,
+    heroes: [createHero({ id: 'human', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    map: createDemoMap()
+  };
+  ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.towns[1].owner, 0);
 });

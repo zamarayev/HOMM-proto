@@ -164,16 +164,16 @@ export function createDemoMap(seed = 7) {
 }
 
 /**
- * Создаёт второго тестового героя CP-B1 (Настенька).
+ * Создаёт героя ИИ Варгарда для фракции Сумрачная крепость.
  * Временная демонстрационная сущность этапа CP-B1.
  * @param {{x: number, y: number}} [pos]
  */
 export function createDemoHero2(pos = HERO2_START) {
   const hero = createHero({
     id: 'h2-demo-nastenka',
-    name: 'Настенька',
+    name: 'Варгард',
     owner: 0,
-    gender: 'female',
+    gender: 'male',
     x: pos.x,
     y: pos.y,
     attack: 4,
@@ -187,16 +187,16 @@ export function createDemoHero2(pos = HERO2_START) {
 }
 
 /**
- * Создаёт второй тестовый город CP-B1 (Лазурный Шпиль, отличный от Старого Брода тип).
+ * Создаёт город ИИ — Сумрачная крепость с отдельной фракционной идентичностью.
  * Временная демонстрационная сущность этапа CP-B1.
  * @param {{x: number, y: number}} [pos]
  */
 export function createDemoTown2(pos = TOWN2_POS) {
   return createTown({
     id: 't2-demo',
-    name: 'Лазурный Шпиль',
+    name: 'Сумрачная крепость',
     owner: 0,
-    faction: 'tower',
+    faction: 'duskhold',
     x: pos.x,
     y: pos.y,
     buildings: { village_hall: true, dwelling_archer: true },
@@ -205,7 +205,7 @@ export function createDemoTown2(pos = TOWN2_POS) {
 }
 
 /**
- * Идемпотентно добавляет второго героя (Настенька) и второй город (t2-demo) в загруженное сохранение
+ * Идемпотентно добавляет героя ИИ (Варгард) и второй город (t2-demo) в загруженное сохранение
  * без изменения SAVE_VERSION и без дублирования или наложения на занятые клетки.
  * @param {any} state
  */
@@ -246,7 +246,7 @@ export function ensureDemoCpB1Entities(state) {
     town2.owner = 1;
     state.towns.push(town2);
   } else if (!town2.faction) {
-    town2.faction = 'tower';
+    town2.faction = 'duskhold';
   }
   if (!map.objects.some((/** @type {any} */ o) => o.type === 'town' && o.id === town2.id)) {
     map.objects.push({ type: 'town', id: town2.id, x: town2.x, y: town2.y });
@@ -258,8 +258,10 @@ export function ensureDemoCpB1Entities(state) {
     hero2 = createDemoHero2(pos);
     hero2.owner = 1;
     state.heroes.push(hero2);
-  } else if (!hero2.gender) {
-    hero2.gender = 'female';
+  } else {
+    // Keep the legacy ID for save compatibility; replace the temporary demo identity.
+    hero2.name = 'Варгард';
+    hero2.gender = 'male';
   }
 
   // One-time semantic migration only when the complete day-one starting state is intact.

@@ -1470,15 +1470,15 @@ const BRIDGE_VISUAL_STYLE = Object.freeze({
     nailColor: 'rgba(30, 18, 8, 0.56)'
   }),
   shorewalk: Object.freeze({
-    shadowWidth: 0.29,
-    shadowColor: 'rgba(28, 18, 9, 0.16)',
-    baseWidth: 0.26,
-    baseColor: '#785636',
-    deckWidth: 0.22,
-    deckColor: '#b08e61',
-    seamHalfWidth: 0.098,
-    seamStep: 0.22,
-    seamBendPad: 0.14
+    shadowWidth: 0.37,
+    shadowColor: 'rgba(24, 16, 8, 0.22)',
+    baseWidth: 0.33,
+    baseColor: '#634124',
+    deckWidth: 0.25,
+    deckColor: '#9f7749',
+    seamHalfWidth: 0.118,
+    seamStep: 0.20,
+    seamBendPad: 0.15
   })
 });
 
@@ -2524,8 +2524,8 @@ export class AdventureView {
           if (geom.shorewalk.seams.length > 0) {
             c.lineCap = 'butt';
             traceFlatLines(geom.shorewalk.seams);
-            const alpha = T <= 28 ? 0.11 : 0.17;
-            c.strokeStyle = `rgba(56, 36, 18, ${alpha})`;
+            const alpha = T <= 28 ? 0.14 : 0.21;
+            c.strokeStyle = `rgba(50, 30, 14, ${alpha})`;
             c.lineWidth = Math.max(0.45, T * 0.010);
             c.stroke();
           }

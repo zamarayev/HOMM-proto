@@ -646,6 +646,14 @@
   3. `tests/bridge-visual.test.js`: обновлён (`3.3C5.1-1..3.3C5.1-6`, проверки иерархии контрастов, пропорций, болтов на балках, `T=24..108`, `seeds=1..100`, `homm-proto-v33`).
 - **Проверки и Node mock:** `node --check`, `npm test` (`112/112`), `npm run lint`, `npm run build` — ОК. Запрещённые файлы и функции C2/C4/Dual-Grid — `0` расхождений. Node mock `drawRoads` (20 000 вызовов, `T=48`, не браузер/GPU) vs C5: `seed=7` `153→147` (`0.02199→0.02073 ms`), `seed=1` `395→347` (`0.04633→0.03497 ms`), `seed=23` `391→335` (`0.04363→0.03745 ms`), `seed=3` `403→351` (`0.04839→0.04296 ms`).
 
+### Package 3.3C5.1 (Trace Fix) — Root-Cause Diagnostic & Targeted `shorewalk` Fix
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **База (GitHub API):** `314887910f091ad0b98a0d48824a6d65ab5a4d78` (SW `homm-proto-v33` → `homm-proto-v34`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C5_1_BRIDGE_RENDERING_TRACE_FIX.md`](./CP_PACKAGE_3_3C5_1_BRIDGE_RENDERING_TRACE_FIX.md)
+- **Причина:** `src/main.js:56` → `createDemoMap()` (`seed = 7`) содержит `0 bridge` и `6 shorewalk`, поэтому ветка `bridge` вообще не выполнялась на стартовой карте; `shorewalk` в C5 (`0.265/0.245/0.205 T`) прятался внутри обычной дороги (`0.34/0.26/0.21 T`), а в `31488791` (`0.29/0.26/0.22 T`, `#b08e61`) имел RGB-дистанцию от дороги всего `20.7`.
+- **Исправление:** `shorewalk` поднят до `0.37/0.33/0.25 T` (`#634124` / `#9f7749`, RGB dist от дороги `57.8`, швы шаг `0.20 T`, `alpha 0.14/0.21`, без балок/паза/болтов), выстраивая прогрессию `road < shorewalk < bridge`. SW → `homm-proto-v34`.
+- **Проверки:** `npm test` (`112/112`), `node --check`, `lint`, `build` — ОК; `0` расхождений запрещённых файлов и `collectBridgeDecks` (`271/853`). Node mock (`T=48`, не браузер/GPU): `seed=7` `0.02041 ms` (`ops=149`, `beginPath=3`, `stroke=8`, `transform=0`); `seed=1` `0.03081 ms` (`ops=351`, `beginPath=9`, `stroke=18`, `transform=0`).
+
 
 
 

@@ -282,11 +282,11 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
     'rgba(92, 68, 42, 0.42)',
     '#b99d6c',
     'rgba(224, 204, 162, 0.34)',
-    // Shorewalk (проще: тень, край, настил, мягкие швы)
-    'rgba(28, 18, 9, 0.16)',
-    '#785636',
-    '#b08e61',
-    'rgba(56, 36, 18, 0.17)',
+    // Shorewalk (простой береговой настил: шире обычной дороги, заметно проще капитального моста)
+    'rgba(24, 16, 8, 0.22)',
+    '#634124',
+    '#9f7749',
+    'rgba(50, 30, 14, 0.21)',
     // Bridge (тень, основание, балки, внутренний паз, основной настил, накат, вариация оттенков, деликатные швы, блик балок)
     'rgba(14, 9, 4, 0.34)',
     '#2c1a0d',
@@ -321,16 +321,32 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
   assert.ok(crTint > crSeam, 'plank tone variation must be softer-yet-stronger than dark seam stripes');
   assert.ok(crSeam < 1.35, `transverse seam contrast at T=48 too high: ${crSeam.toFixed(2)}`);
 
-  // Мост заметно шире обычной дороги и shorewalk
+  // Трёхуровневая прогрессия ширин: ordinary road < shorewalk < bridge
   const roadShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(54, 40, 24, 0.28)');
+  const roadEdge = rec.strokes.find(s => s.strokeStyle === 'rgba(92, 68, 42, 0.42)');
   const roadDeck = rec.strokes.find(s => s.strokeStyle === '#b99d6c');
-  const swBase = rec.strokes.find(s => s.strokeStyle === '#785636');
+  const swShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(24, 16, 8, 0.22)');
+  const swBase = rec.strokes.find(s => s.strokeStyle === '#634124');
+  const swDeck = rec.strokes.find(s => s.strokeStyle === '#9f7749');
+  const brShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(14, 9, 4, 0.34)');
   const brBase = rec.strokes.find(s => s.strokeStyle === '#2c1a0d');
   const brBeamSt = rec.strokes.find(s => s.strokeStyle === '#5a371b');
   const brDeckSt = rec.strokes.find(s => s.strokeStyle === '#a87442');
+  assert.ok(swShadow.lineWidth > roadShadow.lineWidth, 'shorewalk shadow must extend outside ordinary road shadow');
+  assert.ok(swBase.lineWidth > roadEdge.lineWidth * 1.2, 'shorewalk curb must clearly step outside ordinary road edge');
+  assert.ok(swDeck.lineWidth > roadDeck.lineWidth * 1.15, 'shorewalk deck must be visibly wider than ordinary road');
   assert.ok(brBeamSt.lineWidth > roadShadow.lineWidth, 'bridge side beams must extend outside ordinary road shadow');
-  assert.ok(brDeckSt.lineWidth > roadDeck.lineWidth * 1.3, 'bridge deck must be substantially wider than ordinary road');
-  assert.ok(brBase.lineWidth > swBase.lineWidth * 1.7, 'bridge must be visually much more substantial than shorewalk');
+  assert.ok(brDeckSt.lineWidth > swDeck.lineWidth && swDeck.lineWidth > roadDeck.lineWidth, 'deck width must progress road < shorewalk < bridge');
+  assert.ok(brBase.lineWidth > swBase.lineWidth * 1.4, 'bridge base must remain substantially heavier than shorewalk');
+  assert.ok(brShadow.lineWidth > swShadow.lineWidth * 1.4, 'bridge shadow must remain substantially wider than shorewalk');
+
+  // Контраст shorewalk vs ordinary road (обычная карта seed=7 содержит именно shorewalk!)
+  const roadRgb = hexRgb('#b99d6c');
+  const swRgb = hexRgb('#9f7749');
+  const swBaseRgb = hexRgb('#634124');
+  const swSeamRgb = blendRgb(swRgb, [50, 30, 14], 0.21);
+  assert.ok(Math.hypot(roadRgb[0] - swRgb[0], roadRgb[1] - swRgb[1], roadRgb[2] - swRgb[2]) >= 50, 'shorewalk deck must differ clearly from ordinary road');
+  assert.ok(contrastRatio(swRgb, swBaseRgb) > contrastRatio(swRgb, swSeamRgb), 'shorewalk curbs must outrank its seams');
 
   // Порядок слоёв в AdventureView сохраняется: shorelines -> grid -> roads
   const src = fs.readFileSync('src/render/adventure-view.js', 'utf8');
@@ -384,15 +400,27 @@ test('3.3C5.1-5. Масштабирование T = 24, 48, 72, 108: балки 
   assert.ok(base48.lineWidth > beam48.lineWidth && beam48.lineWidth > groove48.lineWidth && groove48.lineWidth > deck48.lineWidth);
 });
 
-test('3.3C5.1-6. seeds=1..100, неизменность C4, отсутствие мутаций, пустой ввод и SW v33', () => {
+test('3.3C5.1-6. Default map (seed=7), seeds=1..100, неизменность C4, отсутствие мутаций и SW v34', () => {
   assert.equal(buildBridgeRenderGeometry([]).bridge.spans.length, 0);
   assert.equal(buildBridgeRenderGeometry(null).shorewalk.spans.length, 0);
 
-  const m7 = createDemoMap(7);
-  const d7 = collectBridgeDecks(m7);
-  assert.ok(d7.decks.length > 0 && d7.decks.every(d => d.kind === 'shorewalk'));
-  const g7 = buildBridgeRenderGeometry(d7.decks);
-  assert.ok(g7.shorewalk.spans.length > 0 && g7.bridge.spans.length === 0);
+  // Обычная стартовая карта createDemoMap() === seed=7 содержит ТОЛЬКО shorewalk (0 bridge)
+  const mDefault = createDemoMap();
+  const dDefault = collectBridgeDecks(mDefault);
+  assert.equal(dDefault.decks.length, 6);
+  assert.ok(dDefault.decks.every(d => d.kind === 'shorewalk'));
+  const gDefault = buildBridgeRenderGeometry(dDefault.decks);
+  assert.equal(gDefault.bridge.spans.length, 0);
+  assert.equal(gDefault.shorewalk.spans.length, 6);
+
+  // Проверяем реальный runtime-вызов drawRoads() на карте по умолчанию
+  const recDef = makeRecordingCtx();
+  AdventureView.prototype.drawRoads.call(null, recDef.ctx, mDefault, 0, 0, mDefault.width - 1, mDefault.height - 1, 48, { x: 0, y: 0 });
+  assert.equal(recDef.strokes.length, 8, 'default map emits 4 road strokes + 4 shorewalk strokes');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#5a371b'), false, 'default map has no bridge segments');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#634124'), true, 'default map draws elevated shorewalk curb');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#9f7749'), true, 'default map draws distinct shorewalk deck');
+  assert.equal(recDef.arcs.length, 0, 'shorewalk must not draw bridge bolts');
 
   const m1 = createDemoMap(1);
   const roadsBefore = [...m1.roads];
@@ -426,9 +454,9 @@ test('3.3C5.1-6. seeds=1..100, неизменность C4, отсутствие
   assert.equal(totalBridgeSpans, 271, 'must preserve exact C4 bridge count across seeds 1..100');
   assert.equal(totalShorewalkSpans, 853, 'must preserve exact C4 shorewalk count across seeds 1..100');
 
-  // Проверка SW cache === homm-proto-v33 и отсутствие ?bridgePreview / showcase-карт
+  // Проверка SW cache === homm-proto-v34 и отсутствие ?bridgePreview / showcase-карт
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v33';/);
+  assert.match(swSrc, /const CACHE = 'homm-proto-v34';/);
   const advSrc = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   assert.equal(/bridgePreview/i.test(advSrc), false);
 });

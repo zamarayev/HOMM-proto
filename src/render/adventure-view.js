@@ -2388,6 +2388,12 @@ export function selectBridgeTilePlan(decks, options = {}) {
  * Параметры согласования модульных тайлов обычных грунтовых дорог из public/assets/atlas/roads.png.
  * Все кадры 128×128 RGBA с полосой ~62..68 px по центру (0.48..0.53 высоты кадра).
  */
+/** Production road/bridge rendering: the owner-approved connected geometry from C7.2.1. */
+export const ROAD_RENDER_DEFAULTS = Object.freeze({
+  continuousTurns: true,
+  widthScale: 0.75
+});
+
 export const ROAD_TILE_STYLE = Object.freeze({
   frameSize: 1.0,
   straightHeight: 1.0,
@@ -2895,6 +2901,10 @@ export class AdventureView {
     this.animTime = 0;
     this.lastAmbientTick = 0;
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Use the approved connected-polyline road and bridge renderer in the actual game,
+    // not only in the temporary bridge diagnostic view.
+    this._roadWidthScale = ROAD_RENDER_DEFAULTS.widthScale;
+    this._continuousRoadTurns = ROAD_RENDER_DEFAULTS.continuousTurns;
     this.debugTap = typeof location === 'object' && new URLSearchParams(location.search).get('debug') === '1';
     /** @type {{ sx: number, sy: number, tx: number, ty: number, until: number } | null} */
     this.debugMarker = null;

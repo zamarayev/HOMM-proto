@@ -108,3 +108,14 @@ test('integrates with the real endTurn implementation for the two-player game', 
   assert.equal(state.day, 2);
   assert.equal(events.filter(event => event.type === 'day').length, 1);
 });
+
+test('rejects a one-player callback that does not advance the day', () => {
+  const state = { players: [{}], currentPlayer: 0, day: 4 };
+  let calls = 0;
+  assert.throws(() => endDayCycle(state, () => {
+    calls++;
+    return [];
+  }), /did not advance the day/);
+  assert.equal(calls, 1);
+  assert.equal(state.day, 4);
+});

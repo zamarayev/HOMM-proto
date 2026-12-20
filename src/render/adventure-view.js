@@ -2025,6 +2025,9 @@ export const BRIDGE_TILE_STYLE = Object.freeze({
   corner90AnchorY: 36.5 / 128,
   hub135Size: 0.80,
   hubMultiSize: 0.84,
+  bend135Size: 0.92,
+  teeSize: 0.94,
+  crossroadsSize: 0.94,
   shadowWidth: 0.46,
   shadowColor: 'rgba(14, 9, 4, 0.32)',
   shadowOffsetX: 0.012,
@@ -2042,7 +2045,7 @@ export function selectBridgeTilePlan(decks) {
   const spans = [];
   /** @type {Array<{ key: 'bridge.straight_end', cx: number, cy: number, angle: number, drawW: number, drawH: number, anchorOffsetX: number }>} */
   const endpoints = [];
-  /** @type {Array<{ key: 'bridge.corner_90' | 'bridge.junction_hub', cx: number, cy: number, angle: number, size: number, anchorX: number, anchorY: number, kind: 'corner_90' | 'bend_135' | 'hub' }>} */
+  /** @type {Array<{ key: 'bridge.corner_90' | 'bridge.junction_hub' | 'bridge.bend_135' | 'bridge.t_junction' | 'bridge.crossroads', cx: number, cy: number, angle: number, size: number, anchorX: number, anchorY: number, kind: 'corner_90' | 'bend_135' | 'tee' | 'crossroads' | 'hub' }>} */
   const junctions = [];
 
   if (!Array.isArray(decks) || decks.length === 0) {
@@ -2149,16 +2152,51 @@ export function selectBridgeTilePlan(decks) {
         });
       } else {
         junctions.push({
-          key: 'bridge.junction_hub',
+          key: 'bridge.bend_135',
           cx,
           cy,
           angle: 0,
-          size: bt.hub135Size,
+          size: bt.bend135Size,
           anchorX: 0.5,
           anchorY: 0.5,
           kind: 'bend_135'
         });
       }
+    } else if (deg === 3 && node.dirs.every(d => Math.abs(d.ux) < 1e-6 || Math.abs(d.uy) < 1e-6)) {
+      let hasN = false, hasE = false, hasS = false, hasW = false;
+      for (const d of node.dirs) {
+        if (Math.abs(d.ux) > Math.abs(d.uy)) {
+          if (d.ux > 0) hasE = true; else hasW = true;
+        } else {
+          if (d.uy > 0) hasS = true; else hasN = true;
+        }
+      }
+      // Исходный bridge.t_junction имеет ветви W+E+S (отсутствует N).
+      let rot = 0;
+      if (!hasE) rot = Math.PI / 2;
+      else if (!hasS) rot = Math.PI;
+      else if (!hasW) rot = -Math.PI / 2;
+      junctions.push({
+        key: 'bridge.t_junction',
+        cx,
+        cy,
+        angle: rot,
+        size: bt.teeSize,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        kind: 'tee'
+      });
+    } else if (deg >= 4 && node.dirs.every(d => Math.abs(d.ux) < 1e-6 || Math.abs(d.uy) < 1e-6)) {
+      junctions.push({
+        key: 'bridge.crossroads',
+        cx,
+        cy,
+        angle: 0,
+        size: bt.crossroadsSize,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        kind: 'crossroads'
+      });
     } else if (deg >= 3) {
       junctions.push({
         key: 'bridge.junction_hub',

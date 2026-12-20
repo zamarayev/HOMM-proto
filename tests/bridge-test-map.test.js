@@ -55,7 +55,7 @@ test('3.3C6.1-1. Флаг ?bridgeTest=1 включается строго по �
   assert.equal(isBridgeTestEnabled('?foo=bar&bridgeTest=1'), true);
 });
 
-test('3.3C6.1-2. Диагностическая карта содержит все 11 обязательных категорий по настоящей collectBridgeDecks()', () => {
+test('3.3C7.1-02. Диагностическая карта содержит отдельные 135° bend, T-junction и crossroads', () => {
   const m = createBridgeTestMap();
   const analysis = analyzeBridgeTestMap(m);
   assert.equal(analysis.categories.horizontal, true, 'must include horizontal bridge');
@@ -85,7 +85,7 @@ test('3.3C6.1-2. Диагностическая карта содержит вс
   }
 });
 
-test('3.3C6.1-3. При READY drawRoads() вызывает drawFrame() для всех 41 тайлов и уведомляет слушатель диагностики', () => {
+test('3.3C7.1-03. При READY drawRoads() вызывает drawFrame() для всех 50 тайлов и уведомляет слушатель диагностики', () => {
   const m = createBridgeTestMap();
   const rec = makeRecordingCtx();
   let drawFrameCalls = 0;
@@ -148,7 +148,7 @@ test('3.3C6.1-5. Статусы атласа, изоляция от сохран
   assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, frameCount: 8 }), 'READY');
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, frameCount: 8 }), 'LOADING');
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, frameCount: 8 }), 'FAILED');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, frameCount: 5 }), 'FAILED');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, frameCount: 8 }), 'FAILED');
 
   const st = createBridgeTestState();
   assert.equal(st.version, SAVE_VERSION);
@@ -170,6 +170,8 @@ test('3.3C6.1-5. Статусы атласа, изоляция от сохран
   // Атлас присутствует в public и dist
   assert.equal(fs.existsSync('public/assets/atlas/bridges.png'), true);
   assert.equal(fs.existsSync('public/assets/atlas/bridges.json'), true);
+  assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.svg'), true);
+  assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.json'), true);
   assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.svg'), true);
   assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.json'), true);
 });

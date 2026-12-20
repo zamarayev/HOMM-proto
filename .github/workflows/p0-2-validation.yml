@@ -26,6 +26,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
+        id: install
         run: npm install --no-audit --no-fund
 
       - name: Run npm test

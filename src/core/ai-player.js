@@ -72,8 +72,9 @@ function* runAiTurnSteps(state, playerId) {
           defenderAttack: def.attack,
           defenderDefense: def.defense
         });
-        const result = runToEnd(battle);
-        const survivors = getSurvivingAttackerStacks(battle);
+        const animatedOutcome = yield { type: 'ai_battle', heroId: h.id, name: h.name, monster, battle, prevPos: prev };
+        const result = animatedOutcome?.winner ? animatedOutcome : runToEnd(battle);
+        const survivors = animatedOutcome?.survivors ?? getSurvivingAttackerStacks(battle);
         summary.losses += countLosses(h.army, survivors);
         applyBattleResult(state, h, monster, result, survivors, prev);
         if (result.winner !== 'attacker') break;
@@ -108,16 +109,16 @@ export function runAiTurn(state, playerId) {
  * The caller controls pacing and rendering; game rules remain in the shared generator.
  * @param {any} state
  * @param {number} playerId
- * @param {(step:any)=>Promise<void>|void} onStep
+ * @param {(step:any)=>Promise<any>|any} onStep
  * @returns {Promise<any>}
  */
 export async function runAiTurnAnimated(state, playerId, onStep, delayMs = 220) {
   const iterator = runAiTurnSteps(state, playerId);
   let step = iterator.next();
   while (!step.done) {
-    await onStep?.(step.value);
-    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
-    step = iterator.next();
+    const callbackResult = await onStep?.(step.value);
+    if (delayMs > 0 && step.value?.type !== 'ai_battle') await new Promise(resolve => setTimeout(resolve, delayMs));
+    step = iterator.next(callbackResult);
   }
   return step.value;
 }

@@ -56,3 +56,10 @@ https://github.com/zamarayev/HOMM-proto/actions/runs/50685385479
 3. Add defensive behavior, garrison/siege handling, human-hero interactions, and richer AI strategy.
 4. Verify movement pacing, map camera behavior, castle art, and mobile layout in a browser/phone preview.
 5. Only mark `PUBLISHED` after the owner explicitly confirms merge.
+
+
+## P0.3B.2 — Visible AI battles
+- AI neutral encounters yield the live tactical battle state to the UI instead of resolving immediately.
+- The existing tactical battle renderer runs both sides in auto mode; the AI turn waits for the result screen to be acknowledged, then resumes the adventure-map turn.
+- Synchronous AI callers retain the deterministic run-to-end fallback.
+- A focused test covers the battle event and result handoff.

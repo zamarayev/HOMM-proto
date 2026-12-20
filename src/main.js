@@ -99,6 +99,7 @@ let moving = false;
 let processingDay = false;
 /** @type {{monster: any, prevPos: {x:number, y:number}} | null} */
 let activeEncounter = null;
+let activeAiEncounter = null;
 let oddsToken = 0;
 
 /** @type {{ type: 'hero' | 'town', id: string }} */
@@ -261,6 +262,15 @@ const townView = new TownView(townEl, {
 const combatView = new CombatView(combatEl, {
   onSay: say,
   onComplete: (outcome) => {
+    if (activeAiEncounter) {
+      const encounter = activeAiEncounter;
+      activeAiEncounter = null;
+      save(state);
+      machine.transition(MODES.ADVENTURE_MAP);
+      say((state.heroes.find(h => h.id === encounter.heroId)?.name ?? 'ИИ') + (outcome.winner === 'attacker' ? ' одержал победу.' : ' потерпел поражение.'));
+      encounter.resolve(outcome);
+      return;
+    }
     if (activeEncounter) {
       applyBattleResult(state, hero(), activeEncounter.monster, outcome, outcome.survivors, HERO_START);
       activeEncounter = null;
@@ -489,19 +499,29 @@ machine
     }
   })
   .register(MODES.COMBAT_SCREEN, {
-    enter: ({ monster, quick }) => {
+    enter: (payload) => {
+      const monster = payload?.monster;
+      const quick = payload?.quick;
+      const aiBattle = payload?.aiBattle ?? null;
       resetNavTap();
       heroView.close();
       mapEl.hidden = true;
       barEl.hidden = true;
       townEl.hidden = true;
       combatEl.hidden = false;
-      const h = hero();
-      const battle = createBattle(h.army, buildEnemyArmy(monster), Math.random, {
+      const h = aiBattle ? state.heroes.find(x => x.id === activeAiEncounter?.heroId) : hero();
+      if (!h) return;
+      const battle = aiBattle ?? createBattle(h.army, buildEnemyArmy(monster), Math.random, {
         attackerAttack: h.attack,
         attackerDefense: h.defense
       });
-      if (quick) {
+      if (aiBattle) {
+        combatView.startManual(battle);
+        combatView.autoMode = true;
+        combatView.updateControls();
+        combatView.scheduleNextAi();
+        say('Автобой ИИ: ' + h.name + ' против нейтрального отряда.');
+      } else if (quick) {
         const result = runToEnd(battle);
         const survivors = getSurvivingAttackerStacks(battle);
         combatView.showOutcomeScreen(result, survivors, true);
@@ -653,10 +673,17 @@ $('end').onclick = async () => {
         turnState,
         player.id ?? playerIndex,
         async (step) => {
+          if (step.type === 'ai_battle') {
+            say(step.name + ' вступает в бой с нейтральным отрядом.');
+            return await new Promise(resolve => {
+              activeAiEncounter = { heroId: step.heroId, monster: step.monster, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle });
+            });
+          }
           // Follow the AI hero so each movement is visible on the same adventure map.
           view.centerOn(step.x, step.y);
           view.requestFrame();
-          say(`Ход ИИ · ${step.name}: ${step.x + 1}, ${step.y + 1}`);
+          say('Ход ИИ · ' + step.name + ': ' + (step.x + 1) + ', ' + (step.y + 1));
         },
         260
       );

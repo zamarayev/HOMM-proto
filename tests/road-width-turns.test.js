@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectRoadTilePlan, selectBridgeTilePlan, buildConnectedLinePaths } from '../src/render/adventure-view.js';
+import { selectRoadTilePlan, selectBridgeTilePlan, buildConnectedLinePaths, buildRoadRenderGeometry } from '../src/render/adventure-view.js';
 
 test('C7.2: road 90-degree bend uses overlapping straight strips, not a round corner tile', () => {
   const segments = [
@@ -74,4 +74,18 @@ test('C7.2: T junction remains three connected branches', () => {
   const paths = buildConnectedLinePaths([0, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 1]);
   assert.equal(paths.length, 3);
   assert.ok(paths.every(path => path.length === 2));
+});
+
+test('C7.2: road surface has deterministic embedded stone detail without changing connected turns', () => {
+  const segments = [
+    { x1: 0, y1: 0, x2: 1, y2: 0 },
+    { x1: 1, y1: 0, x2: 1, y2: 1 }
+  ];
+  const first = buildRoadRenderGeometry(segments);
+  const second = buildRoadRenderGeometry(segments);
+  assert.ok(first.stonesDark.length + first.stonesLight.length > 0);
+  assert.deepEqual(first.stonesDark, second.stonesDark);
+  assert.deepEqual(first.stonesLight, second.stonesLight);
+  assert.ok(first.stonesDark.every(stone => stone.length === 5));
+  assert.ok(first.stonesLight.every(stone => stone.length === 5));
 });

@@ -47,7 +47,18 @@ C7.1 adds separate complete bridge junction artwork without replacing the existi
 - **Not yet performed:** real browser rendering and mobile visual acceptance. Node mocks alone will not be treated as visual acceptance.
 - The existing bridge PNG, map generator, save model and `SAVE_VERSION` were not modified.
 
-## 4. Acceptance criteria still pending
+## 4. Follow-up: ordinary road bend test coverage
+
+A focused follow-up extends the isolated `?bridgeTest=1` map with three separate ordinary-road examples:
+- 90-degree orthogonal turn.
+- 45-degree travel-direction bend (orthogonal into diagonal).
+- 135-degree travel-direction bend (orthogonal into the opposite diagonal).
+
+The map analysis now runs the real `selectRoadTilePlan()` classifier on unclassified road segments and exposes assertions for one `road.corner_90` plus two `road.corner_diag` joints. This is test-map/test-coverage work only; it does not change road generation, road rendering, map data, save data or the production map.
+
+Automated verification for this follow-up is pending. The package remains `NEEDS_REVIEW`; browser/mobile visual acceptance is still required.
+
+## 5. Acceptance criteria still pending
 
 1. ~~Run the full test suite, lint and production build.~~ Completed successfully.
 2. Open `/?bridgeTest=1` in a real browser and verify the new bend, T-junction and crossroads artwork connects continuously to every arm without gaps, overlaps or exposed water/terrain.

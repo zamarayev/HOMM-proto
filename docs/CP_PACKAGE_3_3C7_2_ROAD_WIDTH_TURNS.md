@@ -15,8 +15,15 @@ This revision replaces that approach in the diagnostic renderer:
 - Set 75% as the default test width; retain 100% and 50% controls.
 - Only the `?bridgeTest=1` diagnostic view enables this rendering. Normal production rendering remains on its existing modular atlas path.
 
+## Surface texture pass
+- Keep the accepted connected-polyline turn geometry and 75% width unchanged.
+- Add denser deterministic gravel and scattered flat, irregular stones embedded in the road surface.
+- Render surface details from zoom level `T >= 20` so the road does not become a featureless strip on common map scales.
+- Keep stones restrained and irregular rather than creating a regular cobblestone grid; detail is batched per road segment and does not alter path topology.
+- Service Worker cache advanced to `homm-proto-v42`.
+
 ## Tests
-Added tests for path assembly at 90°, 45°, 135° and three-branch T-junctions, alongside existing planner compatibility tests. Tests/lint/build still require CI verification.
+Added tests for path assembly at 90°, 45°, 135° and three-branch T-junctions, alongside existing planner compatibility tests, plus deterministic embedded-stone geometry checks. Tests/lint/build still require execution against the latest commit.
 
 ## Visual acceptance
 Open `/?bridgeTest=1`. Verify that 90°, 45° and 135° turns read as one continuous road/bridge ribbon, with no doubled bars, central blobs, gaps, or sudden widening. Check T-junctions, crossroads, endpoints and shorewalks for regressions. Keep the package at `NEEDS_REVIEW` until the owner approves the visual result.

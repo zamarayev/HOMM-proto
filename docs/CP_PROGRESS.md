@@ -743,3 +743,4 @@
 - **Проверки:** GitHub Actions run `50662705984`: `npm test` — 139 PASS / 0 FAIL; `npm run lint` — PASS; `npm run build` — PASS. Синтаксический разбор 6 изменённых JS/test-модулей, 7 сценариев `selectBridgeTilePlan()` и JSON атласа — PASS. Временный workflow удалён после проверки; визуальная приёмка ещё не выполнена.
 - **Защищённые области:** `mapgen.js`, save-модель / `SAVE_VERSION`, игровые механики и C4-классификация не менялись.
 - **Публикация:** не опубликовано в `main`; требуется проверка и решение владельца.
+- **Follow-up тестовой карты:** добавлены отдельные обычные дорожные повороты 90°, 45° и 135°; `analyzeBridgeTestMap()` проверяет фактическую классификацию `road.corner_90` и двух `road.corner_diag`. Изменены только `src/render/bridge-test-map.js`, `tests/bridge-test-map.test.js` и документация; CI follow-up pending, браузерная визуальная проверка pending.

@@ -272,7 +272,7 @@ export function analyzeBridgeTestMap(map) {
 export function formatBridgeAtlasState(status) {
   if (!status) return 'FAILED';
   if (status.imageFailed || status.junctionAtlasFailed || (status.imageOk && !status.ready)) return 'FAILED';
-  if (status.ready && status.junctionAtlasReady) return 'READY';
+  if (status.ready && (!status.junctionAtlasRequested || status.junctionAtlasReady)) return 'READY';
   return 'LOADING';
 }
 

@@ -622,6 +622,18 @@
   3. `tests/bridge-geometry.test.js` (создан: 6 комплексных тестов включая SAT-проверку непересечения на `seeds = 1..100`, углы, шаг, `seed=7/1/23`, viewport, `save/restore` при ошибке); `tests/road-geometry.test.js` (`translate`/`rotate` в mock, проверка сохранности прибрежных настилов на `seed = 7` и SW `>= v30`).
 - **Проверки и Node mock:** `node --check`, `npm test` (`106/106`), `npm run lint`, `npm run build` — ОК. Выборка `seeds = 1..100`: `271 bridge`, `853 shorewalk`, `5852` доски, `0` пересечений/NaN/дубликатов. Node mock `drawRoads` (20 000 вызовов, не браузер/GPU): `seed = 7` `0.01803 → 0.01569 ms`; `seed = 1` `0.01755 → 0.02558 ms`; `seed = 23` `0.01563 → 0.02618 ms`; `seed = 3` `0.01545 → 0.02796 ms`.
 
+---
+
+## Package 3.3C5 — Bridge Visual Redesign on Existing Game Map
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **Фактическая база (GitHub API):** `2dd6ac0ab73db49b09c311aa0011277da214abb0` (parent `44199001e0afc15ffca9715d031f0b3e822867a2`, SW `homm-proto-v31` → `homm-proto-v32`).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C5_BRIDGE_VISUAL_REDESIGN.md`](./CP_PACKAGE_3_3C5_BRIDGE_VISUAL_REDESIGN.md)
+- **Ключевые изменения:**
+  1. `src/render/adventure-view.js`: добавлены `BRIDGE_VISUAL_STYLE` и чистая экспортируемая `buildBridgeRenderGeometry(decks)`. В `drawRoads()` per-plank `save/translate/rotate/fillRect/strokeRect/restore` заменён батчевыми концентричными слоями без трансформаций на доску: `shorewalk` (`тень → край → сплошной настил → мягкие швы`) и поверх него `bridge` (`смещённая тень → тёмное основание → продольные дубовые балки → сплошное полотно → лёгкая вариация оттенков досок → тонкие швы → блик балок при T ≥ 42 → крепёж одним fill() при T ≥ 56`). Запрещённые модули и тела `collectRoadSegments`, `collectRoadPlazas`, `collectBridgeDecks` не изменены; showcase-карта и `?bridgePreview=1` не добавлялись.
+  2. `sw.js`: `CACHE` поднят до `homm-proto-v32` (`ASSETS` без изменений).
+  3. Тесты: добавлен `tests/bridge-visual.test.js` (`3.3C5-1..3.3C5-6`); адаптированы `tests/bridge-geometry.test.js` (`3.3C4-6`: `stroke()` и `SW >= v31`) и `tests/road-geometry.test.js` (`3.3C2-15`: батчевые `stroke`-вызовы `shorewalk`).
+- **Проверки и Node mock:** `node --check`, `npm test` (`112/112`), `npm run lint`, `npm run build` — ОК. Выборка `seeds = 1..100`: `271 bridge`, `853 shorewalk`, `2092`/`4303` швов, `3642` гвоздя, `0` перекрестий/NaN. Node mock `drawRoads` (20 000 вызовов, `T=48`, не браузер/GPU): `ops` снижены на `28.3%–38.2%` (`seed=7`: `229→153`, `seed=1`: `551→395`, `seed=23`: `633→391`, `seed=3`: `623→403`), CPU mock `avgMs`: `0.01805→0.02543`, `0.02763→0.04187`, `0.02928→0.04506`, `0.02789→0.04825 ms`.
+
 
 
 

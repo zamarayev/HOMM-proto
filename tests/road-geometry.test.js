@@ -320,15 +320,13 @@ test('3.3C2-15. Порядок слоёв отрисовки, сохраннос
   const idxPath = viewSrc.indexOf('this.drawPath(');
   assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
 
-  // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются (Package 3.3C4)
+  // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются в батчевом виде (Package 3.3C5)
   const m = createDemoMap(7);
   const ctx = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, ctx, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
-  const fills = ctx.ops.filter(o => o.op === 'fillRect').length;
-  const strokes = ctx.ops.filter(o => o.op === 'strokeRect').length;
-  assert.ok(fills > 0, 'expected coastal shorewalk planks on seed=7');
-  assert.equal(fills, strokes);
-  assert.equal(ctx.ops.filter(o => o.op === 'stroke').length, 4);
+  const strokes = ctx.ops.filter(o => o.op === 'stroke');
+  assert.ok(strokes.length > 4, 'expected batched shorewalk strokes on seed=7');
+  assert.equal(ctx.ops.filter(o => o.op === 'fillRect').length, 0);
 
   const swSrc = fs.readFileSync('sw.js', 'utf8');
   const mCache = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);

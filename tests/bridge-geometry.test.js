@@ -278,23 +278,24 @@ test('3.3C4-5. Сухопутная дорога, 2×2 рядом с водой,
   assert.deepEqual(collectRoadPlazas(m1), plazasBefore);
 });
 
-test('3.3C4-6. Баланс save/restore при ошибке внутри Canvas, порядок слоёв, A*, SAVE_VERSION=4 и SW v31', () => {
+test('3.3C4-6. Баланс save/restore при ошибке внутри Canvas, порядок слоёв, A*, SAVE_VERSION=4 и SW >= v31', () => {
   const m = createDemoMap(1);
   let depth = 0;
   const ctxOk = {
     lineCap: '', lineJoin: '', strokeStyle: '', fillStyle: '', lineWidth: 0,
     save() { depth++; }, restore() { depth--; },
     translate() {}, rotate() {},
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, strokeRect() {}
+    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, strokeRect() {},
+    arc() {}, fill() {}
   };
   AdventureView.prototype.drawRoads.call(null, ctxOk, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
   assert.equal(depth, 0, 'Canvas save/restore stack must remain balanced');
 
-  // Проверка восстановления состояния даже при исключении в fillRect
+  // Проверка восстановления состояния даже при исключении во время отрисовки
   depth = 0;
   const ctxBoom = {
     ...ctxOk,
-    fillRect() { throw new Error('boom'); }
+    stroke() { throw new Error('boom'); }
   };
   assert.throws(() => AdventureView.prototype.drawRoads.call(null, ctxBoom, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 }), /boom/);
   assert.equal(depth, 0, 'Canvas save/restore must unwind on exception');
@@ -305,7 +306,8 @@ test('3.3C4-6. Баланс save/restore при ошибке внутри Canvas
   assert.equal(stepCostBetween(mCost, 0, 0, 1, 1), Math.round(ROAD_COST * DIAGONAL_MULT));
   assert.equal(SAVE_VERSION, 4);
 
-  // SW cache v31
+  // SW cache >= v31
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v31';/);
+  const mSw = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(mSw && Number(mSw[1]) >= 31, `expected SW cache >= v31, got ${mSw?.[0]}`);
 });

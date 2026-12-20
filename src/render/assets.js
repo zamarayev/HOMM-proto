@@ -312,14 +312,30 @@ export function getBridgeAtlasStatus() {
     && img.naturalWidth >= BRIDGE_ATLAS_SIZE.width
     && img.naturalHeight >= BRIDGE_ATLAS_SIZE.height
   );
+  const junctionEntry = atlases.get(BRIDGE_JUNCTION_ATLAS);
+  const junctionImg = junctionEntry?.img ?? null;
+  const junctionAtlasReady = Boolean(
+    junctionEntry?.ok
+    && !junctionEntry?.failed
+    && junctionImg
+    && junctionImg.naturalWidth >= BRIDGE_JUNCTION_ATLAS_SIZE.width
+    && junctionImg.naturalHeight >= BRIDGE_JUNCTION_ATLAS_SIZE.height
+  );
+  const junctionAtlasFailed = Boolean(
+    junctionEntry?.failed
+    || (junctionEntry?.ok && junctionImg && (
+      junctionImg.naturalWidth < BRIDGE_JUNCTION_ATLAS_SIZE.width
+      || junctionImg.naturalHeight < BRIDGE_JUNCTION_ATLAS_SIZE.height
+    ))
+  );
   return {
     ready,
     imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
     imageFailed: Boolean(imgEntry?.failed),
     frameCount: BRIDGE_ATLAS_KEYS.length + BRIDGE_JUNCTION_ATLAS_KEYS.length,
     junctionAtlasRequested: atlases.has(BRIDGE_JUNCTION_ATLAS),
-    junctionAtlasReady: Boolean(atlases.get(BRIDGE_JUNCTION_ATLAS)?.ok && !atlases.get(BRIDGE_JUNCTION_ATLAS)?.failed),
-    junctionAtlasFailed: Boolean(atlases.get(BRIDGE_JUNCTION_ATLAS)?.failed)
+    junctionAtlasReady,
+    junctionAtlasFailed
   };
 }
 

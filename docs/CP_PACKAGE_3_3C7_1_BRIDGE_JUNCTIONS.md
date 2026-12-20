@@ -4,7 +4,6 @@
 - **Repository:** `zamarayev/HOMM-proto`
 - **Branch:** `feature/package-3-3c7-1-bridge-junctions`
 - **Base commit:** `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`
-- **Current implementation commit:** `d6b09180b161cbf9a075091f30a73b0db0485b78`
 - **Main branch:** unchanged.
 
 ## 1. Scope

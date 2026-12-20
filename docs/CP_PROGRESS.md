@@ -710,8 +710,8 @@
 ---
 
 ## Package 3.3C7 — Complete Road, Bridge & Shorewalk Tile Set Redesign
-- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`, локальный `.git` отсутствует).
-- **База GitHub API (`main`):** `dcab6118734ca3e8d21368d369c69cf1a5be762a` (`homm-proto-v37` → `homm-proto-v38`).
+- **Статус:** `PUBLISHED` — пакет находится в `main` с коммита `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`.
+- **База:** `dcab6118734ca3e8d21368d369c69cf1a5be762a`; опубликованный коммит `7ae620a03408a7b55e2c8c874fae01d95e00f7bf` (`homm-proto-v37` → `homm-proto-v38`).
 - **Ключевые изменения:**
   1. Сгенерированы и собраны 2 новых PNG32 RGBA атласа (`128×128`/кадр, `0` остаточных маджента-пикселей, единый painterly HOMM3 top-down стиль):
      - `public/assets/atlas/roads.png` (`1024×128`, `131 562 B`, 8 кадров: `straight_mid`, `diagonal`, `corner_90`, `corner_diag`, `t_junction`, `crossroads`, `dead_end`, `bridge_join`) + `roads.json`.

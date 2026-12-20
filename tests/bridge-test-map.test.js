@@ -149,7 +149,7 @@ test('3.3C6.1-5. Статусы атласа, изоляция от сохран
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, junctionAtlasRequested: true, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'LOADING');
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'FAILED');
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'FAILED');
-  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'LOADING');
+  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasRequested: true, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'LOADING');
   assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasRequested: true, junctionAtlasReady: false, junctionAtlasFailed: true, frameCount: 8 }), 'FAILED');
   assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasRequested: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'READY');
 

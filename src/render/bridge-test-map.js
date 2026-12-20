@@ -357,7 +357,7 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
   const body = document.createElement('div');
   body.style.cssText = 'display:flex;flex-direction:column;gap:5px';
 
-  view._roadWidthScale = 1;
+  view._roadWidthScale = 0.75;
   view._continuousRoadTurns = true;
   const widthRow = document.createElement('div');
   widthRow.style.cssText = 'display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding-bottom:4px;border-bottom:1px solid #3a322b';

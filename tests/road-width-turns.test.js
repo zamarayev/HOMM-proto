@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectRoadTilePlan, selectBridgeTilePlan } from '../src/render/adventure-view.js';
+import { selectRoadTilePlan, selectBridgeTilePlan, buildConnectedLinePaths } from '../src/render/adventure-view.js';
 
 test('C7.2: road 90-degree bend uses overlapping straight strips, not a round corner tile', () => {
   const segments = [
@@ -53,4 +53,25 @@ test('C7.2: legacy planner behavior remains unchanged without test options', () 
   ];
   const plan = selectRoadTilePlan(segments, []);
   assert.equal(plan.joints.some(j => j.key === 'road.corner_90'), true);
+});
+
+test('C7.2: 90-degree road turn is one connected polyline', () => {
+  const paths = buildConnectedLinePaths([0, 0, 1, 0, 1, 0, 1, 1]);
+  assert.equal(paths.length, 1);
+  assert.deepEqual(paths[0], [[0, 0], [1, 0], [1, 1]]);
+});
+
+test('C7.2: 45-degree and 135-degree bends each remain a single connected path', () => {
+  const bend45 = buildConnectedLinePaths([0, 0, 1, 0, 1, 0, 2, 1]);
+  const bend135 = buildConnectedLinePaths([0, 0, 1, 0, 1, 0, 0, 1]);
+  assert.equal(bend45.length, 1);
+  assert.equal(bend45[0].length, 3);
+  assert.equal(bend135.length, 1);
+  assert.equal(bend135[0].length, 3);
+});
+
+test('C7.2: T junction remains three connected branches', () => {
+  const paths = buildConnectedLinePaths([0, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 1]);
+  assert.equal(paths.length, 3);
+  assert.ok(paths.every(path => path.length === 2));
 });

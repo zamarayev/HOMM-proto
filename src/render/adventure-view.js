@@ -386,6 +386,65 @@ function polyFromDualParts(parts) {
   return pts;
 }
 
+/**
+ * Собирает сегменты в непрерывные полилинии по общим конечным точкам.
+ * @param {number[]} flatLines Массив [x1,y1,x2,y2,...].
+ * @returns {Array<Array<[number, number]>>}
+ */
+export function buildConnectedLinePaths(flatLines) {
+  if (!Array.isArray(flatLines) || flatLines.length < 4) return [];
+  const edges = [];
+  const nodes = new Map();
+  const nodeKey = (x, y) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+  const getNode = (x, y) => {
+    const key = nodeKey(x, y);
+    let node = nodes.get(key);
+    if (!node) {
+      node = { x, y, edges: [] };
+      nodes.set(key, node);
+    }
+    return { key, node };
+  };
+  for (let i = 0; i + 3 < flatLines.length; i += 4) {
+    const x1 = flatLines[i], y1 = flatLines[i + 1];
+    const x2 = flatLines[i + 2], y2 = flatLines[i + 3];
+    if (!Number.isFinite(x1 + y1 + x2 + y2) || Math.hypot(x2 - x1, y2 - y1) < 1e-8) continue;
+    const a = getNode(x1, y1), b = getNode(x2, y2);
+    const edgeIndex = edges.length;
+    edges.push({ a: a.key, b: b.key, used: false });
+    a.node.edges.push(edgeIndex);
+    b.node.edges.push(edgeIndex);
+  }
+  const paths = [];
+  const walk = (startKey, firstEdge) => {
+    const start = nodes.get(startKey);
+    if (!start) return;
+    const path = [[start.x, start.y]];
+    let currentKey = startKey;
+    let edgeIndex = firstEdge;
+    while (edgeIndex !== undefined && !edges[edgeIndex].used) {
+      const edge = edges[edgeIndex];
+      edge.used = true;
+      const nextKey = edge.a === currentKey ? edge.b : edge.a;
+      const next = nodes.get(nextKey);
+      if (!next) break;
+      path.push([next.x, next.y]);
+      if (next.edges.length !== 2) break;
+      const nextEdge = next.edges.find(index => !edges[index].used);
+      if (nextEdge === undefined) break;
+      currentKey = nextKey;
+      edgeIndex = nextEdge;
+    }
+    if (path.length > 1) paths.push(path);
+  };
+  for (const [key, node] of nodes) {
+    if (node.edges.length === 2) continue;
+    for (const edgeIndex of node.edges) if (!edges[edgeIndex].used) walk(key, edgeIndex);
+  }
+  for (let i = 0; i < edges.length; i++) if (!edges[i].used) walk(edges[i].a, i);
+  return paths;
+}
+
 /** @type {any} */
 let _perfHook = null;
 
@@ -3584,7 +3643,7 @@ export class AdventureView {
     const sCtx = shorewalkCtx !== undefined ? shorewalkCtx : prepareShorewalkAtlasFrame();
     const widthScale = Number.isFinite(this?._roadWidthScale) ? Math.max(0.5, Math.min(1, this._roadWidthScale)) : 1;
     const continuousTurns = this?._continuousRoadTurns === true;
-    const useModularRoad = !!(rCtx && rCtx.ready && typeof rCtx.drawFrame === 'function');
+    const useModularRoad = !!(rCtx && rCtx.ready && typeof rCtx.drawFrame === 'function') && !continuousTurns;
     const useModularShorewalk = !!(sCtx && sCtx.ready && typeof sCtx.drawFrame === 'function');
     let roadDiagOk = 0;
     const roadDiagCounts = diagFn ? Object.create(null) : null;
@@ -3601,6 +3660,14 @@ export class AdventureView {
       for (let i = 0; i < arr.length; i += 4) {
         c.moveTo(arr[i] * T + baseX, arr[i + 1] * T + baseY);
         c.lineTo(arr[i + 2] * T + baseX, arr[i + 3] * T + baseY);
+      }
+    };
+    const traceConnectedFlatLines = (arr, ox = 0, oy = 0) => {
+      c.beginPath();
+      const baseX = ox - cam.x, baseY = oy - cam.y;
+      for (const path of buildConnectedLinePaths(arr)) {
+        c.moveTo(path[0][0] * T + baseX, path[0][1] * T + baseY);
+        for (let i = 1; i < path.length; i++) c.lineTo(path[i][0] * T + baseX, path[i][1] * T + baseY);
       }
     };
 
@@ -3658,36 +3725,37 @@ export class AdventureView {
         const roadGeom = populateRoadRenderGeometryFlat(segments, decks, _roadFlatScratch);
         if (roadGeom.spans.length > 0 || plazas.length > 0) {
           const rs = ROAD_VISUAL_STYLE;
-          c.lineCap = 'round';
-          c.lineJoin = 'round';
+          c.lineCap = continuousTurns ? 'butt' : 'round';
+          c.lineJoin = continuousTurns ? 'miter' : 'round';
+          c.miterLimit = 2.5;
           if (roadGeom.spans.length > 0) {
-            traceFlatLines(roadGeom.spans);
+            traceConnectedFlatLines(roadGeom.spans);
             c.strokeStyle = rs.shadowColor;
-            c.lineWidth = T * rs.shadowWidth;
+            c.lineWidth = T * rs.shadowWidth * widthScale;
             c.stroke();
 
             c.strokeStyle = rs.edgeColor;
-            c.lineWidth = T * rs.edgeWidth;
+            c.lineWidth = T * rs.edgeWidth * widthScale;
             c.stroke();
           }
           // Неровные грунтовые наплывы вдоль обочины (устраняют идеально ровные края)
           if (roadGeom.scuffDark.length > 0) {
             traceFlatLines(roadGeom.scuffDark);
             c.strokeStyle = rs.scuffDarkColor;
-            c.lineWidth = T * rs.scuffDarkWidth;
+            c.lineWidth = T * rs.scuffDarkWidth * widthScale;
             c.stroke();
           }
           if (roadGeom.scuffLight.length > 0) {
             traceFlatLines(roadGeom.scuffLight);
             c.strokeStyle = rs.scuffLightColor;
-            c.lineWidth = T * rs.scuffLightWidth;
+            c.lineWidth = T * rs.scuffLightWidth * widthScale;
             c.stroke();
           }
           // Основное широкое грунтовое полотно
           if (roadGeom.spans.length > 0) {
-            traceFlatLines(roadGeom.spans);
+            traceConnectedFlatLines(roadGeom.spans);
             c.strokeStyle = rs.deckColor;
-            c.lineWidth = T * rs.deckWidth;
+            c.lineWidth = T * rs.deckWidth * widthScale;
             c.stroke();
           }
           // 2×2 перекрёстки-площадки: заполняем внутреннюю полость основным грунтовым тоном
@@ -3702,15 +3770,15 @@ export class AdventureView {
             c.lineCap = 'butt';
             traceFlatLines(roadGeom.ruts);
             c.strokeStyle = rs.rutColor;
-            c.lineWidth = Math.max(0.8, T * rs.rutWidth);
+            c.lineWidth = Math.max(0.8, T * rs.rutWidth * widthScale);
             c.stroke();
           }
           // Тёплый утоптанный гребень по центру полотна
           if (roadGeom.spans.length > 0) {
             c.lineCap = 'round';
-            traceFlatLines(roadGeom.spans);
+            traceConnectedFlatLines(roadGeom.spans);
             c.strokeStyle = rs.crownColor;
-            c.lineWidth = T * rs.crownWidth;
+            c.lineWidth = T * rs.crownWidth * widthScale;
             c.stroke();
           }
           // Фактура мелких камешков / зерна грунта (батчево, без save/restore)
@@ -3746,7 +3814,7 @@ export class AdventureView {
       // 2. Деревянные береговые настилы (shorewalk) и капитальные мосты (bridge)
       if (decks.length > 0) {
         const bCtx = bridgeCtx !== undefined ? bridgeCtx : prepareBridgeAtlasFrame();
-        const useModularBridge = !!(bCtx && bCtx.ready && typeof bCtx.drawFrame === 'function');
+        const useModularBridge = !!(bCtx && bCtx.ready && typeof bCtx.drawFrame === 'function') && !continuousTurns;
         const needFlatGeom = !useModularShorewalk || !useModularBridge;
         const geom = needFlatGeom ? populateBridgeRenderGeometryFlat(decks, _bridgeFlatScratch) : null;
 
@@ -3969,30 +4037,31 @@ export class AdventureView {
             }
           } else if (geom && geom.bridge.spans.length > 0) {
             const br = BRIDGE_VISUAL_STYLE.bridge;
-            c.lineCap = 'round';
-            c.lineJoin = 'round';
-            traceFlatLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
+            c.lineCap = continuousTurns ? 'butt' : 'round';
+            c.lineJoin = continuousTurns ? 'miter' : 'round';
+            c.miterLimit = 2.5;
+            traceConnectedFlatLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
             c.strokeStyle = br.shadowColor;
-            c.lineWidth = T * br.shadowWidth;
+            c.lineWidth = T * br.shadowWidth * widthScale;
             c.stroke();
 
-            traceFlatLines(geom.bridge.spans);
+            traceConnectedFlatLines(geom.bridge.spans);
             c.strokeStyle = br.baseColor;
-            c.lineWidth = T * br.baseWidth;
+            c.lineWidth = T * br.baseWidth * widthScale;
             c.stroke();
             c.strokeStyle = br.beamColor;
-            c.lineWidth = T * br.beamWidth;
+            c.lineWidth = T * br.beamWidth * widthScale;
             c.stroke();
             c.strokeStyle = br.beamInnerShadowColor;
-            c.lineWidth = T * br.beamInnerShadowWidth;
+            c.lineWidth = T * br.beamInnerShadowWidth * widthScale;
             c.stroke();
             c.strokeStyle = br.deckColor;
-            c.lineWidth = T * br.deckWidth;
+            c.lineWidth = T * br.deckWidth * widthScale;
             c.stroke();
 
             // Непрерывный тёплый след по центру настила усиливает цельность деревянной поверхности
             c.strokeStyle = br.deckSheenColor;
-            c.lineWidth = T * br.deckSheenWidth;
+            c.lineWidth = T * br.deckSheenWidth * widthScale;
             c.stroke();
 
             // Умеренная разница оттенков древесины между соседними досками
@@ -4000,13 +4069,13 @@ export class AdventureView {
             if (geom.bridge.tintLight.length > 0) {
               traceFlatLines(geom.bridge.tintLight);
               c.strokeStyle = br.tintLightColor;
-              c.lineWidth = T * br.plankThickness;
+              c.lineWidth = T * br.plankThickness * widthScale;
               c.stroke();
             }
             if (geom.bridge.tintDark.length > 0) {
               traceFlatLines(geom.bridge.tintDark);
               c.strokeStyle = br.tintDarkColor;
-              c.lineWidth = T * br.plankThickness;
+              c.lineWidth = T * br.plankThickness * widthScale;
               c.stroke();
             }
 
@@ -4015,7 +4084,7 @@ export class AdventureView {
               traceFlatLines(geom.bridge.seams);
               const alpha = T <= 28 ? 0.13 : T <= 48 ? 0.19 : 0.24;
               c.strokeStyle = `rgba(46, 28, 12, ${alpha})`;
-              c.lineWidth = Math.max(0.45, T * 0.011);
+              c.lineWidth = Math.max(0.45, T * 0.011 * widthScale);
               c.stroke();
             }
 
@@ -4024,13 +4093,13 @@ export class AdventureView {
               c.lineCap = 'round';
               traceFlatLines(geom.bridge.railHighlights);
               c.strokeStyle = br.beamHighlightColor;
-              c.lineWidth = Math.max(0.75, T * 0.019);
+              c.lineWidth = Math.max(0.75, T * 0.019 * widthScale);
               c.stroke();
             }
 
             // Небольшие болты на продольных балках на крупном масштабе (T >= 56)
             if (T >= 56 && geom.bridge.nails.length > 0) {
-              const nr = T * br.nailRadius;
+              const nr = T * br.nailRadius * widthScale;
               const nails = geom.bridge.nails;
               c.fillStyle = br.nailColor;
               c.beginPath();

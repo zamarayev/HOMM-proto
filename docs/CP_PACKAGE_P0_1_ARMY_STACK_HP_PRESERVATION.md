@@ -1,7 +1,7 @@
 # Package P0.1 — Army Stack Merge & HP Preservation
 
 ## Status
-`NEEDS_REVIEW` — implementation is committed to the feature branch and isolated helper tests passed. Full repository checks have not yet been run. Not merged to `main`.
+`NEEDS_REVIEW` — implementation and focused tests are committed. GitHub Actions full-suite validation completed; 11 package tests pass. The repository has 15 pre-existing failing tests, reproduced on the unchanged base commit. Lint and build pass. Not merged to `main`.
 
 ## Base
 - Repository: `zamarayev/HOMM-proto`
@@ -37,7 +37,7 @@ A further edge case: two single creatures with 1 HP each and max HP 10 combine i
 ## Tests
 - Added `tests/army-stacks.test.js` with 11 tests covering healthy/damaged merges, mixed stacks, count reduction when aggregate HP cannot sustain all units, input immutability, split behavior, odd counts, repeated split/merge, invalid values, and legacy missing-`topHp` data.
 - Executed the isolated test file with Node's built-in test runner: **11 passed, 0 failed**.
-- The full project `npm test`, `npm run lint`, and `npm run build` have **not** been run in this environment. Repository contents were accessed through the GitHub connector; the execution environment could not clone GitHub because network DNS resolution was unavailable.
+- Full-project checks were subsequently run in GitHub Actions; see the CI validation section below.
 
 ## Changed files
 - `src/core/army.js` — added.
@@ -59,3 +59,20 @@ A further edge case: two single creatures with 1 HP each and max HP 10 combine i
 
 ## Next step
 Review the feature branch diff, then run the full project checks in GitHub Actions or a local checkout before deciding whether to merge.
+
+
+## GitHub Actions validation (2026-12-20)
+
+- Validated feature HEAD: `550ded060a5ce9c65ffe22e01fe47abacdfb554e`.
+- Workflow: `.github/workflows/p0-1-validation.yml`.
+- Run (pull_request): https://github.com/zamarayev/HOMM-proto/actions/runs/50680055308
+- Install dependencies (`npm install --no-audit --no-fund`): PASS.
+- `npm test`: FAIL, 145 passed / 15 failed (160 total).
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- All 11 tests in `tests/army-stacks.test.js` pass in the full-suite run.
+- Baseline control run on base commit `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`: https://github.com/zamarayev/HOMM-proto/actions/runs/50680311672 — 134 passed / the same 15 failed (149 total).
+- The same 15 failing test names occur on baseline and feature branch. No additional failing test is attributable to P0.1 in this comparison.
+- Baseline workflow was run from isolated branch `audit/p0-baseline-validation`; `main` was not modified.
+- Remaining limitation: full test suite remains red because of the 15 baseline failures, mostly legacy road/bridge/rendering assertions. These are outside P0.1 scope and were not changed.
+- Status remains `NEEDS_REVIEW`; PR #11 remains Draft and unmerged.

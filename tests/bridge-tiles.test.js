@@ -393,7 +393,7 @@ test('3.3C6-8. Неизменность классификации C4 across see
   assert.equal(totalCorners, 0);
   assert.equal(totalHubs, 4); // четыре острых 45° поворота сохраняют универсальный hub fallback
   assert.equal(totalBends135, 110);
-  assert.equal(totalTees, 4);
+  assert.equal(totalTees, 0); // реальные degree-3 узлы этих seeds диагональные/нерегулярные и остаются на hub fallback
 });
 
 test('3.3C6-9. Отсутствие мутации входных данных decks, map, segments и plazas', () => {

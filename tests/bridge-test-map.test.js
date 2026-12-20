@@ -145,10 +145,12 @@ test('3.3C6.1-4. При NOT_READY/ошибке сохраняется батче
 });
 
 test('3.3C6.1-5. Статусы атласа, изоляция от сохранений и неизменность основной карты seed=7', () => {
-  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, frameCount: 8 }), 'READY');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, frameCount: 8 }), 'LOADING');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, frameCount: 8 }), 'FAILED');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, frameCount: 8 }), 'FAILED');
+  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasReady: true, junctionAtlasFailed: false, frameCount: 8 }), 'READY');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'LOADING');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'FAILED');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'FAILED');
+  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: false, frameCount: 8 }), 'LOADING');
+  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, junctionAtlasReady: false, junctionAtlasFailed: true, frameCount: 8 }), 'FAILED');
 
   const st = createBridgeTestState();
   assert.equal(st.version, SAVE_VERSION);

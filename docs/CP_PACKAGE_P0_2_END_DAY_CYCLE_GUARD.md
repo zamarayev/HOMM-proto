@@ -1,7 +1,7 @@
 # Package P0.2 — Bounded End-of-Day Turn Cycle
 
 ## Status
-`NEEDS_REVIEW` — implementation and regression tests are committed to the feature branch. Full repository checks have not yet been run. Not merged to `main`.
+`NEEDS_REVIEW` — implementation and focused regression tests are committed. GitHub Actions full-suite validation completed; all 10 package tests pass. The repository has 15 pre-existing failing tests, reproduced on the unchanged base commit. Lint and build pass. Not merged to `main`.
 
 ## Base
 - Repository: `zamarayev/HOMM-proto`
@@ -37,7 +37,7 @@ Added `tests/end-day-cycle.test.js` with 10 scenarios:
 9. Integration with the real `endTurn()` implementation for the two-player game.
 10. Single-player callback that fails to advance the day.
 
-**Isolated execution:** 10/10 focused tests passed in a temporary Node.js harness. The harness used the exact `endDayCycle()` function and the actual `endTurn()` implementation copied from the branch/default-branch source, with minimal supporting data modules. The repository could not be cloned into the runtime because DNS resolution for `github.com` failed; therefore this was not a full checkout run. Full repository `npm test`, lint and build remain unverified.
+**Isolated execution:** 10/10 focused tests passed in a temporary Node.js harness. The harness used the exact `endDayCycle()` function and the actual `endTurn()` implementation copied from the branch/default-branch source, with minimal supporting data modules. The repository could not be cloned into the runtime because DNS resolution for `github.com` failed; therefore this was not a full checkout run. Full-project checks were subsequently run in GitHub Actions; see the CI validation section below.
 
 ## Changed files
 - `src/core/adventure.js` — bounded and validated `endDayCycle()`.
@@ -66,3 +66,20 @@ No changes to `src/core/turn-system.js`, player ownership, AI behavior, demo map
 
 ## Next step
 Focused isolated tests have been run (10/10 pass). Remaining: run the complete repository test/lint/build from a real checkout, review the full integration diff, then decide whether the PR can leave draft state.
+
+
+## GitHub Actions validation (2026-12-20)
+
+- Validated feature HEAD: `061b2b510488e6867100d86e3638c064f62d84b3`.
+- Workflow: `.github/workflows/p0-2-validation.yml`.
+- Run (pull_request): https://github.com/zamarayev/HOMM-proto/actions/runs/50680059470
+- Install dependencies (`npm install --no-audit --no-fund`): PASS.
+- `npm test`: FAIL, 144 passed / 15 failed (159 total).
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- All 10 tests in `tests/end-day-cycle.test.js` pass in the full-suite run.
+- Baseline control run on base commit `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`: https://github.com/zamarayev/HOMM-proto/actions/runs/50680311672 — 134 passed / the same 15 failed (149 total).
+- The same 15 failing test names occur on baseline and feature branch. No additional failing test is attributable to P0.2 in this comparison.
+- Baseline workflow was run from isolated branch `audit/p0-baseline-validation`; `main` was not modified.
+- Remaining limitation: full test suite remains red because of the 15 baseline failures, mostly legacy road/bridge/rendering assertions. These are outside P0.2 scope and were not changed.
+- Status remains `NEEDS_REVIEW`; PR #12 remains Draft and unmerged.

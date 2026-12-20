@@ -75,13 +75,13 @@ test('3.3C6.1-2. Диагностическая карта содержит вс
   assert.equal(analysis.categories.shorewalkHoriz, true, 'must include horizontal shorewalk');
   assert.equal(analysis.categories.shorewalkVert, true, 'must include vertical shorewalk');
 
-  assert.equal(analysis.bridgeCount, 25);
+  assert.equal(analysis.bridgeCount, 29);
   assert.equal(analysis.shorewalkCount, 9);
   assert.equal(analysis.plainRoadCount, 19);
 
-  // Все 5 кадров модульного атласа задействованы
-  for (const [k, count] of Object.entries(analysis.tileCountsByKey)) {
-    assert.ok(count > 0, `expected frame ${k} to be used at least once`);
+  // Каждый специализированный тип узла имеет отдельный кадр.
+  for (const k of ['bridge.bend_135', 'bridge.t_junction', 'bridge.crossroads']) {
+    assert.ok(analysis.tileCountsByKey[k] > 0, `expected frame ${k} to be used at least once`);
   }
 });
 
@@ -116,11 +116,13 @@ test('3.3C6.1-3. При READY drawRoads() вызывает drawFrame() для в
   assert.equal(reported.drawFrameSuccess, expectedTiles);
   assert.equal(reported.bridgeSegments, 25);
   assert.equal(reported.shorewalkSegments, 9);
-  assert.equal(reported.tileCounts['bridge.straight_mid'], 20);
-  assert.equal(reported.tileCounts['bridge.straight_end'], 13);
+  assert.equal(reported.tileCounts['bridge.straight_mid'], 24);
+  assert.equal(reported.tileCounts['bridge.straight_end'], 17);
   assert.equal(reported.tileCounts['bridge.diagonal'], 5);
   assert.equal(reported.tileCounts['bridge.corner_90'], 1);
-  assert.equal(reported.tileCounts['bridge.junction_hub'], 2);
+  assert.equal(reported.tileCounts['bridge.bend_135'], 1);
+  assert.equal(reported.tileCounts['bridge.t_junction'], 1);
+  assert.equal(reported.tileCounts['bridge.crossroads'], 1);
 });
 
 test('3.3C6.1-4. При NOT_READY/ошибке сохраняется батчевый Canvas2D fallback (0 drawFrame)', () => {
@@ -143,9 +145,9 @@ test('3.3C6.1-4. При NOT_READY/ошибке сохраняется батче
 });
 
 test('3.3C6.1-5. Статусы атласа, изоляция от сохранений и неизменность основной карты seed=7', () => {
-  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, frameCount: 5 }), 'READY');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, frameCount: 5 }), 'LOADING');
-  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, frameCount: 5 }), 'FAILED');
+  assert.equal(formatBridgeAtlasState({ ready: true, imageOk: true, imageFailed: false, frameCount: 8 }), 'READY');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: false, frameCount: 8 }), 'LOADING');
+  assert.equal(formatBridgeAtlasState({ ready: false, imageOk: false, imageFailed: true, frameCount: 8 }), 'FAILED');
   assert.equal(formatBridgeAtlasState({ ready: false, imageOk: true, imageFailed: false, frameCount: 5 }), 'FAILED');
 
   const st = createBridgeTestState();
@@ -168,4 +170,6 @@ test('3.3C6.1-5. Статусы атласа, изоляция от сохран
   // Атлас присутствует в public и dist
   assert.equal(fs.existsSync('public/assets/atlas/bridges.png'), true);
   assert.equal(fs.existsSync('public/assets/atlas/bridges.json'), true);
+  assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.svg'), true);
+  assert.equal(fs.existsSync('public/assets/atlas/bridge_junctions.json'), true);
 });

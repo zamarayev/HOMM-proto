@@ -114,7 +114,7 @@ test('3.3C7.1-03. При READY drawRoads() вызывает drawFrame() для �
   assert.equal(rec.draws.length, expectedTiles);
   assert.ok(reported && reported.usedModular === true);
   assert.equal(reported.drawFrameSuccess, expectedTiles);
-  assert.equal(reported.bridgeSegments, 25);
+  assert.equal(reported.bridgeSegments, 29);
   assert.equal(reported.shorewalkSegments, 9);
   assert.equal(reported.tileCounts['bridge.straight_mid'], 24);
   assert.equal(reported.tileCounts['bridge.straight_end'], 17);

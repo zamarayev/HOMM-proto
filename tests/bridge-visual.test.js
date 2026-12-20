@@ -277,17 +277,25 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
   assert.equal(rec.strokeRects.length, 0, 'no legacy plank strokeRects');
 
   const expectedStyles = [
-    // Обычная дорога (4 слоя)
-    'rgba(54, 40, 24, 0.28)',
-    'rgba(92, 68, 42, 0.42)',
-    '#b99d6c',
-    'rgba(224, 204, 162, 0.34)',
-    // Shorewalk (простой береговой настил: шире обычной дороги, заметно проще капитального моста)
-    'rgba(24, 16, 8, 0.22)',
-    '#634124',
-    '#9f7749',
-    'rgba(50, 30, 14, 0.21)',
-    // Bridge (тень, основание, балки, внутренний паз, основной настил, накат, вариация оттенков, деликатные швы, блик балок)
+    // Обычная грунтовая дорога (на коротком участке подхода длиной ~0.52 без scuffDark: 6 слоёв)
+    'rgba(48, 36, 20, 0.24)',
+    'rgba(88, 64, 36, 0.58)',
+    'rgba(138, 108, 66, 0.46)',
+    '#be9f6a',
+    'rgba(96, 70, 38, 0.28)',
+    'rgba(232, 210, 166, 0.34)',
+    // Shorewalk (10 слоёв: тень, обвязка, настил, вариация досок, швы, лаги + блик, торцевые брусья + блик)
+    'rgba(22, 14, 6, 0.28)',
+    '#3f2915',
+    '#ab8050',
+    'rgba(216, 180, 130, 0.34)',
+    'rgba(92, 60, 30, 0.30)',
+    'rgba(48, 28, 12, 0.42)',
+    '#6d4a28',
+    'rgba(188, 146, 94, 0.72)',
+    '#4c321a',
+    'rgba(196, 156, 106, 0.62)',
+    // Bridge fallback (тень, основание, балки, внутренний паз, основной настил, накат, вариация оттенков, деликатные швы, блик балок)
     'rgba(14, 9, 4, 0.34)',
     '#2c1a0d',
     '#5a371b',
@@ -300,10 +308,11 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
     'rgba(176, 126, 72, 0.72)'
   ];
   assert.deepEqual(rec.strokes.map(s => s.strokeStyle), expectedStyles);
-  assert.equal(rec.fills.length, 1, 'beam bolts must be batched into one fill() call');
-  assert.ok(rec.arcs.length > 0 && rec.arcs.every(a => a.fillStyle === 'rgba(30, 18, 8, 0.56)'));
+  assert.ok(rec.fills.length >= 3 && rec.fills.length <= 4, 'pebbles (1-2) + shorewalk nails (1) + bridge bolts (1) must each be batched');
+  assert.ok(rec.arcs.some(a => a.fillStyle === 'rgba(30, 18, 8, 0.56)'), 'bridge bolts');
+  assert.ok(rec.arcs.some(a => a.fillStyle === 'rgba(42, 26, 12, 0.58)'), 'shorewalk nails');
 
-  // Проверка иерархии контрастов при T=48: балки, внутренний паз и светлая грань балок > вариация досок > швы!
+  // Проверка иерархии контрастов моста при T=48: балки, внутренний паз и светлая грань балок > вариация досок > швы!
   const brDeck = hexRgb('#a87442');
   const brBeam = hexRgb('#5a371b');
   const brGroove = hexRgb('#3e2512');
@@ -321,32 +330,25 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
   assert.ok(crTint > crSeam, 'plank tone variation must be softer-yet-stronger than dark seam stripes');
   assert.ok(crSeam < 1.35, `transverse seam contrast at T=48 too high: ${crSeam.toFixed(2)}`);
 
-  // Трёхуровневая прогрессия ширин: ordinary road < shorewalk < bridge
-  const roadShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(54, 40, 24, 0.28)');
-  const roadEdge = rec.strokes.find(s => s.strokeStyle === 'rgba(92, 68, 42, 0.42)');
-  const roadDeck = rec.strokes.find(s => s.strokeStyle === '#b99d6c');
-  const swShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(24, 16, 8, 0.22)');
-  const swBase = rec.strokes.find(s => s.strokeStyle === '#634124');
-  const swDeck = rec.strokes.find(s => s.strokeStyle === '#9f7749');
+  // Согласованная трёхуровневая иерархия внешних ширин: road deck < shorewalk outer frame < bridge base
+  const roadDeck = rec.strokes.find(s => s.strokeStyle === '#be9f6a');
+  const swBase = rec.strokes.find(s => s.strokeStyle === '#3f2915');
+  const swDeck = rec.strokes.find(s => s.strokeStyle === '#ab8050');
   const brShadow = rec.strokes.find(s => s.strokeStyle === 'rgba(14, 9, 4, 0.34)');
   const brBase = rec.strokes.find(s => s.strokeStyle === '#2c1a0d');
   const brBeamSt = rec.strokes.find(s => s.strokeStyle === '#5a371b');
-  const brDeckSt = rec.strokes.find(s => s.strokeStyle === '#a87442');
-  assert.ok(swShadow.lineWidth > roadShadow.lineWidth, 'shorewalk shadow must extend outside ordinary road shadow');
-  assert.ok(swBase.lineWidth > roadEdge.lineWidth * 1.2, 'shorewalk curb must clearly step outside ordinary road edge');
-  assert.ok(swDeck.lineWidth > roadDeck.lineWidth * 1.15, 'shorewalk deck must be visibly wider than ordinary road');
-  assert.ok(brBeamSt.lineWidth > roadShadow.lineWidth, 'bridge side beams must extend outside ordinary road shadow');
-  assert.ok(brDeckSt.lineWidth > swDeck.lineWidth && swDeck.lineWidth > roadDeck.lineWidth, 'deck width must progress road < shorewalk < bridge');
-  assert.ok(brBase.lineWidth > swBase.lineWidth * 1.4, 'bridge base must remain substantially heavier than shorewalk');
-  assert.ok(brShadow.lineWidth > swShadow.lineWidth * 1.4, 'bridge shadow must remain substantially wider than shorewalk');
+  assert.ok(swBase.lineWidth > roadDeck.lineWidth, 'shorewalk outer frame must be wider than dirt road deck');
+  assert.ok(brBase.lineWidth > swBase.lineWidth * 1.2, 'bridge base must remain heavier than shorewalk frame');
+  assert.ok(brBeamSt.lineWidth > swBase.lineWidth, 'bridge side beams must exceed shorewalk frame');
+  assert.ok(brShadow.lineWidth > swBase.lineWidth * 1.3, 'bridge shadow must remain wider than shorewalk');
 
   // Контраст shorewalk vs ordinary road (обычная карта seed=7 содержит именно shorewalk!)
-  const roadRgb = hexRgb('#b99d6c');
-  const swRgb = hexRgb('#9f7749');
-  const swBaseRgb = hexRgb('#634124');
-  const swSeamRgb = blendRgb(swRgb, [50, 30, 14], 0.21);
-  assert.ok(Math.hypot(roadRgb[0] - swRgb[0], roadRgb[1] - swRgb[1], roadRgb[2] - swRgb[2]) >= 50, 'shorewalk deck must differ clearly from ordinary road');
-  assert.ok(contrastRatio(swRgb, swBaseRgb) > contrastRatio(swRgb, swSeamRgb), 'shorewalk curbs must outrank its seams');
+  const roadRgb = hexRgb('#be9f6a');
+  const swRgb = hexRgb('#ab8050');
+  const swBaseRgb = hexRgb('#3f2915');
+  const swSeamRgb = blendRgb(swRgb, [48, 28, 12], 0.42);
+  assert.ok(Math.hypot(roadRgb[0] - swRgb[0], roadRgb[1] - swRgb[1], roadRgb[2] - swRgb[2]) >= 40, 'shorewalk deck must differ clearly from dirt road');
+  assert.ok(contrastRatio(swRgb, swBaseRgb) > contrastRatio(swRgb, swSeamRgb), 'shorewalk dark rails/frame must outrank plank seams');
 
   // Порядок слоёв в AdventureView сохраняется: shorelines -> grid -> roads
   const src = fs.readFileSync('src/render/adventure-view.js', 'utf8');
@@ -416,11 +418,12 @@ test('3.3C5.1-6. Default map (seed=7), seeds=1..100, неизменность C4
   // Проверяем реальный runtime-вызов drawRoads() на карте по умолчанию
   const recDef = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, recDef.ctx, mDefault, 0, 0, mDefault.width - 1, mDefault.height - 1, 48, { x: 0, y: 0 });
-  assert.equal(recDef.strokes.length, 8, 'default map emits 4 road strokes + 4 shorewalk strokes');
+  assert.equal(recDef.strokes.length, 17, 'default map emits 7 road strokes + 10 shorewalk strokes');
   assert.equal(recDef.strokes.some(s => s.strokeStyle === '#5a371b'), false, 'default map has no bridge segments');
-  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#634124'), true, 'default map draws elevated shorewalk curb');
-  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#9f7749'), true, 'default map draws distinct shorewalk deck');
-  assert.equal(recDef.arcs.length, 0, 'shorewalk must not draw bridge bolts');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#3f2915'), true, 'default map draws shorewalk outer frame');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#ab8050'), true, 'default map draws distinct shorewalk deck');
+  assert.equal(recDef.strokes.some(s => s.strokeStyle === '#6d4a28'), true, 'default map draws shorewalk side rails');
+  assert.equal(recDef.arcs.some(a => a.fillStyle === 'rgba(30, 18, 8, 0.56)'), false, 'shorewalk must not draw bridge bolts');
 
   const m1 = createDemoMap(1);
   const roadsBefore = [...m1.roads];

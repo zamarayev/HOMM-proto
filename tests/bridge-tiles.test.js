@@ -250,7 +250,7 @@ test('3.3C6-6. Обычная дорога и shorewalk не получают т
   AdventureView.prototype.drawRoads.call(null, recRoad.ctx, mRoad, 0, 0, 5, 4, 48, { x: 0, y: 0 }, mockRoad);
   assert.equal(mockRoad.calls.length, 0);
   assert.equal(recRoad.draws.length, 0);
-  assert.equal(recRoad.strokes.length, 4);
+  assert.equal(recRoad.strokes.length, 7);
 
   const mDefault = createDemoMap(); // seed=7
   const recDef = makeRecordingCtx();
@@ -258,9 +258,10 @@ test('3.3C6-6. Обычная дорога и shorewalk не получают т
   AdventureView.prototype.drawRoads.call(null, recDef.ctx, mDefault, 0, 0, mDefault.width - 1, mDefault.height - 1, 48, { x: 0, y: 0 }, mockDef);
   assert.equal(mockDef.calls.length, 0, 'seed=7 has 0 bridge segments, only shorewalk');
   assert.equal(recDef.draws.length, 0);
-  assert.equal(recDef.strokes.length, 8, '4 road + 4 shorewalk strokes unchanged');
-  assert.ok(recDef.strokes.some(s => s.strokeStyle === '#634124'));
-  assert.ok(recDef.strokes.some(s => s.strokeStyle === '#9f7749'));
+  assert.equal(recDef.strokes.length, 17, '7 road + 10 shorewalk strokes');
+  assert.ok(recDef.strokes.some(s => s.strokeStyle === '#3f2915'));
+  assert.ok(recDef.strokes.some(s => s.strokeStyle === '#ab8050'));
+  assert.ok(recDef.strokes.some(s => s.strokeStyle === '#6d4a28'));
 });
 
 test('3.3C6-7. Реальные seeds 1, 3, 23: модульные тайлы рисуются строго по C4-сегментам моста', () => {
@@ -288,9 +289,9 @@ test('3.3C6-7. Реальные seeds 1, 3, 23: модульные тайлы р
     assert.equal(rec.depth, 0, `seed=${tc.seed} save/restore balanced`);
     assert.equal(mock.calls.length, plan.spans.length + plan.endpoints.length + plan.junctions.length);
     if (tc.bridge > 0) {
-      // 4 road + 4 shorewalk + 1 shadow under modular bridge
-      assert.equal(rec.strokes.length, 9, `seed=${tc.seed} batched strokes`);
-      assert.equal(rec.strokes[8].strokeStyle, BRIDGE_TILE_STYLE.shadowColor);
+      // 7 road + 10 shorewalk + 1 shadow under modular bridge
+      assert.equal(rec.strokes.length, 18, `seed=${tc.seed} batched strokes`);
+      assert.equal(rec.strokes[17].strokeStyle, BRIDGE_TILE_STYLE.shadowColor);
     }
   }
 });
@@ -357,7 +358,7 @@ test('3.3C6-10. Fallback при !ready, кэширование prepareBridgeAtla
   AdventureView.prototype.drawRoads.call(null, recFb.ctx, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 }, f1);
   assert.equal(recFb.depth, 0);
   assert.equal(recFb.draws.length, 0);
-  assert.equal(recFb.strokes.length, 18, 'fallback renders full C5.1 batched bridge');
+  assert.equal(recFb.strokes.length, 27, 'fallback renders full C5.1 batched bridge on top of C6.2 road & shorewalk');
 
   // Exception inside drawFrame must still leave save/restore depth balanced at 0
   const recErr = makeRecordingCtx();

@@ -107,6 +107,8 @@ function makeRecordingCtx() {
     beginPath() { ops.push({ op: 'beginPath' }); },
     moveTo(x, y) { ops.push({ op: 'moveTo', x, y }); },
     lineTo(x, y) { ops.push({ op: 'lineTo', x, y }); },
+    arc(x, y, r, a0, a1) { ops.push({ op: 'arc', x, y, r, a0, a1 }); },
+    fill() { ops.push({ op: 'fill', style: this.fillStyle }); },
     stroke() { ops.push({ op: 'stroke', style: this.strokeStyle, width: this.lineWidth, cap: this.lineCap, join: this.lineJoin }); },
     fillRect(x, y, w, h) { ops.push({ op: 'fillRect', x, y, w, h, style: this.fillStyle }); },
     strokeRect(x, y, w, h) { ops.push({ op: 'strokeRect', x, y, w, h, style: this.strokeStyle, width: this.lineWidth }); }
@@ -193,20 +195,23 @@ test('3.3C2-8. 2×2 кластер: без диагоналей/треуголь
   const T = 48;
   AdventureView.prototype.drawRoads.call(null, ctx, m, 0, 0, 5, 5, T, { x: 0, y: 0 });
   const strokes = ctx.ops.filter(o => o.op === 'stroke');
-  assert.equal(strokes.length, 4);
-  assert.equal(strokes[0].style, 'rgba(54, 40, 24, 0.28)');
-  assert.equal(strokes[1].style, 'rgba(92, 68, 42, 0.42)');
-  assert.equal(strokes[2].style, '#b99d6c');
-  assert.equal(strokes[3].style, 'rgba(224, 204, 162, 0.34)');
+  assert.equal(strokes.length, 7);
+  assert.equal(strokes[0].style, 'rgba(48, 36, 20, 0.24)');
+  assert.equal(strokes[1].style, 'rgba(88, 64, 36, 0.58)');
+  assert.equal(strokes[2].style, 'rgba(66, 48, 26, 0.26)');
+  assert.equal(strokes[3].style, 'rgba(138, 108, 66, 0.46)');
+  assert.equal(strokes[4].style, '#be9f6a');
+  assert.equal(strokes[5].style, 'rgba(96, 70, 38, 0.28)');
+  assert.equal(strokes[6].style, 'rgba(232, 210, 166, 0.34)');
 
-  // Заливка внутренней полости площадки должна идти строго между 3-м (#b99d6c) и 4-м stroke
-  const idxStroke3 = ctx.ops.findIndex(o => o.op === 'stroke' && o.style === '#b99d6c');
-  const idxStroke4 = ctx.ops.findIndex(o => o.op === 'stroke' && o.style === 'rgba(224, 204, 162, 0.34)');
+  // Заливка внутренней полости площадки должна идти строго между основным полотном (#be9f6a) и гребнем
+  const idxDeck = ctx.ops.findIndex(o => o.op === 'stroke' && o.style === '#be9f6a');
+  const idxCrown = ctx.ops.findIndex(o => o.op === 'stroke' && o.style === 'rgba(232, 210, 166, 0.34)');
   const fills = ctx.ops.filter(o => o.op === 'fillRect');
   assert.equal(fills.length, 1);
-  assert.deepEqual(fills[0], { op: 'fillRect', x: 2 * T + T / 2, y: 2 * T + T / 2, w: T, h: T, style: '#b99d6c' });
+  assert.deepEqual(fills[0], { op: 'fillRect', x: 2 * T + T / 2, y: 2 * T + T / 2, w: T, h: T, style: '#be9f6a' });
   const idxFill = ctx.ops.indexOf(fills[0]);
-  assert.ok(idxFill > idxStroke3 && idxFill < idxStroke4);
+  assert.ok(idxFill > idxDeck && idxFill < idxCrown);
 
   // Частичный viewport, касающийся только правого нижнего угла 2×2 (3,3), тоже должен включать площадку
   assert.deepEqual(collectRoadPlazas(m, 3, 3, 5, 5), [{ x: 2, y: 2 }]);
@@ -320,13 +325,16 @@ test('3.3C2-15. Порядок слоёв отрисовки, сохраннос
   const idxPath = viewSrc.indexOf('this.drawPath(');
   assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
 
-  // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются в батчевом виде (Package 3.3C5)
+  // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются в батчевом виде (Package 3.3C6.2)
   const m = createDemoMap(7);
   const ctx = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, ctx, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
   const strokes = ctx.ops.filter(o => o.op === 'stroke');
-  assert.ok(strokes.length > 4, 'expected batched shorewalk strokes on seed=7');
-  assert.equal(ctx.ops.filter(o => o.op === 'fillRect').length, 0);
+  assert.ok(strokes.length > 7, 'expected batched shorewalk strokes on seed=7');
+  // На seed=7 нет 2×2 дорожных площадок (#be9f6a), а fillRect относятся только к квадратным узлам shorewalk
+  const fillRects = ctx.ops.filter(o => o.op === 'fillRect');
+  assert.equal(fillRects.some(f => f.style === '#be9f6a'), false, 'no 2x2 road plazas on seed=7');
+  assert.ok(fillRects.every(f => f.style === '#3f2915' || f.style === '#ab8050'), 'only square shorewalk junction pads on seed=7');
 
   const swSrc = fs.readFileSync('sw.js', 'utf8');
   const mCache = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);

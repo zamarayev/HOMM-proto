@@ -55,7 +55,7 @@ test('3.3C6.1-1. Флаг ?bridgeTest=1 включается строго по �
   assert.equal(isBridgeTestEnabled('?foo=bar&bridgeTest=1'), true);
 });
 
-test('3.3C6.1-2. Диагностическая карта содержит все 8 обязательных категорий по настоящей collectBridgeDecks()', () => {
+test('3.3C6.1-2. Диагностическая карта содержит все 11 обязательных категорий по настоящей collectBridgeDecks()', () => {
   const m = createBridgeTestMap();
   const analysis = analyzeBridgeTestMap(m);
   assert.equal(analysis.categories.horizontal, true, 'must include horizontal bridge');
@@ -67,11 +67,17 @@ test('3.3C6.1-2. Диагностическая карта содержит вс
   assert.equal(analysis.categories.diagonalTurn, true, 'must include 135 deg diagonal bend');
   assert.equal(analysis.categories.junction, true, 'must include deg>=3 bridge junction');
   assert.equal(analysis.categories.plainRoad, true, 'must include plain road without water');
+  assert.equal(analysis.categories.plainHoriz, true, 'must include horizontal plain road');
+  assert.equal(analysis.categories.plainVert, true, 'must include vertical plain road');
+  assert.equal(analysis.categories.plainDiag, true, 'must include diagonal plain road');
+  assert.equal(analysis.categories.plainCrossroads, true, 'must include plain road crossroads (+)');
   assert.equal(analysis.categories.shorewalk, true, 'must include shorewalk along shoreline');
+  assert.equal(analysis.categories.shorewalkHoriz, true, 'must include horizontal shorewalk');
+  assert.equal(analysis.categories.shorewalkVert, true, 'must include vertical shorewalk');
 
   assert.equal(analysis.bridgeCount, 25);
-  assert.equal(analysis.shorewalkCount, 6);
-  assert.equal(analysis.plainRoadCount, 4);
+  assert.equal(analysis.shorewalkCount, 9);
+  assert.equal(analysis.plainRoadCount, 19);
 
   // Все 5 кадров модульного атласа задействованы
   for (const [k, count] of Object.entries(analysis.tileCountsByKey)) {
@@ -109,7 +115,7 @@ test('3.3C6.1-3. При READY drawRoads() вызывает drawFrame() для в
   assert.ok(reported && reported.usedModular === true);
   assert.equal(reported.drawFrameSuccess, expectedTiles);
   assert.equal(reported.bridgeSegments, 25);
-  assert.equal(reported.shorewalkSegments, 6);
+  assert.equal(reported.shorewalkSegments, 9);
   assert.equal(reported.tileCounts['bridge.straight_mid'], 20);
   assert.equal(reported.tileCounts['bridge.straight_end'], 13);
   assert.equal(reported.tileCounts['bridge.diagonal'], 5);
@@ -131,7 +137,7 @@ test('3.3C6.1-4. При NOT_READY/ошибке сохраняется батче
 
   assert.equal(rec.depth, 0);
   assert.equal(rec.draws.length, 0);
-  assert.equal(rec.strokes.length, 18, '4 road + 4 shorewalk + 10 bridge fallback strokes');
+  assert.equal(rec.strokes.length, 27, '7 road + 10 shorewalk + 10 bridge fallback strokes');
   assert.ok(reported && reported.usedModular === false);
   assert.equal(reported.drawFrameSuccess, 0);
 });

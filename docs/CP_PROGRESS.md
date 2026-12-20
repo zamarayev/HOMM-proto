@@ -683,3 +683,26 @@
 - **Классификация (настоящая `collectBridgeDecks`):** `35` сегментов дороги: `25 bridge`, `6 shorewalk`, `4 plain road`; `41` тайл (`straight_mid: 20`, `straight_end: 13`, `diagonal: 5`, `corner_90: 1`, `junction_hub: 2`). Все 8 обязательных категорий `true`.
 - **Проверки:** `node --check`, `npm test` (`129/129`), `npm run lint`, `npm run build` — ОК; HTTP `200 OK` для `/assets/atlas/bridges.png`, `/assets/atlas/bridges.json` и `/?bridgeTest=1`. Реальный браузер (Chromium/Playwright) в среде отсутствует — живая визуальная приёмка не выполнена.
 
+---
+
+## Package 3.3C6.2 — Road, Shorewalk & Bridge Visual Redesign
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **База:** локальный `.git` отсутствует (предыдущая известная база GitHub API перед C6: `ae7ce5bbe01482ba94e72bf36e8c1027f7299a0b`; поверх локальных C6/C6.1, SW `homm-proto-v36` → `homm-proto-v37`).
+- **Диагноз:**
+  1. Обычная дорога была узкой ровной полосой (`0.21 T`, `#b99d6c`, без фактуры обочины, колей и камешков).
+  2. `shorewalk` использовал скруглённые концы (`lineCap='round'`), не имел продольных боковых лаг, торцевых брусьев, смещённой тени, чередования оттенков досок и квадратных площадок на поворотах, а обычная дорога рисовалась под ним (просвечивая по краям и у воды).
+- **Ключевые изменения:**
+  1. `src/render/adventure-view.js`:
+     - Новая грунтовая дорога (`ROAD_VISUAL_STYLE`, `populateRoadRenderGeometryFlat()`, `buildRoadRenderGeometry()`): `shadow 0.50 T`, `edge 0.41 T`, `deck 0.34 T` (`#be9f6a`), неровные обочины (`scuffDark`/`scuffLight`), двойные колеи телеги (`rutOffset 0.078 T`), гребень (`0.115 T`), батчевые камешки (`T >= 32`); полностью пропускается на `bridge` и полных `shorewalk`, аккуратно подрезается на `mode='start'|'end'` (до `0.52`).
+     - Новый деревянный `shorewalk` (`BRIDGE_VISUAL_STYLE.shorewalk`, расширение `populateBridgeRenderGeometryFlat()`): строгий `lineCap='butt'`, смещённая контактная тень (`0.42 T`), тёмная обвязка (`0.38 T`, `#3f2915`), настил (`0.26 T`, `#ab8050`), детерминированное чередование оттенков досок, читаемые поперечные зазоры (`0.018 T`), две продольные боковые лаги (`±0.155 T`, `#6d4a28`) со световой гранью, плоские торцевые брусья (`endCaps`, `0.39 T`) на свободных концах и стыках с грунтовкой, квадратные узловые площадки на неколлинеарных поворотах, гвозди на лагах при `T >= 40`.
+     - Модульные мосты C6 (`public/assets/atlas/bridges.png`, `bridges.json`, `selectBridgeTilePlan()`, `BRIDGE_TILE_STYLE`, C5.1 fallback при `!ready`) и классификация C4 (`271 bridge` / `853 shorewalk`) не изменены.
+  2. `src/render/bridge-test-map.js`: расширена до `26×19` и всех `11` обязательных зон (`plainHoriz`, `plainVert`, `plainDiag`, `plainCrossroads`, `shorewalkHoriz`, `shorewalkVert`, `H`/`V`/`+45°`/`-45°`/`90°`/`135°`/`T`-мосты); `53` сегмента (`25 bridge`, `9 shorewalk`, `19 plain road`, `41` тайл атласа).
+  3. `sw.js`: `CACHE` поднят до `homm-proto-v37` (диагностическая карта не добавлена в обязательный precache).
+  4. Тесты: обновлены `tests/road-geometry.test.js`, `tests/bridge-visual.test.js`, `tests/bridge-tiles.test.js`, `tests/bridge-test-map.test.js`; добавлен `tests/road-shorewalk-redesign.test.js`.
+- **Проверки:** `node --check`, `npm test` (`133/133`), `compile_applet`, `lint_applet`, `npm run lint`, `npm run build` — ОК; SHA-256 всех `10` защищённых файлов (`mapgen.js`, `save.js`, `pathfinding.js`, `formulas.js`, `combat.js`, `combat-view.js`, `scale-config.js`, `sprites.js`, `bridges.png`, `bridges.json`) совпали с базой.
+- **Node CPU mock benchmark (`drawRoads`, `T=48`, `20 000` вызовов после `1 000` warmup, НЕ браузер/GPU):**
+  - `seed=7` (`br=0, sw=6`): `0.0477 ms` (`ops=1050`, `bp=18`, `st=17`, `fl=3`, `fr=8`, `img=0`, `sv=1/1`, `tr=0`)
+  - `seed=1` (`br=5, sw=10`): `modular_ready` `0.0828 ms` (`ops=1177`, `st=18`, `img=10`, `sv=11/11`, `tr=21`) / `fallback_canvas2d` `0.0764 ms` (`ops=1268`, `st=27`, `img=0`)
+  - `seed=23` (`br=3, sw=12`): `modular_ready` `0.0888 ms` (`ops=1319`, `st=18`, `img=6`, `sv=7/7`, `tr=15`) / `fallback_canvas2d` `0.0895 ms` (`ops=1384`, `st=27`, `img=0`)
+  - `seed=3` (`br=3, sw=15`): `modular_ready` `0.1122 ms` (`ops=1495`, `st=18`, `img=7`, `sv=8/8`, `tr=14`) / `fallback_canvas2d` `0.1053 ms` (`ops=1542`, `st=27`, `img=0`)
+- **Ограничения:** реальный браузер (Chromium/Playwright) отсутствует — визуальная приёмка на живом Canvas/мобильном устройстве не выполнена.

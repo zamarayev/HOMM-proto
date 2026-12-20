@@ -12,9 +12,9 @@ import {
   selectBridgeTilePlan
 } from './adventure-view.js';
 
-export const BRIDGE_TEST_MAP_WIDTH = 22;
-export const BRIDGE_TEST_MAP_HEIGHT = 16;
-export const BRIDGE_TEST_MAP_CENTER = Object.freeze({ x: 10.5, y: 7.5 });
+export const BRIDGE_TEST_MAP_WIDTH = 26;
+export const BRIDGE_TEST_MAP_HEIGHT = 19;
+export const BRIDGE_TEST_MAP_CENTER = Object.freeze({ x: 12.5, y: 9 });
 
 /**
  * Включается строго при наличии ?bridgeTest=1.
@@ -30,15 +30,18 @@ export function isBridgeTestEnabled(search) {
 }
 
 /**
- * Детерминированная компактная карта с 8 отдельными тестовыми участками:
+ * Детерминированная компактная карта с 11 изолированными тестовыми участками:
  * 1) Горизонтальный прямой мост (H)
  * 2) Вертикальный прямой мост (V)
  * 3) Диагональный мост NW→SE (+45°)
  * 4) Мост с поворотом на 90° (corner_90)
  * 5) Мост с диагональным поворотом 135° (E → NE, включает -45° и junction_hub)
  * 6) Т-образный мостовой узел deg=3 (junction_hub)
- * 7) Обычная дорога без воды
- * 8) Shorewalk вдоль берега воды
+ * 7) Обычная горизонтальная дорога без воды
+ * 8) Обычная вертикальная дорога без воды
+ * 9) Обычная диагональная дорога без воды
+ * 10) Обычный дорожный перекрёсток (+) без воды
+ * 11) Горизонтальный и вертикальный shorewalk вдоль берега воды
  */
 export function createBridgeTestMap() {
   const width = BRIDGE_TEST_MAP_WIDTH;
@@ -80,7 +83,6 @@ export function createBridgeTestMap() {
   // 4. Мост с поворотом на 90°: W (2,7)-(3,7)-(4,7) -> S (4,8)-(4,9)
   const corner90 = [[2, 7], [3, 7], [4, 7], [4, 8], [4, 9]];
   for (const [x, y] of corner90) setRoad(x, y);
-  // Вода строго по бокам рукавов, чтобы угол классифицировался как bridge без лишних диагоналей
   setWater(3, 6);
   setWater(3, 8);
   setWater(5, 8);
@@ -107,12 +109,26 @@ export function createBridgeTestMap() {
   setWater(17, 7);
   setWater(17, 9);
 
-  // 7. Обычная дорога без воды (далеко от воды со всех сторон)
-  for (let x = 2; x <= 6; x++) setRoad(x, 13);
+  // 7. Обычная горизонтальная дорога без воды (y=13, x=1..5)
+  for (let x = 1; x <= 5; x++) setRoad(x, 13);
 
-  // 8. Shorewalk вдоль берега (вода только с юга)
-  for (let x = 10; x <= 16; x++) setRoad(x, 13);
-  for (let x = 11; x <= 15; x++) setWater(x, 14);
+  // 8. Обычная вертикальная дорога без воды (x=8, y=12..16)
+  for (let y = 12; y <= 16; y++) setRoad(8, y);
+
+  // 9. Обычная диагональная дорога без воды: (10,12)-(11,13)-(12,14)-(13,15)
+  for (let i = 0; i < 4; i++) setRoad(10 + i, 12 + i);
+
+  // 10. Обычный дорожный перекрёсток (+) без воды: центр (17,14)
+  for (let x = 15; x <= 19; x++) setRoad(x, 14);
+  for (let y = 12; y <= 16; y++) setRoad(17, y);
+
+  // 11a. Горизонтальный shorewalk вдоль берега (вода только с юга)
+  for (let x = 1; x <= 6; x++) setRoad(x, 16);
+  for (let x = 2; x <= 5; x++) setWater(x, 17);
+
+  // 11b. Вертикальный shorewalk вдоль берега (вода только с востока)
+  for (let y = 12; y <= 16; y++) setRoad(22, y);
+  for (let y = 13; y <= 15; y++) setWater(23, y);
 
   return {
     width,
@@ -193,6 +209,23 @@ export function analyzeBridgeTestMap(map) {
   }
   const plainRoadSegments = segments.filter(s => !classified.has(deckKey(s.x1, s.y1, s.x2, s.y2)));
 
+  // Подсчёт степеней узлов среди обычных дорожных сегментов для проверки перекрёстка (+)
+  const plainDeg = new Map();
+  const bumpDeg = (x, y) => {
+    const k = `${x},${y}`;
+    plainDeg.set(k, (plainDeg.get(k) || 0) + 1);
+  };
+  for (const s of plainRoadSegments) {
+    bumpDeg(s.x1, s.y1);
+    bumpDeg(s.x2, s.y2);
+  }
+  const hasPlainHoriz = plainRoadSegments.some(s => s.y1 === s.y2);
+  const hasPlainVert = plainRoadSegments.some(s => s.x1 === s.x2);
+  const hasPlainDiag = plainRoadSegments.some(s => s.x1 !== s.x2 && s.y1 !== s.y2);
+  const hasPlainCrossroads = [...plainDeg.values()].some(deg => deg >= 4);
+  const hasShorewalkHoriz = shorewalkDecks.some(d => d.y1 === d.y2);
+  const hasShorewalkVert = shorewalkDecks.some(d => d.x1 === d.x2);
+
   return {
     totalRoadSegments: segments.length,
     plainRoadCount: plainRoadSegments.length,
@@ -212,7 +245,13 @@ export function analyzeBridgeTestMap(map) {
       diagonalTurn: hasDiagTurn,
       junction: hasJunction,
       plainRoad: plainRoadSegments.length > 0,
-      shorewalk: shorewalkDecks.length > 0
+      plainHoriz: hasPlainHoriz,
+      plainVert: hasPlainVert,
+      plainDiag: hasPlainDiag,
+      plainCrossroads: hasPlainCrossroads,
+      shorewalk: shorewalkDecks.length > 0,
+      shorewalkHoriz: hasShorewalkHoriz,
+      shorewalkVert: hasShorewalkVert
     }
   };
 }
@@ -301,7 +340,7 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
   rowTiles.style.cssText = 'margin-top:2px;color:#cbbba0;font-size:11px;white-space:pre-line';
   const rowNote = document.createElement('div');
   rowNote.style.cssText = 'margin-top:3px;color:#9f927d;font-size:11px;border-top:1px solid #3a322b;padding-top:3px';
-  rowNote.textContent = 'Ряд 1: H · V · Diag · Ряд 2: 90° · 135° · T · Ряд 3: Road · Shorewalk';
+  rowNote.textContent = 'Ряд 1: H·V·Diag мосты · Ряд 2: 90°·135°·T · Ряд 3: Road H·V·Diag·+ · Shorewalk H·V';
 
   body.append(rowAtlas, rowSegs, rowCalls, rowTiles, rowNote);
   panel.append(header, body);

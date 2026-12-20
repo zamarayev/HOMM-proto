@@ -4,11 +4,11 @@ import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
 import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
-import { runAiTurn } from './core/ai-player.js';
+import { runAiTurnAnimated } from './core/ai-player.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
 import {
   applyBattleResult,
-  endDayCycle,
+  endDayCycleAnimated,
   findTownAt,
   planMove,
   retreatFromEncounter,
@@ -96,6 +96,7 @@ const view = new AdventureView(mapEl, () => state);
 /** @type {ReturnType<typeof planMove>} */
 let pending = null;
 let moving = false;
+let processingDay = false;
 /** @type {{monster: any, prevPos: {x:number, y:number}} | null} */
 let activeEncounter = null;
 let oddsToken = 0;
@@ -639,30 +640,53 @@ function go() {
   tick();
 }
 
-$('end').onclick = () => {
-  if (bridgeTestMode) return;
+$('end').onclick = async () => {
+  if (bridgeTestMode || processingDay) return;
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   sfx.play('click');
-  const ev = endDayCycle(state, endTurn, (turnState, player, playerIndex) => {
-    if (!player?.isAI) return [];
-    const result = runAiTurn(turnState, player.id ?? playerIndex);
-    return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
-  }), c = calendar(state.day);
-  save(state); hud();
-  if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
-  const incEv = ev.find(e => e.type === 'income' && e.player === 0);
-  const incParts = incEv
-    ? RESOURCE_IDS.filter(id => incEv.resources[id] > 0).map(id => `+${incEv.resources[id]} ${RESOURCES[id].short}`)
-    : [];
-  const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
-  const aiEvent = ev.find(e => e.type === 'ai_turn');
-  const aiText = aiEvent
-    ? ` ИИ: перемещений ${aiEvent.summary.moved}, боёв ${aiEvent.summary.battles}, захватов ${aiEvent.summary.captured}.`
-    : '';
-  say((ev.some(e => e.type === 'growth')
-    ? `Неделя ${c.week}: прирост войск.`
-    : `День ${c.dayOfWeek}. Ходы восстановлены.`) + aiText + incText);
+  processingDay = true;
+  try {
+    const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
+      if (!player?.isAI) return [];
+      const result = await runAiTurnAnimated(
+        turnState,
+        player.id ?? playerIndex,
+        async (step) => {
+          // Follow the AI hero so each movement is visible on the same adventure map.
+          view.centerOn(step.x, step.y);
+          view.requestFrame();
+          say(`Ход ИИ · ${step.name}: ${step.x + 1}, ${step.y + 1}`);
+        },
+        260
+      );
+      return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
+    });
+    const c = calendar(state.day);
+    save(state); hud();
+    if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
+    const incEv = ev.find(e => e.type === 'income' && e.player === 0);
+    const incParts = incEv
+      ? RESOURCE_IDS.filter(id => incEv.resources[id] > 0).map(id => `+${incEv.resources[id]} ${RESOURCES[id].short}`)
+      : [];
+    const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
+    const aiEvent = ev.find(e => e.type === 'ai_turn');
+    const aiText = aiEvent
+      ? ` ИИ: перемещений ${aiEvent.summary.moved}, боёв ${aiEvent.summary.battles}, захватов ${aiEvent.summary.captured}.`
+      : '';
+    const humanHero = hero();
+    if (humanHero) view.centerOn(humanHero.x, humanHero.y);
+    say((ev.some(e => e.type === 'growth')
+      ? `Неделя ${c.week}: прирост войск.`
+      : `День ${c.dayOfWeek}. Ходы восстановлены.`) + aiText + incText);
+  } catch (error) {
+    console.error('AI day cycle failed', error);
+    say('Не удалось завершить ход ИИ. Состояние сохранено для диагностики.');
+  } finally {
+    processingDay = false;
+    view.requestFrame();
+    hud();
+  }
 };
 
 btnHero.onclick = () => {

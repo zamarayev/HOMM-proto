@@ -25,7 +25,7 @@
 - Normal turn order and the existing `endTurn()` implementation remain unchanged.
 
 ## Tests
-Added `tests/end-day-cycle.test.js` with 9 scenarios:
+Added `tests/end-day-cycle.test.js` with 10 scenarios:
 1. One-player cycle.
 2. Normal two-player cycle.
 3. Multi-player cycle starting at a non-zero player.
@@ -35,8 +35,9 @@ Added `tests/end-day-cycle.test.js` with 9 scenarios:
 7. Callback that returns an invalid player index.
 8. Callback that cycles without returning to player 0.
 9. Integration with the real `endTurn()` implementation for the two-player game.
+10. Single-player callback that fails to advance the day.
 
-The tests have been authored but have **not yet been executed against the checked-out branch source**. Full `npm test`, lint and build have not been run.
+**Isolated execution:** 10/10 focused tests passed in a temporary Node.js harness. The harness used the exact `endDayCycle()` function and the actual `endTurn()` implementation copied from the branch/default-branch source, with minimal supporting data modules. The repository could not be cloned into the runtime because DNS resolution for `github.com` failed; therefore this was not a full checkout run. Full repository `npm test`, lint and build remain unverified.
 
 ## Changed files
 - `src/core/adventure.js` — bounded and validated `endDayCycle()`.
@@ -51,9 +52,11 @@ No changes to `src/core/turn-system.js`, player ownership, AI behavior, demo map
 - Base: `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`.
 - Feature branch: `fix/p0-2-end-day-cycle-guard`.
 - Commits:
-  - `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4` — implementation.
+  - `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4` — initial implementation.
+  - `53efb9618343f7bbb432f6921100a36d2f2bfe3f` — fix for no-progress detection.
   - `2e369fed9800096ec94fd032baa81f64c02456b8` — initial tests.
   - `750558028f8dee64cf5b45cd5986895b2cea7188` — integration test with the real turn system.
+  - `1e47d68d631680e13a0be8a57ba9f4fd056758c0` — single-player no-progress test.
   - `790d384bf2da22f844ecbc5f5a413253a977ea65` — initial progress documentation.
   - `1061d7b8039428c4bc2e693b3975e20dd76c0dba` — updated test count.
   - `6f7e9c4baa00da094bed1c8a398876f8bf2eb10f` — package report update.

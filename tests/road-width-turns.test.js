@@ -84,6 +84,9 @@ test('C7.2: road surface has deterministic embedded stone detail without changin
   const first = buildRoadRenderGeometry(segments);
   const second = buildRoadRenderGeometry(segments);
   assert.ok(first.stonesDark.length + first.stonesLight.length > 0);
+  assert.equal(first.pebblesDark.length + first.pebblesLight.length, 0, 'subpixel pebble dots are disabled');
+  const stones = [...first.stonesDark, ...first.stonesLight];
+  assert.ok(stones.every(stone => Math.hypot(stone.x - 1.5, stone.y - 0.5) > 0.20), 'stone detail stays clear of the shared junction');
   assert.deepEqual(first.stonesDark, second.stonesDark);
   assert.deepEqual(first.stonesLight, second.stonesLight);
   assert.ok(first.stonesDark.every(stone => Number.isFinite(stone.x + stone.y + stone.rx + stone.ry + stone.angle)));

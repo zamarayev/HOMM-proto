@@ -35,7 +35,7 @@ test('animated AI turn yields each hero tile before completing the turn', async 
   assert.ok(visibleSteps.every(step => step.name === 'Варгард'));
   assert.equal(visibleSteps.at(-1).x, state.heroes[1].x);
   assert.ok(result.moved > 0);
-  assert.equal(state.players[1].resources.gold, 10100);
+  assert.equal(state.players[1].resources.gold, 7600); // 10000 start - 2500 town hall + 100 resource
 });
 
 test('animated day cycle awaits the AI callback before advancing to the next day', async () => {

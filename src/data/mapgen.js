@@ -243,6 +243,7 @@ export function ensureDemoCpB1Entities(state) {
   if (!town2) {
     const pos = pickFreePassable(TOWN2_POS);
     town2 = createDemoTown2(pos);
+    town2.owner = 1;
     state.towns.push(town2);
   } else if (!town2.faction) {
     town2.faction = 'tower';
@@ -255,9 +256,20 @@ export function ensureDemoCpB1Entities(state) {
   if (!hero2) {
     const pos = pickFreePassable(HERO2_START);
     hero2 = createDemoHero2(pos);
+    hero2.owner = 1;
     state.heroes.push(hero2);
   } else if (!hero2.gender) {
     hero2.gender = 'female';
+  }
+
+  // One-time semantic migration for an untouched day-one demo save only.
+  // Progressed games and already captured demo entities retain their saved owners.
+  if (state.day === 1 && state.currentPlayer === 0
+    && hero2.x === HERO2_START.x && hero2.y === HERO2_START.y
+    && town2.x === TOWN2_POS.x && town2.y === TOWN2_POS.y
+    && hero2.owner === 0 && town2.owner === 0) {
+    hero2.owner = 1;
+    town2.owner = 1;
   }
 
   return state;

@@ -1814,6 +1814,13 @@ export function buildRoadRenderGeometry(segments, decks = []) {
     }
     return res;
   };
+  const toStones = (arr) => {
+    const res = new Array(arr.length / 5);
+    for (let i = 0, j = 0; i < arr.length; i += 5, j++) {
+      res[j] = { x: arr[i], y: arr[i + 1], rx: arr[i + 2], ry: arr[i + 3], angle: arr[i + 4] };
+    }
+    return res;
+  };
   return {
     spans: toSegs(flat.spans),
     scuffLight: toSegs(flat.scuffLight),
@@ -1821,8 +1828,8 @@ export function buildRoadRenderGeometry(segments, decks = []) {
     ruts: toSegs(flat.ruts),
     pebblesDark: toPts(flat.pebblesDark),
     pebblesLight: toPts(flat.pebblesLight),
-    stonesDark: flat.stonesDark.slice(),
-    stonesLight: flat.stonesLight.slice()
+    stonesDark: toStones(flat.stonesDark),
+    stonesLight: toStones(flat.stonesLight)
   };
 }
 

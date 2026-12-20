@@ -38,7 +38,8 @@ C7.1 adds separate complete bridge junction artwork without replacing the existi
 
 - Source changes and file contents were written to the feature branch through GitHub.
 - The branch is based on the verified `main` HEAD above; `main` has not been modified.
-- **Not yet run:** `node --check`, `npm test`, `npm run lint`, `npm run build`.
+- **Limited validation performed:** syntax parsing of all six changed JS/test modules passed; seven isolated planner scenarios passed (135° orientation, acute-bend fallback, four T rotations and crossroads); junction-atlas JSON parsed successfully.
+- **Not yet run:** repository-level `node --check`, `npm test`, `npm run lint`, `npm run build`.
 - **Not yet performed:** real browser rendering and mobile visual acceptance. Node mocks alone will not be treated as visual acceptance.
 - The existing bridge PNG, map generator, save model and `SAVE_VERSION` were not modified.
 

@@ -1783,9 +1783,9 @@ function populateRoadRenderGeometryFlat(segments, decks, out) {
       // Крупные уплощённые камни — редкие и с разным направлением, не плиточная сетка.
       if ((k % 3) === 1 && roadDetHash(s.x1, s.y1, s.x2, s.y2, 300 + k) > 0.28) {
         const stone = roadDetHash(s.x1, s.y1, s.x2, s.y2, 400 + k) > 0.52 ? out.stonesLight : out.stonesDark;
-        const radius = 0.018 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 500 + k) * 0.018;
+        const radius = 0.026 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 500 + k) * 0.020;
         const angle = (roadDetHash(s.x1, s.y1, s.x2, s.y2, 600 + k) - 0.5) * 1.8;
-        stone.push(px, py, radius * (1.2 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 700 + k)), radius * 0.62, angle);
+        stone.push(px, py, radius * (1.2 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 700 + k)), radius * 0.78, angle);
       }
     }
   }
@@ -1831,6 +1831,27 @@ export function buildRoadRenderGeometry(segments, decks = []) {
     stonesDark: toStones(flat.stonesDark),
     stonesLight: toStones(flat.stonesLight)
   };
+}
+
+/**
+ * Пакетная отрисовка плоских камней дорожного полотна.
+ * @param {CanvasRenderingContext2D} c @param {number[]} stones
+ * @param {number} T @param {{x:number,y:number}} cam
+ * @param {string} fill @param {string} edge
+ */
+function drawRoadStoneBatch(c, stones, T, cam, fill, edge) {
+  if (!stones || stones.length === 0) return;
+  c.fillStyle = fill;
+  c.strokeStyle = edge;
+  c.lineWidth = Math.max(0.45, T * 0.008);
+  c.beginPath();
+  for (let i = 0; i < stones.length; i += 5) {
+    const px = stones[i] * T - cam.x, py = stones[i + 1] * T - cam.y;
+    const rx = stones[i + 2] * T, ry = stones[i + 3] * T;
+    c.ellipse(px, py + T * 0.006, rx, ry, stones[i + 4], 0, Math.PI * 2);
+  }
+  c.fill();
+  c.stroke();
 }
 
 /**
@@ -3830,22 +3851,8 @@ export class AdventureView {
             }
 
             // Плоские неровные камни с тёмной нижней кромкой и светлой верхней гранью.
-            const drawRoadStones = (stones, fill, edge) => {
-              if (!stones.length) return;
-              c.fillStyle = fill;
-              c.strokeStyle = edge;
-              c.lineWidth = Math.max(0.45, T * 0.008);
-              c.beginPath();
-              for (let i = 0; i < stones.length; i += 5) {
-                const px = stones[i] * T - cam.x, py = stones[i + 1] * T - cam.y;
-                const rx = stones[i + 2] * T, ry = stones[i + 3] * T;
-                c.ellipse(px, py + T * 0.006, rx, ry, stones[i + 4], 0, Math.PI * 2);
-              }
-              c.fill();
-              c.stroke();
-            };
-            drawRoadStones(roadGeom.stonesDark, 'rgba(91, 67, 39, 0.54)', 'rgba(54, 39, 23, 0.48)');
-            drawRoadStones(roadGeom.stonesLight, 'rgba(222, 197, 151, 0.62)', 'rgba(113, 83, 47, 0.42)');
+            drawRoadStoneBatch(c, roadGeom.stonesDark, T, cam, 'rgba(91, 67, 39, 0.54)', 'rgba(54, 39, 23, 0.48)');
+            drawRoadStoneBatch(c, roadGeom.stonesLight, T, cam, 'rgba(222, 197, 151, 0.62)', 'rgba(113, 83, 47, 0.42)');
           }
         }
       }

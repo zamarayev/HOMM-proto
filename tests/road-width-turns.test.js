@@ -86,6 +86,6 @@ test('C7.2: road surface has deterministic embedded stone detail without changin
   assert.ok(first.stonesDark.length + first.stonesLight.length > 0);
   assert.deepEqual(first.stonesDark, second.stonesDark);
   assert.deepEqual(first.stonesLight, second.stonesLight);
-  assert.ok(first.stonesDark.every(stone => stone.length === 5));
-  assert.ok(first.stonesLight.every(stone => stone.length === 5));
+  assert.ok(first.stonesDark.every(stone => Number.isFinite(stone.x + stone.y + stone.rx + stone.ry + stone.angle)));
+  assert.ok(first.stonesLight.every(stone => Number.isFinite(stone.x + stone.y + stone.rx + stone.ry + stone.angle)));
 });

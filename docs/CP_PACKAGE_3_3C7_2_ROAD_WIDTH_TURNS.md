@@ -16,7 +16,7 @@
 - Added an opt-in continuous-turn mode:
   - Ordinary-road 90-degree and diagonal bend joints omit the round `road.corner_90` / `road.corner_diag` sprites.
   - Straight road strips extend into bends and overlap, maintaining strip width.
-  - Bridge 90-degree and diagonal bend joints omit the separate corner/hub tile; straight deck spans overlap at the turn.
+  - Bridge 90-degree and diagonal bend joints omit the separate corner/hub tile; straight deck spans overlap at the turn. The bridge shadow also uses square caps in this mode so it cannot leave a round dark node.
   - T-junctions, crossroads, endpoints, and shorewalk rendering retain their existing paths.
 - Normal rendering keeps legacy behavior unless the diagnostic view explicitly enables `_continuousRoadTurns`.
 - Service Worker cache: `homm-proto-v40`.

@@ -3898,8 +3898,8 @@ export class AdventureView {
             const bt = BRIDGE_TILE_STYLE;
             const plan = selectBridgeTilePlan(decks, { continuousTurns, widthScale });
             // 1. Единая мягкая тень под пролётами моста на воде
-            c.lineCap = 'round';
-            c.lineJoin = 'round';
+            c.lineCap = continuousTurns ? 'butt' : 'round';
+            c.lineJoin = continuousTurns ? 'miter' : 'round';
             const shOffX = T * bt.shadowOffsetX - cam.x;
             const shOffY = T * bt.shadowOffsetY - cam.y;
             c.beginPath();
@@ -3924,8 +3924,9 @@ export class AdventureView {
                   c.rotate(s.preRotate);
                 }
                 const dw = s.drawW * T;
-                const dh = s.drawH * T * widthScale;
-                if (s.key === 'bridge.diagonal') c.scale(1, widthScale);
+                const isDiagonalBridge = s.key === 'bridge.diagonal';
+                const dh = s.drawH * T * (isDiagonalBridge ? 1 : widthScale);
+                if (isDiagonalBridge) c.scale(1, widthScale);
                 if (bCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh) && diagFn) {
                   bridgeDiagOk++;
                   bridgeDiagCounts[s.key] = (bridgeDiagCounts[s.key] || 0) + 1;

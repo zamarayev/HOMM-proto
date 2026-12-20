@@ -35,6 +35,17 @@ test('C7.2: bridge bends overlap straight decks instead of drawing a circular ju
   assert.ok(plan.spans.every(s => Math.abs(s.drawW - 1.165) < 1e-9));
 });
 
+test('C7.2: bridge diagonal bend also omits its round junction tile', () => {
+  const decks = [
+    { kind: 'bridge', x1: 0, y1: 1, x2: 1, y2: 1, length: 1, angle: 0 },
+    { kind: 'bridge', x1: 1, y1: 1, x2: 2, y2: 0, length: Math.SQRT2, angle: -Math.PI / 4 }
+  ];
+  const plan = selectBridgeTilePlan(decks, { continuousTurns: true, widthScale: 0.5 });
+  assert.equal(plan.junctions.length, 0);
+  assert.equal(plan.spans.length, 2);
+  assert.ok(plan.spans.every(s => s.key === 'bridge.diagonal' || s.drawW > 1));
+});
+
 test('C7.2: legacy planner behavior remains unchanged without test options', () => {
   const segments = [
     { x1: 0, y1: 0, x2: 1, y2: 0, length: 1 },

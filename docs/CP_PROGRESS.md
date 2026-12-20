@@ -740,6 +740,6 @@
 - **Ветка:** `feature/package-3-3c7-1-bridge-junctions`.
 - **Изменения:** отдельный SVG-атлас мостовых узлов `bridge.bend_135`, `bridge.t_junction`, `bridge.crossroads`; lazy-load и fallback в `assets.js`; классификация и ориентация узлов в `selectBridgeTilePlan()`; расширенная карта `?bridgeTest=1`; Service Worker `homm-proto-v39`; тесты и отдельная документация.
 - **Подробный отчёт:** `docs/CP_PACKAGE_3_3C7_1_BRIDGE_JUNCTIONS.md`.
-- **Проверки:** пока не запускались `node --check`, `npm test`, `npm run lint`, `npm run build`; реальная визуальная приёмка не выполнена.
+- **Проверки:** синтаксический разбор 6 изменённых JS/test-модулей — PASS; 7 изолированных сценариев `selectBridgeTilePlan()` — PASS; JSON атласа — PASS. Полные `node --check`, `npm test`, `npm run lint`, `npm run build` ещё не запускались; реальная визуальная приёмка не выполнена.
 - **Защищённые области:** `mapgen.js`, save-модель / `SAVE_VERSION`, игровые механики и C4-классификация не менялись.
 - **Публикация:** не опубликовано в `main`; требуется проверка и решение владельца.

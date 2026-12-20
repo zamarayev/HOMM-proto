@@ -336,8 +336,6 @@ const NOT_READY_BRIDGE_FRAME = Object.freeze({
  */
 export function prepareBridgeAtlasFrame() {
   const entry = getAtlas(BRIDGE_ATLAS);
-  const junctionEntry = getAtlas(BRIDGE_JUNCTION_ATLAS);
-  const junctionImg = (junctionEntry.ok && !junctionEntry.failed && junctionEntry.img) ? junctionEntry.img : null;
   const img = (entry.ok && !entry.failed && entry.img) ? entry.img : null;
   const ready = Boolean(
     img
@@ -358,6 +356,9 @@ export function prepareBridgeAtlasFrame() {
     drawFrame(c, key, dx, dy, dw, dh) {
       const junctionSrc = BRIDGE_JUNCTION_FRAME_RECTS[key];
       if (junctionSrc) {
+        // Загружаем дополнительный SVG только когда карта действительно использует новый тип узла.
+        const junctionEntry = atlases.get(BRIDGE_JUNCTION_ATLAS) || getAtlas(BRIDGE_JUNCTION_ATLAS);
+        const junctionImg = junctionEntry.ok && !junctionEntry.failed ? junctionEntry.img : null;
         if (junctionImg && junctionImg.naturalWidth >= BRIDGE_JUNCTION_ATLAS_SIZE.width && junctionImg.naturalHeight >= BRIDGE_JUNCTION_ATLAS_SIZE.height) {
           c.drawImage(junctionImg, junctionSrc.x, junctionSrc.y, junctionSrc.w, junctionSrc.h, dx, dy, dw, dh);
         } else {

@@ -8,6 +8,9 @@ import {
   BRIDGE_ATLAS,
   BRIDGE_ATLAS_KEYS,
   BRIDGE_ATLAS_SIZE,
+  BRIDGE_JUNCTION_ATLAS,
+  BRIDGE_JUNCTION_ATLAS_KEYS,
+  BRIDGE_JUNCTION_ATLAS_SIZE,
   ROAD_ATLAS,
   ROAD_ATLAS_KEYS,
   ROAD_ATLAS_SIZE,
@@ -219,7 +222,8 @@ function getAtlas(name) {
       entry.ok = false;
       entry.failed = true;
     };
-    img.src = `/assets/atlas/${name}.png`;
+    const extension = name === BRIDGE_JUNCTION_ATLAS ? 'svg' : 'png';
+    img.src = `/assets/atlas/${name}.${extension}`;
     atlases.set(name, entry);
   }
   return entry;
@@ -286,6 +290,15 @@ for (const key of BRIDGE_ATLAS_KEYS) {
   }
 }
 
+/** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+const BRIDGE_JUNCTION_FRAME_RECTS = Object.create(null);
+for (const key of BRIDGE_JUNCTION_ATLAS_KEYS) {
+  const entry = ASSET_MAP[key];
+  if (entry && entry.atlas === BRIDGE_JUNCTION_ATLAS) {
+    BRIDGE_JUNCTION_FRAME_RECTS[key] = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  }
+}
+
 /**
  * Диагностический снимок состояния модульного атласа мостов (без побочных эффектов).
  */
@@ -303,7 +316,8 @@ export function getBridgeAtlasStatus() {
     ready,
     imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
     imageFailed: Boolean(imgEntry?.failed),
-    frameCount: BRIDGE_ATLAS_KEYS.length
+    frameCount: BRIDGE_ATLAS_KEYS.length + BRIDGE_JUNCTION_ATLAS_KEYS.length,
+    junctionAtlasReady: Boolean(atlases.get(BRIDGE_JUNCTION_ATLAS)?.ok && !atlases.get(BRIDGE_JUNCTION_ATLAS)?.failed)
   };
 }
 
@@ -321,6 +335,8 @@ const NOT_READY_BRIDGE_FRAME = Object.freeze({
  */
 export function prepareBridgeAtlasFrame() {
   const entry = getAtlas(BRIDGE_ATLAS);
+  const junctionEntry = getAtlas(BRIDGE_JUNCTION_ATLAS);
+  const junctionImg = (junctionEntry.ok && !junctionEntry.failed && junctionEntry.img) ? junctionEntry.img : null;
   const img = (entry.ok && !entry.failed && entry.img) ? entry.img : null;
   const ready = Boolean(
     img
@@ -339,6 +355,17 @@ export function prepareBridgeAtlasFrame() {
      * @returns {boolean}
      */
     drawFrame(c, key, dx, dy, dw, dh) {
+      const junctionSrc = BRIDGE_JUNCTION_FRAME_RECTS[key];
+      if (junctionSrc) {
+        if (junctionImg && junctionImg.naturalWidth >= BRIDGE_JUNCTION_ATLAS_SIZE.width && junctionImg.naturalHeight >= BRIDGE_JUNCTION_ATLAS_SIZE.height) {
+          c.drawImage(junctionImg, junctionSrc.x, junctionSrc.y, junctionSrc.w, junctionSrc.h, dx, dy, dw, dh);
+        } else {
+          const fallback = BRIDGE_FRAME_RECTS['bridge.junction_hub'];
+          if (!fallback) return false;
+          c.drawImage(img, fallback.x, fallback.y, fallback.w, fallback.h, dx, dy, dw, dh);
+        }
+        return true;
+      }
       const src = BRIDGE_FRAME_RECTS[key];
       if (!src) return false;
       c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);

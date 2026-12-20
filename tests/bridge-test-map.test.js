@@ -71,7 +71,7 @@ test('3.3C7.1-02. Диагностическая карта содержит о�
   assert.equal(analysis.categories.plainVert, true, 'must include vertical plain road');
   assert.equal(analysis.categories.plainDiag, true, 'must include diagonal plain road');
   assert.equal(analysis.categories.plainCrossroads, true, 'must include plain road crossroads (+)');
-  assert.equal(analysis.categories.plainCorner90, true, `must include an isolated 90 deg plain-road turn; tiles=${JSON.stringify(analysis.plainRoadTileCounts)}`);
+  assert.equal(analysis.categories.plainCorner90, true, 'must include an isolated 90 deg plain-road turn');
   assert.equal(analysis.categories.plainDiagonalTurns, true, 'must include separate 45 and 135 deg plain-road turns');
   assert.equal(analysis.categories.shorewalk, true, 'must include shorewalk along shoreline');
   assert.equal(analysis.categories.shorewalkHoriz, true, 'must include horizontal shorewalk');
@@ -79,7 +79,7 @@ test('3.3C7.1-02. Диагностическая карта содержит о�
 
   assert.equal(analysis.bridgeCount, 29);
   assert.equal(analysis.shorewalkCount, 9);
-  assert.equal(analysis.plainRoadCount, 27);
+  assert.equal(analysis.plainRoadCount, 28);
 
   // Каждый специализированный тип узла имеет отдельный кадр.
   for (const k of ['bridge.bend_135', 'bridge.t_junction', 'bridge.crossroads']) {

@@ -4,6 +4,7 @@ import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
 import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
+import { runAiTurn } from './core/ai-player.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
 import {
   applyBattleResult,
@@ -34,13 +35,17 @@ import { sfx } from './audio/sfx.js';
 function newGame() {
   const hero = createHero({ id: 'h1', name: 'Орин', gender: 'male', x: HERO_START.x, y: HERO_START.y, attack: 5, defense: 4 });
   hero.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  const rivalHero = createDemoHero2();
+  rivalHero.owner = 1;
+  const rivalTown = createDemoTown2();
+  rivalTown.owner = 1;
   return {
     version: SAVE_VERSION, day: 1, currentPlayer: 0,
     players: [
       { id: 0, name: 'Игрок', isAI: false, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) },
       { id: 1, name: 'ИИ', isAI: true, resources: createResourcePool({ gold: 10000 }) }
     ],
-    heroes: [hero, createDemoHero2()],
+    heroes: [hero, rivalHero],
     towns: [
       createTown({
         id: 't1',
@@ -51,7 +56,7 @@ function newGame() {
         buildings: { village_hall: true, dwelling_spearman: true },
         dwellings: { spearman: 14 }
       }),
-      createDemoTown2()
+      rivalTown
     ],
     map: createDemoMap()
   };
@@ -639,7 +644,11 @@ $('end').onclick = () => {
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   sfx.play('click');
-  const ev = endDayCycle(state, endTurn), c = calendar(state.day);
+  const ev = endDayCycle(state, endTurn, (turnState, player, playerIndex) => {
+    if (!player?.isAI) return [];
+    const result = runAiTurn(turnState, player.id ?? playerIndex);
+    return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
+  }), c = calendar(state.day);
   save(state); hud();
   if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
   const incEv = ev.find(e => e.type === 'income' && e.player === 0);
@@ -647,9 +656,13 @@ $('end').onclick = () => {
     ? RESOURCE_IDS.filter(id => incEv.resources[id] > 0).map(id => `+${incEv.resources[id]} ${RESOURCES[id].short}`)
     : [];
   const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
-  say(ev.some(e => e.type === 'growth')
-    ? `Неделя ${c.week}: прирост войск.${incText}`
-    : `День ${c.dayOfWeek}. Ходы восстановлены.${incText}`);
+  const aiEvent = ev.find(e => e.type === 'ai_turn');
+  const aiText = aiEvent
+    ? ` ИИ: перемещений ${aiEvent.summary.moved}, боёв ${aiEvent.summary.battles}, захватов ${aiEvent.summary.captured}.`
+    : '';
+  say((ev.some(e => e.type === 'growth')
+    ? `Неделя ${c.week}: прирост войск.`
+    : `День ${c.dayOfWeek}. Ходы восстановлены.`) + aiText + incText);
 };
 
 btnHero.onclick = () => {

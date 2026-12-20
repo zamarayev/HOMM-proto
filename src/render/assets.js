@@ -8,6 +8,12 @@ import {
   BRIDGE_ATLAS,
   BRIDGE_ATLAS_KEYS,
   BRIDGE_ATLAS_SIZE,
+  ROAD_ATLAS,
+  ROAD_ATLAS_KEYS,
+  ROAD_ATLAS_SIZE,
+  SHOREWALK_ATLAS,
+  SHOREWALK_ATLAS_KEYS,
+  SHOREWALK_ATLAS_SIZE,
   TERRAIN_EXPANSION_ATLAS,
   TERRAIN_EXPANSION_BIOMES,
   TERRAIN_EXPANSION_INSET,
@@ -334,6 +340,132 @@ export function prepareBridgeAtlasFrame() {
      */
     drawFrame(c, key, dx, dy, dw, dh) {
       const src = BRIDGE_FRAME_RECTS[key];
+      if (!src) return false;
+      c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
+      return true;
+    }
+  };
+}
+
+/** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+const ROAD_FRAME_RECTS = Object.create(null);
+for (const key of ROAD_ATLAS_KEYS) {
+  const entry = ASSET_MAP[key];
+  if (entry && entry.atlas === ROAD_ATLAS) {
+    ROAD_FRAME_RECTS[key] = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  }
+}
+
+/** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+const SHOREWALK_FRAME_RECTS = Object.create(null);
+for (const key of SHOREWALK_ATLAS_KEYS) {
+  const entry = ASSET_MAP[key];
+  if (entry && entry.atlas === SHOREWALK_ATLAS) {
+    SHOREWALK_FRAME_RECTS[key] = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  }
+}
+
+const NOT_READY_TILE_FRAME = Object.freeze({
+  ready: false,
+  img: null,
+  drawFrame() {
+    return false;
+  }
+});
+
+/**
+ * Диагностический снимок состояния атласа дорог (без побочных эффектов).
+ */
+export function getRoadAtlasStatus() {
+  const imgEntry = atlases.get(ROAD_ATLAS);
+  const img = imgEntry?.img ?? null;
+  const ready = Boolean(
+    imgEntry?.ok
+    && !imgEntry?.failed
+    && img
+    && img.naturalWidth >= ROAD_ATLAS_SIZE.width
+    && img.naturalHeight >= ROAD_ATLAS_SIZE.height
+  );
+  return {
+    ready,
+    imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
+    imageFailed: Boolean(imgEntry?.failed),
+    frameCount: ROAD_ATLAS_KEYS.length
+  };
+}
+
+/**
+ * Подготавливает контекст отрисовки атласа дорог на один кадр (без аллокаций при !ready).
+ */
+export function prepareRoadAtlasFrame() {
+  const entry = getAtlas(ROAD_ATLAS);
+  const img = (entry.ok && !entry.failed && entry.img) ? entry.img : null;
+  const ready = Boolean(
+    img
+    && img.naturalWidth >= ROAD_ATLAS_SIZE.width
+    && img.naturalHeight >= ROAD_ATLAS_SIZE.height
+  );
+  if (!ready || !img) return NOT_READY_TILE_FRAME;
+  return {
+    ready: true,
+    img,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {string} key
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     */
+    drawFrame(c, key, dx, dy, dw, dh) {
+      const src = ROAD_FRAME_RECTS[key];
+      if (!src) return false;
+      c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
+      return true;
+    }
+  };
+}
+
+/**
+ * Диагностический снимок состояния атласа береговых настилов (без побочных эффектов).
+ */
+export function getShorewalkAtlasStatus() {
+  const imgEntry = atlases.get(SHOREWALK_ATLAS);
+  const img = imgEntry?.img ?? null;
+  const ready = Boolean(
+    imgEntry?.ok
+    && !imgEntry?.failed
+    && img
+    && img.naturalWidth >= SHOREWALK_ATLAS_SIZE.width
+    && img.naturalHeight >= SHOREWALK_ATLAS_SIZE.height
+  );
+  return {
+    ready,
+    imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
+    imageFailed: Boolean(imgEntry?.failed),
+    frameCount: SHOREWALK_ATLAS_KEYS.length
+  };
+}
+
+/**
+ * Подготавливает контекст отрисовки атласа береговых настилов на один кадр (без аллокаций при !ready).
+ */
+export function prepareShorewalkAtlasFrame() {
+  const entry = getAtlas(SHOREWALK_ATLAS);
+  const img = (entry.ok && !entry.failed && entry.img) ? entry.img : null;
+  const ready = Boolean(
+    img
+    && img.naturalWidth >= SHOREWALK_ATLAS_SIZE.width
+    && img.naturalHeight >= SHOREWALK_ATLAS_SIZE.height
+  );
+  if (!ready || !img) return NOT_READY_TILE_FRAME;
+  return {
+    ready: true,
+    img,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {string} key
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     */
+    drawFrame(c, key, dx, dy, dw, dh) {
+      const src = SHOREWALK_FRAME_RECTS[key];
       if (!src) return false;
       c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
       return true;

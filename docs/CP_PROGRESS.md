@@ -706,3 +706,27 @@
   - `seed=23` (`br=3, sw=12`): `modular_ready` `0.0888 ms` (`ops=1319`, `st=18`, `img=6`, `sv=7/7`, `tr=15`) / `fallback_canvas2d` `0.0895 ms` (`ops=1384`, `st=27`, `img=0`)
   - `seed=3` (`br=3, sw=15`): `modular_ready` `0.1122 ms` (`ops=1495`, `st=18`, `img=7`, `sv=8/8`, `tr=14`) / `fallback_canvas2d` `0.1053 ms` (`ops=1542`, `st=27`, `img=0`)
 - **Ограничения:** реальный браузер (Chromium/Playwright) отсутствует — визуальная приёмка на живом Canvas/мобильном устройстве не выполнена.
+
+---
+
+## Package 3.3C7 — Complete Road, Bridge & Shorewalk Tile Set Redesign
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`, локальный `.git` отсутствует).
+- **База GitHub API (`main`):** `dcab6118734ca3e8d21368d369c69cf1a5be762a` (`homm-proto-v37` → `homm-proto-v38`).
+- **Ключевые изменения:**
+  1. Сгенерированы и собраны 2 новых PNG32 RGBA атласа (`128×128`/кадр, `0` остаточных маджента-пикселей, единый painterly HOMM3 top-down стиль):
+     - `public/assets/atlas/roads.png` (`1024×128`, `131 562 B`, 8 кадров: `straight_mid`, `diagonal`, `corner_90`, `corner_diag`, `t_junction`, `crossroads`, `dead_end`, `bridge_join`) + `roads.json`.
+     - `public/assets/atlas/shorewalks.png` (`896×128`, `92 237 B`, 7 кадров: `straight_mid`, `diagonal`, `corner_90`, `junction_hub`, `dead_end`, `road_join`, `bridge_join`) + `shorewalks.json`.
+     - `public/assets/atlas/bridges.png` / `bridges.json` сохранены без изменений.
+     - Исходные временные JPG (`src/assets/images/`) удалены перед финальной сборкой (`dist/src/assets` отсутствует).
+  2. `src/data/assetMap.js` и `src/render/assets.js`: зарегистрированы все кадры `road.*` и `shorewalk.*`, добавлены `getRoadAtlasStatus()`, `prepareRoadAtlasFrame()`, `getShorewalkAtlasStatus()`, `prepareShorewalkAtlasFrame()` (с кэшем `getAtlas()` и singleton `NOT_READY_TILE_FRAME`).
+  3. `src/render/adventure-view.js`: добавлены чистые планировщики `selectRoadTilePlan()` и `selectShorewalkTilePlan()`, обновлена `drawRoads(..., bridgeCtx, roadCtx, shorewalkCtx)` (модульные растровые тайлы для всех 3 типов дорог с сохранением полного Canvas2D fallback C6.2/C5.1 при `!ready` и баланса `save/restore` через `try/finally`), расширен `_lastBridgeDiagStats`.
+  4. `src/render/bridge-test-map.js`: панель `#bridge-test-panel` теперь отображает статус и счётчики `drawFrame` для всех 3 атласов (`B/R/SW`).
+  5. `sw.js`: `CACHE` поднят до `homm-proto-v38`, добавлены `roads.png/json` и `shorewalks.png/json` (диагностическая карта не включена).
+  6. Тесты: добавлен `tests/c7-tileset.test.js` (6 тестов), обновлена проверка сигнатуры в `tests/bridge-tiles.test.js`.
+- **Проверки:** `node --check`, `npm test` (`139/139`), `npm run lint`, `npm run build` — ОК; HTTP `200 OK` на все атласы и `/?bridgeTest=1`; SHA-256 всех `10` защищённых файлов совпали с базой.
+- **Node CPU mock benchmark (`drawRoads`, `T=48`, `20 000` итераций после `1 000` warmup, НЕ браузер/GPU):**
+  - `seed=7`: `modular=54.82 us/call` | `fallback=42.91 us/call` (`1.28x`)
+  - `seed=1`: `modular=66.17 us/call` | `fallback=69.94 us/call` (`0.95x`)
+  - `seed=23`: `modular=64.88 us/call` | `fallback=79.53 us/call` (`0.82x`)
+  - `seed=3`: `modular=73.87 us/call` | `fallback=101.30 us/call` (`0.73x`)
+- **Ограничения:** реальный браузер (`chromium`/`playwright`) отсутствует — живая визуальная приёмка на desktop/mobile не выполнена.

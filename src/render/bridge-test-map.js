@@ -5,7 +5,7 @@
 // selectBridgeTilePlan(), prepareBridgeAtlasFrame() и drawRoads().
 import { createHero, createResourcePool } from '../data/types.js';
 import { SAVE_VERSION } from '../core/save.js';
-import { getBridgeAtlasStatus } from './assets.js';
+import { getBridgeAtlasStatus, getRoadAtlasStatus, getShorewalkAtlasStatus } from './assets.js';
 import {
   collectRoadSegments,
   collectBridgeDecks,
@@ -348,18 +348,24 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
 
   const mapAnalysis = analyzeBridgeTestMap(getMap());
   const update = (frameStats) => {
-    const atlasState = formatBridgeAtlasState(getBridgeAtlasStatus());
-    const stateColor = atlasState === 'READY' ? '#86efac' : atlasState === 'FAILED' ? '#f87171' : '#fde047';
-    rowAtlas.textContent = `Атлас: ${atlasState}`;
-    rowAtlas.style.color = stateColor;
+    const bState = formatBridgeAtlasState(getBridgeAtlasStatus());
+    const rState = formatBridgeAtlasState(getRoadAtlasStatus());
+    const swState = formatBridgeAtlasState(getShorewalkAtlasStatus());
+    const allReady = bState === 'READY' && rState === 'READY' && swState === 'READY';
+    const anyFailed = bState === 'FAILED' || rState === 'FAILED' || swState === 'FAILED';
+    rowAtlas.textContent = `Атласы: B=${bState} R=${rState} SW=${swState}`;
+    rowAtlas.style.color = allReady ? '#86efac' : anyFailed ? '#f87171' : '#fde047';
 
     const br = frameStats ? frameStats.bridgeSegments : mapAnalysis.bridgeCount;
     const sw = frameStats ? frameStats.shorewalkSegments : mapAnalysis.shorewalkCount;
-    rowSegs.textContent = `bridge: ${br} · shorewalk: ${sw} · road: ${mapAnalysis.plainRoadCount}`;
+    const rd = (frameStats && Number.isFinite(frameStats.roadSegments)) ? frameStats.roadSegments : mapAnalysis.plainRoadCount;
+    rowSegs.textContent = `bridge: ${br} · shorewalk: ${sw} · road: ${rd}`;
 
-    const okCalls = frameStats ? frameStats.drawFrameSuccess : 0;
+    const okBr = frameStats ? frameStats.drawFrameSuccess : 0;
+    const okRd = (frameStats && Number.isFinite(frameStats.roadDrawSuccess)) ? frameStats.roadDrawSuccess : 0;
+    const okSw = (frameStats && Number.isFinite(frameStats.shorewalkDrawSuccess)) ? frameStats.shorewalkDrawSuccess : 0;
     const modeLabel = frameStats ? (frameStats.usedModular ? 'modular' : frameStats.bridgeSegments > 0 ? 'fallback' : 'idle') : 'wait';
-    rowCalls.textContent = `drawFrame(): ${okCalls} (${modeLabel})`;
+    rowCalls.textContent = `drawFrame B/R/SW: ${okBr}/${okRd}/${okSw} (${modeLabel})`;
 
     const tc = (frameStats && frameStats.tileCounts && Object.keys(frameStats.tileCounts).length > 0)
       ? frameStats.tileCounts

@@ -35,6 +35,21 @@ export const ASSET_MAP = {
   'bridge.diagonal': { atlas: 'bridges', x: 256, y: 0, w: 128, h: 128 },
   'bridge.corner_90': { atlas: 'bridges', x: 384, y: 0, w: 128, h: 128 },
   'bridge.junction_hub': { atlas: 'bridges', x: 512, y: 0, w: 128, h: 128 },
+  'road.straight_mid': { atlas: 'roads', x: 0, y: 0, w: 128, h: 128 },
+  'road.diagonal': { atlas: 'roads', x: 128, y: 0, w: 128, h: 128 },
+  'road.corner_90': { atlas: 'roads', x: 256, y: 0, w: 128, h: 128 },
+  'road.corner_diag': { atlas: 'roads', x: 384, y: 0, w: 128, h: 128 },
+  'road.t_junction': { atlas: 'roads', x: 512, y: 0, w: 128, h: 128 },
+  'road.crossroads': { atlas: 'roads', x: 640, y: 0, w: 128, h: 128 },
+  'road.dead_end': { atlas: 'roads', x: 768, y: 0, w: 128, h: 128 },
+  'road.bridge_join': { atlas: 'roads', x: 896, y: 0, w: 128, h: 128 },
+  'shorewalk.straight_mid': { atlas: 'shorewalks', x: 0, y: 0, w: 128, h: 128 },
+  'shorewalk.diagonal': { atlas: 'shorewalks', x: 128, y: 0, w: 128, h: 128 },
+  'shorewalk.corner_90': { atlas: 'shorewalks', x: 256, y: 0, w: 128, h: 128 },
+  'shorewalk.junction_hub': { atlas: 'shorewalks', x: 384, y: 0, w: 128, h: 128 },
+  'shorewalk.dead_end': { atlas: 'shorewalks', x: 512, y: 0, w: 128, h: 128 },
+  'shorewalk.road_join': { atlas: 'shorewalks', x: 640, y: 0, w: 128, h: 128 },
+  'shorewalk.bridge_join': { atlas: 'shorewalks', x: 768, y: 0, w: 128, h: 128 },
 };
 
 export const BRIDGE_ATLAS = 'bridges';
@@ -51,6 +66,43 @@ export const BRIDGE_ATLAS_KEYS = Object.freeze([
   'bridge.diagonal',
   'bridge.corner_90',
   'bridge.junction_hub'
+]);
+
+export const ROAD_ATLAS = 'roads';
+export const ROAD_ATLAS_SIZE = Object.freeze({
+  width: 1024,
+  height: 128,
+  tileWidth: 128,
+  tileHeight: 128,
+  frameCount: 8
+});
+export const ROAD_ATLAS_KEYS = Object.freeze([
+  'road.straight_mid',
+  'road.diagonal',
+  'road.corner_90',
+  'road.corner_diag',
+  'road.t_junction',
+  'road.crossroads',
+  'road.dead_end',
+  'road.bridge_join'
+]);
+
+export const SHOREWALK_ATLAS = 'shorewalks';
+export const SHOREWALK_ATLAS_SIZE = Object.freeze({
+  width: 896,
+  height: 128,
+  tileWidth: 128,
+  tileHeight: 128,
+  frameCount: 7
+});
+export const SHOREWALK_ATLAS_KEYS = Object.freeze([
+  'shorewalk.straight_mid',
+  'shorewalk.diagonal',
+  'shorewalk.corner_90',
+  'shorewalk.junction_hub',
+  'shorewalk.dead_end',
+  'shorewalk.road_join',
+  'shorewalk.bridge_join'
 ]);
 
 export const TERRAIN_EXPANSION_ATLAS = 'terrain_expansion';

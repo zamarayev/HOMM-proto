@@ -395,6 +395,6 @@ test('3.3C6-12. Отсутствие debug/preview параметров и со�
   assert.equal(/bridgePreview/i.test(advSrc), false);
   const shorePos = advSrc.indexOf('this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);');
   const gridPos = advSrc.indexOf('this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);');
-  const roadPos = advSrc.indexOf('this.drawRoads(c, m, x0, y0, x1, y1, T, cam, bridgeCtx);');
+  const roadPos = advSrc.indexOf('this.drawRoads(c, m, x0, y0, x1, y1, T, cam, bridgeCtx, roadCtx, shorewalkCtx);');
   assert.ok(shorePos >= 0 && gridPos > shorePos && roadPos > gridPos);
 });

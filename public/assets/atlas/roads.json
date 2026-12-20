@@ -1,0 +1,65 @@
+{
+  "width": 1024,
+  "height": 128,
+  "tileWidth": 128,
+  "tileHeight": 128,
+  "frameCount": 8,
+  "frames": [
+    {
+      "id": "road.straight_mid",
+      "x": 0,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.diagonal",
+      "x": 128,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.corner_90",
+      "x": 256,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.corner_diag",
+      "x": 384,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.t_junction",
+      "x": 512,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.crossroads",
+      "x": 640,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.dead_end",
+      "x": 768,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "id": "road.bridge_join",
+      "x": 896,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    }
+  ]
+}

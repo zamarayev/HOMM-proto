@@ -1767,25 +1767,24 @@ function populateRoadRenderGeometryFlat(segments, decks, out) {
       }
     }
 
-    // Частая мелкая галька плюс редкие плоские камни, как в старой изометрической карте.
-    const pebCount = Math.max(3, Math.round(span * 7.5));
-    for (let k = 0; k < pebCount; k++) {
-      const ht = roadDetHash(s.x1, s.y1, s.x2, s.y2, 100 + k * 3);
-      const hn = roadDetHash(s.x1, s.y1, s.x2, s.y2, 101 + k * 3);
-      const hk = roadDetHash(s.x1, s.y1, s.x2, s.y2, 102 + k * 3);
-      const t = t0 + span * (0.12 + ht * 0.76);
-      const off = (hn - 0.5) * 0.25;
-      const px = sx + ux * t + nx * off;
-      const py = sy + uy * t + ny * off;
-      const dest = hk > 0.48 ? out.pebblesLight : out.pebblesDark;
-      dest.push(px, py);
-
-      // Крупные уплощённые камни — редкие и с разным направлением, не плиточная сетка.
-      if ((k % 3) === 1 && roadDetHash(s.x1, s.y1, s.x2, s.y2, 300 + k) > 0.28) {
-        const stone = roadDetHash(s.x1, s.y1, s.x2, s.y2, 400 + k) > 0.52 ? out.stonesLight : out.stonesDark;
-        const radius = 0.026 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 500 + k) * 0.020;
-        const angle = (roadDetHash(s.x1, s.y1, s.x2, s.y2, 600 + k) - 0.5) * 1.8;
-        stone.push(px, py, radius * (1.2 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 700 + k)), radius * 0.78, angle);
+    // Крупные редкие камни вместо субпиксельной россыпи: мелкая галька мерцала
+    // при панорамировании из-за постоянного пересэмплирования Canvas.
+    // Отступ от обоих концов не даёт деталям собираться в поворотах и узлах.
+    const nodePad = Math.min(0.24, span * 0.28);
+    const stoneSpan = span - nodePad * 2;
+    if (stoneSpan > 0.18) {
+      const stoneCount = Math.max(1, Math.round(stoneSpan * 1.7));
+      for (let k = 0; k < stoneCount; k++) {
+        const hash = roadDetHash(s.x1, s.y1, s.x2, s.y2, 800 + k * 5);
+        if (roadDetHash(s.x1, s.y1, s.x2, s.y2, 801 + k * 5) < 0.24) continue;
+        const t = t0 + nodePad + stoneSpan * ((k + 0.25 + hash * 0.5) / stoneCount);
+        const off = (roadDetHash(s.x1, s.y1, s.x2, s.y2, 802 + k * 5) - 0.5) * 0.16;
+        const px = sx + ux * t + nx * off;
+        const py = sy + uy * t + ny * off;
+        const stone = roadDetHash(s.x1, s.y1, s.x2, s.y2, 803 + k * 5) > 0.52 ? out.stonesLight : out.stonesDark;
+        const radius = 0.045 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 804 + k * 5) * 0.025;
+        const angle = (roadDetHash(s.x1, s.y1, s.x2, s.y2, 805 + k * 5) - 0.5) * 1.8;
+        stone.push(px, py, radius * 1.35, radius * 0.78, angle);
       }
     }
   }
@@ -1843,15 +1842,27 @@ function drawRoadStoneBatch(c, stones, T, cam, fill, edge) {
   if (!stones || stones.length === 0) return;
   c.fillStyle = fill;
   c.strokeStyle = edge;
-  c.lineWidth = Math.max(0.45, T * 0.008);
+  c.lineWidth = 0;
   c.beginPath();
   for (let i = 0; i < stones.length; i += 5) {
-    const px = stones[i] * T - cam.x, py = stones[i + 1] * T - cam.y;
-    const rx = stones[i + 2] * T, ry = stones[i + 3] * T;
-    c.ellipse(px, py + T * 0.006, rx, ry, stones[i + 4], 0, Math.PI * 2);
+    // Привязка центров к половине экранного пикселя устраняет субпиксельное мерцание
+    // при плавном перемещении камеры; гранёный контур не выглядит россыпью точек.
+    const px = Math.round((stones[i] * T - cam.x) * 2) * 0.5;
+    const py = Math.round((stones[i + 1] * T - cam.y) * 2) * 0.5 + Math.round(T * 0.006 * 2) * 0.5;
+    const rx = Math.max(1.1, Math.round(stones[i + 2] * T * 2) * 0.5);
+    const ry = Math.max(0.7, Math.round(stones[i + 3] * T * 2) * 0.5);
+    const angle = stones[i + 4];
+    for (let p = 0; p < 6; p++) {
+      const a = angle + p * Math.PI / 3;
+      const irregular = (p & 1) === 0 ? 1 : 0.78;
+      const x = px + Math.cos(a) * rx * irregular;
+      const y = py + Math.sin(a) * ry * irregular;
+      if (p === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.closePath();
   }
   c.fill();
-  c.stroke();
 }
 
 /**
@@ -3817,7 +3828,8 @@ export class AdventureView {
           }
           // Тёплый утоптанный гребень по центру полотна
           if (roadGeom.spans.length > 0) {
-            c.lineCap = 'round';
+            c.lineCap = 'butt';
+            c.lineJoin = 'miter';
             traceConnectedFlatLines(roadGeom.spans);
             c.strokeStyle = rs.crownColor;
             c.lineWidth = T * rs.crownWidth * widthScale;
@@ -3825,31 +3837,8 @@ export class AdventureView {
           }
           // Фактура мелких камешков / зерна грунта (батчево, без save/restore)
           if (T >= 20) {
-            const pr = Math.max(0.6, T * 0.014);
-            if (roadGeom.pebblesDark.length > 0) {
-              const pArr = roadGeom.pebblesDark;
-              c.fillStyle = rs.pebbleDarkColor;
-              c.beginPath();
-              for (let i = 0; i < pArr.length; i += 2) {
-                const px = pArr[i] * T - cam.x, py = pArr[i + 1] * T - cam.y;
-                c.moveTo(px + pr, py);
-                c.arc(px, py, pr, 0, Math.PI * 2);
-              }
-              c.fill();
-            }
-            if (roadGeom.pebblesLight.length > 0) {
-              const pArr = roadGeom.pebblesLight;
-              const plr = Math.max(0.5, T * 0.012);
-              c.fillStyle = rs.pebbleLightColor;
-              c.beginPath();
-              for (let i = 0; i < pArr.length; i += 2) {
-                const px = pArr[i] * T - cam.x, py = pArr[i + 1] * T - cam.y;
-                c.moveTo(px + plr, py);
-                c.arc(px, py, plr, 0, Math.PI * 2);
-              }
-              c.fill();
-            }
-
+            // Субпиксельная круглая галька отключена: остаются только крупные
+            // гранёные камни, привязанные к экранной пиксельной сетке.
             // Плоские неровные камни с тёмной нижней кромкой и светлой верхней гранью.
             drawRoadStoneBatch(c, roadGeom.stonesDark, T, cam, 'rgba(91, 67, 39, 0.54)', 'rgba(54, 39, 23, 0.48)');
             drawRoadStoneBatch(c, roadGeom.stonesLight, T, cam, 'rgba(222, 197, 151, 0.62)', 'rgba(113, 83, 47, 0.42)');

@@ -179,6 +179,12 @@ test('3.3C7.1-01. Узлы: отдельные тайлы поворота 135°
   assert.equal(p135.junctions[0].kind, 'bend_135');
   assert.ok(Math.abs(p135.junctions[0].angle + 3 * Math.PI / 4) < 1e-9, 'bend artwork must rotate to the actual W+SE orientation');
 
+  const acute45 = selectBridgeTilePlan([
+    { kind: 'bridge', x1: 1, y1: 2, x2: 2, y2: 2, length: 1, mode: 'full' },
+    { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 1, length: Math.SQRT2, mode: 'full' }
+  ]);
+  assert.equal(acute45.junctions[0].key, 'bridge.junction_hub', '45-degree acute bends must not use 135-degree artwork');
+
   // Развилки deg=3 и deg=4
   const deg3 = [
     { kind: 'bridge', x1: 1, y1: 2, x2: 2, y2: 2, angle: 0, length: 1, mode: 'full' },

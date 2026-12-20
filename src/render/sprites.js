@@ -1036,9 +1036,10 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   /** @type {Array<{id:string, x:number, y:number, w:number, h:number}>} */
   const hitboxes = [];
   const isTower = faction && faction !== 'castle';
-  const roofMain = isTower ? '#1d4ed8' : '#8f2d2d';
-  const wallLight = isTower ? '#dbeafe' : '#dcd0b8';
-  const wallStone = isTower ? '#cbd5e1' : '#c8bca6';
+  const isDuskhold = faction === 'duskhold';
+  const roofMain = isDuskhold ? '#7e22ce' : isTower ? '#1d4ed8' : '#8f2d2d';
+  const wallLight = isDuskhold ? '#e9d5ff' : isTower ? '#dbeafe' : '#dcd0b8';
+  const wallStone = isDuskhold ? '#a78bba' : isTower ? '#cbd5e1' : '#c8bca6';
   c.save();
 
   // Небо (закат для замка / северное сияние и луна для башни)
@@ -1175,8 +1176,10 @@ export function drawTownPanorama(c, w, h, buildings = {}, flagColor = '#d9483b',
   c.fillStyle = hallTier >= 2 || isTower ? wallLight : '#9c6b43';
   c.fillRect(hx - hw / 2, hy - hh, hw, hh);
   c.strokeRect(hx - hw / 2, hy - hh, hw, hh);
-  c.fillStyle = isTower
-    ? (hallTier === 4 ? '#f59e0b' : '#2563eb')
+  c.fillStyle = isDuskhold
+    ? (hallTier === 4 ? '#f59e0b' : '#7e22ce')
+    : isTower
+      ? (hallTier === 4 ? '#f59e0b' : '#2563eb')
     : (hallTier === 4 ? '#d97706' : hallTier === 3 ? '#1e40af' : '#8f2d2d');
   c.beginPath();
   c.moveTo(hx - hw / 2 - 6, hy - hh);

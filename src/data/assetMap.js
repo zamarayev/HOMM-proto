@@ -30,7 +30,28 @@ export const ASSET_MAP = {
   'tile.snow': { atlas: 'tiles', x: 449, y: 73, w: 51, h: 51 },
   'tile.swamp': { atlas: 'tiles', x: 263, y: 71, w: 51, h: 51 },
   'tile.water': { atlas: 'tiles', x: 257, y: 140, w: 51, h: 51 },
+  'bridge.straight_mid': { atlas: 'bridges', x: 0, y: 0, w: 128, h: 128 },
+  'bridge.straight_end': { atlas: 'bridges', x: 128, y: 0, w: 128, h: 128 },
+  'bridge.diagonal': { atlas: 'bridges', x: 256, y: 0, w: 128, h: 128 },
+  'bridge.corner_90': { atlas: 'bridges', x: 384, y: 0, w: 128, h: 128 },
+  'bridge.junction_hub': { atlas: 'bridges', x: 512, y: 0, w: 128, h: 128 },
 };
+
+export const BRIDGE_ATLAS = 'bridges';
+export const BRIDGE_ATLAS_SIZE = Object.freeze({
+  width: 640,
+  height: 128,
+  tileWidth: 128,
+  tileHeight: 128,
+  frameCount: 5
+});
+export const BRIDGE_ATLAS_KEYS = Object.freeze([
+  'bridge.straight_mid',
+  'bridge.straight_end',
+  'bridge.diagonal',
+  'bridge.corner_90',
+  'bridge.junction_hub'
+]);
 
 export const TERRAIN_EXPANSION_ATLAS = 'terrain_expansion';
 export const TERRAIN_EXPANSION_SIZE = Object.freeze({

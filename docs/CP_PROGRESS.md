@@ -654,6 +654,17 @@
 - **Исправление:** `shorewalk` поднят до `0.37/0.33/0.25 T` (`#634124` / `#9f7749`, RGB dist от дороги `57.8`, швы шаг `0.20 T`, `alpha 0.14/0.21`, без балок/паза/болтов), выстраивая прогрессию `road < shorewalk < bridge`. SW → `homm-proto-v34`.
 - **Проверки:** `npm test` (`112/112`), `node --check`, `lint`, `build` — ОК; `0` расхождений запрещённых файлов и `collectBridgeDecks` (`271/853`). Node mock (`T=48`, не браузер/GPU): `seed=7` `0.02041 ms` (`ops=149`, `beginPath=3`, `stroke=8`, `transform=0`); `seed=1` `0.03081 ms` (`ops=351`, `beginPath=9`, `stroke=18`, `transform=0`).
 
+---
 
-
-
+## Package 3.3C6 — Modular Bridge Tile Rendering
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`).
+- **База (GitHub API):** `ae7ce5bbe01482ba94e72bf36e8c1027f7299a0b` (SW `homm-proto-v34` → `homm-proto-v35`; локальный `.git` отсутствует).
+- **Отчёт:** [`docs/CP_PACKAGE_3_3C6_MODULAR_BRIDGE_TILES.md`](./CP_PACKAGE_3_3C6_MODULAR_BRIDGE_TILES.md)
+- **Ключевые изменения:**
+  1. `public/assets/atlas/bridges.png` (`640×128`, PNG32 RGBA, `85 339 B`, `0` остаточной мадженты) и `public/assets/atlas/bridges.json` (`694 B`, 5 кадров `128×128`: `bridge.straight_mid`, `bridge.straight_end`, `bridge.diagonal`, `bridge.corner_90`, `bridge.junction_hub`). Сырые JPG из `src/assets/images/` удалены до сборки `dist/`.
+  2. `src/data/assetMap.js`: экспорт `BRIDGE_ATLAS`, `BRIDGE_ATLAS_SIZE`, `BRIDGE_ATLAS_KEYS` и регистрация 5 кадров `bridge.*` в `ASSET_MAP`.
+  3. `src/render/assets.js`: добавлены `prepareBridgeAtlasFrame()` (переиспользование кэша `getAtlas('bridges')`, без аллокаций в draw-цикле) и `getBridgeAtlasStatus()`.
+  4. `src/render/adventure-view.js`: экспорт `BRIDGE_TILE_STYLE` и чистой `selectBridgeTilePlan(decks)`; модульная отрисовка только для `kind === 'bridge'` в `drawRoads(..., bridgeCtx)` (единая мягкая тень → `spans` → `endpoints` → `junctions`, аффинное выравнивание `bridge.diagonal` под `0.44 T` и `√2 T`, точный якорь `corner_90`, `try/finally` вокруг `save/restore`, fallback на C5.1 Canvas2D при `!ready`). Обычные дороги, `shorewalk` и `collectBridgeDecks` (`271/853`) не изменены.
+  5. `sw.js`: добавлены `./assets/atlas/bridges.png` и `./assets/atlas/bridges.json`, `CACHE` поднят до `homm-proto-v35`.
+  6. Тесты: добавлен `tests/bridge-tiles.test.js` (12 проверок); обновлены 2 строгие проверки в `tests/bridge-visual.test.js` (SW `>= v34` и сигнатура вызова `drawRoads`).
+- **Проверки и Node CPU mock:** `node --check`, `npm test` (`124/124`), `npm run lint`, `npm run build` — ОК (`dist/` = `8.0M`). Node mock (`T=48`, `20 000` вызовов, не браузер/GPU): `seed=7` `0.02168 ms` (`ops=149`, `drawImage=0`), `seed=1` `0.03523 ms` (`modular`: `ops=260`, `stroke=9`, `drawImage=10`) vs `0.03296 ms` (`fallback`: `ops=351`, `stroke=18`), `seed=23` `0.03951 ms` (`ops=280`, `drawImage=6`), `seed=3` `0.04045 ms` (`ops=314`, `drawImage=7`). Статические ImageMagick-композиты проверены визуально через `view_file`; реальный браузер/мобильное устройство не проверялись.

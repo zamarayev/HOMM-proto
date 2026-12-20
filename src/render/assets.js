@@ -5,6 +5,9 @@
 // и вызывающий код рисует процедурную графику как раньше.
 import {
   ASSET_MAP,
+  BRIDGE_ATLAS,
+  BRIDGE_ATLAS_KEYS,
+  BRIDGE_ATLAS_SIZE,
   TERRAIN_EXPANSION_ATLAS,
   TERRAIN_EXPANSION_BIOMES,
   TERRAIN_EXPANSION_INSET,
@@ -265,6 +268,76 @@ export function getTerrainAtlasStatus() {
     imageFailed: Boolean(imgEntry?.failed),
     metaStatus: metaEntry?.status ?? 'idle',
     frameCount: metaEntry?.meta?.frames?.length ?? 0
+  };
+}
+
+/** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+const BRIDGE_FRAME_RECTS = Object.create(null);
+for (const key of BRIDGE_ATLAS_KEYS) {
+  const entry = ASSET_MAP[key];
+  if (entry && entry.atlas === BRIDGE_ATLAS) {
+    BRIDGE_FRAME_RECTS[key] = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  }
+}
+
+/**
+ * Диагностический снимок состояния модульного атласа мостов (без побочных эффектов).
+ */
+export function getBridgeAtlasStatus() {
+  const imgEntry = atlases.get(BRIDGE_ATLAS);
+  const img = imgEntry?.img ?? null;
+  const ready = Boolean(
+    imgEntry?.ok
+    && !imgEntry?.failed
+    && img
+    && img.naturalWidth >= BRIDGE_ATLAS_SIZE.width
+    && img.naturalHeight >= BRIDGE_ATLAS_SIZE.height
+  );
+  return {
+    ready,
+    imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
+    imageFailed: Boolean(imgEntry?.failed),
+    frameCount: BRIDGE_ATLAS_KEYS.length
+  };
+}
+
+const NOT_READY_BRIDGE_FRAME = Object.freeze({
+  ready: false,
+  img: null,
+  drawFrame() {
+    return false;
+  }
+});
+
+/**
+ * Подготавливает единый контекст отрисовки модульного атласа мостов на один кадр:
+ * использует кэш getAtlas(BRIDGE_ATLAS), не создаёт Image/Canvas в draw-цикле.
+ */
+export function prepareBridgeAtlasFrame() {
+  const entry = getAtlas(BRIDGE_ATLAS);
+  const img = (entry.ok && !entry.failed && entry.img) ? entry.img : null;
+  const ready = Boolean(
+    img
+    && img.naturalWidth >= BRIDGE_ATLAS_SIZE.width
+    && img.naturalHeight >= BRIDGE_ATLAS_SIZE.height
+  );
+  if (!ready || !img) return NOT_READY_BRIDGE_FRAME;
+
+  return {
+    ready: true,
+    img,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {string} key
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     * @returns {boolean}
+     */
+    drawFrame(c, key, dx, dy, dw, dh) {
+      const src = BRIDGE_FRAME_RECTS[key];
+      if (!src) return false;
+      c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
+      return true;
+    }
   };
 }
 

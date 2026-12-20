@@ -352,7 +352,7 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
   const src = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   const shorePos = src.indexOf('this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);');
   const gridPos = src.indexOf('this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);');
-  const roadPos = src.indexOf('this.drawRoads(c, m, x0, y0, x1, y1, T, cam);');
+  const roadPos = src.indexOf('this.drawRoads(c, m, x0, y0, x1, y1, T, cam');
   assert.ok(shorePos >= 0 && gridPos > shorePos && roadPos > gridPos, 'layer order must stay shorelines -> grid -> roads');
 });
 
@@ -454,9 +454,10 @@ test('3.3C5.1-6. Default map (seed=7), seeds=1..100, неизменность C4
   assert.equal(totalBridgeSpans, 271, 'must preserve exact C4 bridge count across seeds 1..100');
   assert.equal(totalShorewalkSpans, 853, 'must preserve exact C4 shorewalk count across seeds 1..100');
 
-  // Проверка SW cache === homm-proto-v34 и отсутствие ?bridgePreview / showcase-карт
+  // Проверка SW cache >= homm-proto-v34 и отсутствие ?bridgePreview / showcase-карт
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v34';/);
+  const swMatch = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(swMatch && Number(swMatch[1]) >= 34, `expected SW cache >= v34, got ${swMatch?.[0]}`);
   const advSrc = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   assert.equal(/bridgePreview/i.test(advSrc), false);
 });

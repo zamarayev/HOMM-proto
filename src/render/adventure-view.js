@@ -3,7 +3,7 @@
 // спрайты ресурсов, шахт, замка, отрядов, конный герой, путь со стрелкой/флажком и всплывающие подсказки.
 import { TERRAIN } from '../data/terrain.js';
 import { getTerrainTileKey } from '../data/assetMap.js';
-import { SNOW_TINT_COLOR, createTintedTileCache, drawTileAsset, prepareTerrainAtlasFrame } from './assets.js';
+import { SNOW_TINT_COLOR, createTintedTileCache, drawTileAsset, prepareBridgeAtlasFrame, prepareTerrainAtlasFrame } from './assets.js';
 import {
   drawHeroSprite,
   drawMineSprite,
@@ -1663,6 +1663,174 @@ export function buildBridgeRenderGeometry(decks) {
   };
 }
 
+/**
+ * Геометрические константы модульных тайлов моста (public/assets/atlas/bridges.png, 640×128, 5 кадров 128×128).
+ * В straight_mid и straight_end непрозрачный корпус ровно 64 px высотой (0.50 высоты кадра),
+ * поэтому при deckWidth = 0.44 T высота отрисовки составляет 0.88 T.
+ */
+export const BRIDGE_TILE_STYLE = Object.freeze({
+  deckWidth: 0.44,
+  frameHeight: 0.88,
+  endWidth: 0.44,
+  endAnchorOffsetX: -0.02,
+  diagNormLen: 114.6 / 128,
+  diagNormThick: 67.9 / 128,
+  corner90Size: 0.84,
+  corner90AnchorX: 93 / 128,
+  corner90AnchorY: 36.5 / 128,
+  hub135Size: 0.80,
+  hubMultiSize: 0.84,
+  shadowWidth: 0.46,
+  shadowColor: 'rgba(14, 9, 4, 0.32)',
+  shadowOffsetX: 0.012,
+  shadowOffsetY: 0.035
+});
+
+/**
+ * Строит чистый план модульных тайлов только для сегментов kind === 'bridge' из collectBridgeDecks().
+ * Не изменяет входной массив decks, C4-классификацию или обычные дороги/shorewalk.
+ * Все координаты и размеры выражены в единицах логической сетки (без зависимости от T и cam).
+ * @param {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} decks
+ */
+export function selectBridgeTilePlan(decks) {
+  /** @type {Array<{ key: 'bridge.straight_mid' | 'bridge.diagonal', cx: number, cy: number, angle: number, length: number, drawW: number, drawH: number, scaleX: number, scaleY: number, preRotate: number }>} */
+  const spans = [];
+  /** @type {Array<{ key: 'bridge.straight_end', cx: number, cy: number, angle: number, drawW: number, drawH: number, anchorOffsetX: number }>} */
+  const endpoints = [];
+  /** @type {Array<{ key: 'bridge.corner_90' | 'bridge.junction_hub', cx: number, cy: number, angle: number, size: number, anchorX: number, anchorY: number, kind: 'corner_90' | 'bend_135' | 'hub' }>} */
+  const junctions = [];
+
+  if (!Array.isArray(decks) || decks.length === 0) {
+    return { spans, endpoints, junctions };
+  }
+
+  /** @type {Map<string, { nx: number, ny: number, dirs: Array<{ ux: number, uy: number, angle: number, dx: number, dy: number }> }>} */
+  const nodes = new Map();
+  const addNodeDir = (nx, ny, dx, dy, ux, uy, angle) => {
+    const key = `${nx},${ny}`;
+    let entry = nodes.get(key);
+    if (!entry) {
+      entry = { nx, ny, dirs: [] };
+      nodes.set(key, entry);
+    }
+    entry.dirs.push({ ux, uy, angle, dx, dy });
+  };
+
+  const bt = BRIDGE_TILE_STYLE;
+  for (const d of decks) {
+    if (!d || d.kind !== 'bridge') continue;
+    const dx = d.x2 - d.x1;
+    const dy = d.y2 - d.y1;
+    const len = d.length > 0 ? d.length : Math.hypot(dx, dy);
+    if (!(len > 0)) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    const angle = Number.isFinite(d.angle) ? d.angle : Math.atan2(dy, dx);
+    const mx = (d.x1 + d.x2) * 0.5 + 0.5;
+    const my = (d.y1 + d.y2) * 0.5 + 0.5;
+    const isDiag = d.x1 !== d.x2 && d.y1 !== d.y2;
+
+    if (isDiag) {
+      spans.push({
+        key: 'bridge.diagonal',
+        cx: mx,
+        cy: my,
+        angle,
+        length: len,
+        drawW: 1,
+        drawH: 1,
+        scaleX: len / bt.diagNormLen,
+        scaleY: bt.deckWidth / bt.diagNormThick,
+        preRotate: Math.PI / 4
+      });
+    } else {
+      spans.push({
+        key: 'bridge.straight_mid',
+        cx: mx,
+        cy: my,
+        angle,
+        length: len,
+        drawW: len,
+        drawH: bt.frameHeight,
+        scaleX: 1,
+        scaleY: 1,
+        preRotate: 0
+      });
+    }
+
+    addNodeDir(d.x1, d.y1, dx, dy, ux, uy, angle);
+    addNodeDir(d.x2, d.y2, -dx, -dy, -ux, -uy, Math.atan2(-dy, -dx));
+  }
+
+  for (const node of nodes.values()) {
+    const cx = node.nx + 0.5;
+    const cy = node.ny + 0.5;
+    const deg = node.dirs.length;
+    if (deg === 1) {
+      const dir = node.dirs[0];
+      endpoints.push({
+        key: 'bridge.straight_end',
+        cx,
+        cy,
+        angle: Math.atan2(-dir.uy, -dir.ux),
+        drawW: bt.endWidth,
+        drawH: bt.frameHeight,
+        anchorOffsetX: bt.endAnchorOffsetX
+      });
+    } else if (deg === 2) {
+      const [d0, d1] = node.dirs;
+      const dot = d0.ux * d1.ux + d0.uy * d1.uy;
+      if (dot < -0.95) {
+        // Коллинеарное прямое соединение (180°): пролёты стыкуются напрямую без лишнего узла
+        continue;
+      }
+      if (Math.abs(dot) <= 0.15) {
+        const sx = (d0.ux + d1.ux) >= 0 ? 1 : -1;
+        const sy = (d0.uy + d1.uy) >= 0 ? 1 : -1;
+        // Исходный кадр corner_90 соединяет Запад (-1, 0) и Юг (0, +1)
+        let rot = 0;
+        if (sx < 0 && sy < 0) rot = Math.PI / 2;
+        else if (sx > 0 && sy < 0) rot = Math.PI;
+        else if (sx > 0 && sy > 0) rot = -Math.PI / 2;
+        junctions.push({
+          key: 'bridge.corner_90',
+          cx,
+          cy,
+          angle: rot,
+          size: bt.corner90Size,
+          anchorX: bt.corner90AnchorX,
+          anchorY: bt.corner90AnchorY,
+          kind: 'corner_90'
+        });
+      } else {
+        junctions.push({
+          key: 'bridge.junction_hub',
+          cx,
+          cy,
+          angle: 0,
+          size: bt.hub135Size,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          kind: 'bend_135'
+        });
+      }
+    } else if (deg >= 3) {
+      junctions.push({
+        key: 'bridge.junction_hub',
+        cx,
+        cy,
+        angle: 0,
+        size: bt.hubMultiSize,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        kind: 'hub'
+      });
+    }
+  }
+
+  return { spans, endpoints, junctions };
+}
+
 export class AdventureView {
   /** @param {HTMLCanvasElement} canvas @param {() => any} getState */
   constructor(canvas, getState) {
@@ -2449,8 +2617,9 @@ export class AdventureView {
    * Мощёная дорога с мягкой обочиной и деревянными мостиками возле воды.
    * @param {CanvasRenderingContext2D} c
    * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
+   * @param {{ ready: boolean, drawFrame: (c: CanvasRenderingContext2D, key: string, dx: number, dy: number, dw: number, dh: number) => boolean }} [bridgeCtx]
    */
-  drawRoads(c, m, x0, y0, x1, y1, T, cam) {
+  drawRoads(c, m, x0, y0, x1, y1, T, cam, bridgeCtx = undefined) {
     const segments = collectRoadSegments(m, x0, y0, x1, y1);
     const plazas = collectRoadPlazas(m, x0, y0, x1, y1);
     const { decks } = collectBridgeDecks(m, x0, y0, x1, y1, segments);
@@ -2531,82 +2700,137 @@ export class AdventureView {
           }
         }
 
-        // Bridge: тень → основание → две отчётливые продольные балки → внутренний паз →
-        // основной деревянный настил → продольный блик/накат → мягкая вариация оттенков →
-        // сдержанные вторичные швы → световые грани балок (всегда) → болты балок (T >= 56)
+        // Bridge: модульные графические тайлы из public/assets/atlas/bridges.png;
+        // если атлас ещё не готов или недоступен — сохраняем прежний батчевый Canvas2D fallback.
         if (geom.bridge.spans.length > 0) {
-          const br = BRIDGE_VISUAL_STYLE.bridge;
-          c.lineCap = 'round';
-          c.lineJoin = 'round';
-          traceFlatLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
-          c.strokeStyle = br.shadowColor;
-          c.lineWidth = T * br.shadowWidth;
-          c.stroke();
-
-          traceFlatLines(geom.bridge.spans);
-          c.strokeStyle = br.baseColor;
-          c.lineWidth = T * br.baseWidth;
-          c.stroke();
-          c.strokeStyle = br.beamColor;
-          c.lineWidth = T * br.beamWidth;
-          c.stroke();
-          c.strokeStyle = br.beamInnerShadowColor;
-          c.lineWidth = T * br.beamInnerShadowWidth;
-          c.stroke();
-          c.strokeStyle = br.deckColor;
-          c.lineWidth = T * br.deckWidth;
-          c.stroke();
-
-          // Непрерывный тёплый след по центру настила усиливает цельность деревянной поверхности
-          c.strokeStyle = br.deckSheenColor;
-          c.lineWidth = T * br.deckSheenWidth;
-          c.stroke();
-
-          // Умеренная разница оттенков древесины между соседними досками
-          c.lineCap = 'butt';
-          if (geom.bridge.tintLight.length > 0) {
-            traceFlatLines(geom.bridge.tintLight);
-            c.strokeStyle = br.tintLightColor;
-            c.lineWidth = T * br.plankThickness;
-            c.stroke();
-          }
-          if (geom.bridge.tintDark.length > 0) {
-            traceFlatLines(geom.bridge.tintDark);
-            c.strokeStyle = br.tintDarkColor;
-            c.lineWidth = T * br.plankThickness;
-            c.stroke();
-          }
-
-          // Деликатные вторичные поперечные швы (не доминируют над настилом и балками)
-          if (geom.bridge.seams.length > 0) {
-            traceFlatLines(geom.bridge.seams);
-            const alpha = T <= 28 ? 0.13 : T <= 48 ? 0.19 : 0.24;
-            c.strokeStyle = `rgba(46, 28, 12, ${alpha})`;
-            c.lineWidth = Math.max(0.45, T * 0.011);
-            c.stroke();
-          }
-
-          // Отчётливая верхняя грань двух продольных балок на всех масштабах (включая T = 24)
-          if (geom.bridge.railHighlights.length > 0) {
+          const bCtx = bridgeCtx !== undefined ? bridgeCtx : prepareBridgeAtlasFrame();
+          if (bCtx && bCtx.ready && typeof bCtx.drawFrame === 'function') {
+            const bt = BRIDGE_TILE_STYLE;
+            const plan = selectBridgeTilePlan(decks);
+            // 1. Единая мягкая тень под пролётами моста на воде
             c.lineCap = 'round';
-            traceFlatLines(geom.bridge.railHighlights);
-            c.strokeStyle = br.beamHighlightColor;
-            c.lineWidth = Math.max(0.75, T * 0.019);
+            c.lineJoin = 'round';
+            traceFlatLines(geom.bridge.spans, T * bt.shadowOffsetX, T * bt.shadowOffsetY);
+            c.strokeStyle = bt.shadowColor;
+            c.lineWidth = T * bt.shadowWidth;
             c.stroke();
-          }
 
-          // Небольшие болты на продольных балках на крупном масштабе (T >= 56)
-          if (T >= 56 && geom.bridge.nails.length > 0) {
-            const nr = T * br.nailRadius;
-            const nails = geom.bridge.nails;
-            c.fillStyle = br.nailColor;
-            c.beginPath();
-            for (let i = 0; i < nails.length; i += 2) {
-              const nx = nails[i] * T - cam.x, ny = nails[i + 1] * T - cam.y;
-              c.moveTo(nx + nr, ny);
-              c.arc(nx, ny, nr, 0, Math.PI * 2);
+            // 2. Пролёты (straight_mid / diagonal) → концевые опоры (straight_end) → узлы (corner_90 / junction_hub)
+            for (const s of plan.spans) {
+              c.save();
+              try {
+                c.translate(s.cx * T - cam.x, s.cy * T - cam.y);
+                c.rotate(s.angle);
+                if (s.preRotate !== 0) {
+                  c.scale(s.scaleX, s.scaleY);
+                  c.rotate(s.preRotate);
+                }
+                const dw = s.drawW * T;
+                const dh = s.drawH * T;
+                bCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh);
+              } finally {
+                c.restore();
+              }
             }
-            c.fill();
+
+            for (const ep of plan.endpoints) {
+              c.save();
+              try {
+                c.translate(ep.cx * T - cam.x, ep.cy * T - cam.y);
+                c.rotate(ep.angle);
+                const dw = ep.drawW * T;
+                const dh = ep.drawH * T;
+                bCtx.drawFrame(c, ep.key, ep.anchorOffsetX * T, -dh * 0.5, dw, dh);
+              } finally {
+                c.restore();
+              }
+            }
+
+            for (const jn of plan.junctions) {
+              c.save();
+              try {
+                c.translate(jn.cx * T - cam.x, jn.cy * T - cam.y);
+                if (jn.angle !== 0) c.rotate(jn.angle);
+                const sz = jn.size * T;
+                bCtx.drawFrame(c, jn.key, -sz * jn.anchorX, -sz * jn.anchorY, sz, sz);
+              } finally {
+                c.restore();
+              }
+            }
+          } else {
+            const br = BRIDGE_VISUAL_STYLE.bridge;
+            c.lineCap = 'round';
+            c.lineJoin = 'round';
+            traceFlatLines(geom.bridge.spans, T * br.shadowOffsetX, T * br.shadowOffsetY);
+            c.strokeStyle = br.shadowColor;
+            c.lineWidth = T * br.shadowWidth;
+            c.stroke();
+
+            traceFlatLines(geom.bridge.spans);
+            c.strokeStyle = br.baseColor;
+            c.lineWidth = T * br.baseWidth;
+            c.stroke();
+            c.strokeStyle = br.beamColor;
+            c.lineWidth = T * br.beamWidth;
+            c.stroke();
+            c.strokeStyle = br.beamInnerShadowColor;
+            c.lineWidth = T * br.beamInnerShadowWidth;
+            c.stroke();
+            c.strokeStyle = br.deckColor;
+            c.lineWidth = T * br.deckWidth;
+            c.stroke();
+
+            // Непрерывный тёплый след по центру настила усиливает цельность деревянной поверхности
+            c.strokeStyle = br.deckSheenColor;
+            c.lineWidth = T * br.deckSheenWidth;
+            c.stroke();
+
+            // Умеренная разница оттенков древесины между соседними досками
+            c.lineCap = 'butt';
+            if (geom.bridge.tintLight.length > 0) {
+              traceFlatLines(geom.bridge.tintLight);
+              c.strokeStyle = br.tintLightColor;
+              c.lineWidth = T * br.plankThickness;
+              c.stroke();
+            }
+            if (geom.bridge.tintDark.length > 0) {
+              traceFlatLines(geom.bridge.tintDark);
+              c.strokeStyle = br.tintDarkColor;
+              c.lineWidth = T * br.plankThickness;
+              c.stroke();
+            }
+
+            // Деликатные вторичные поперечные швы (не доминируют над настилом и балками)
+            if (geom.bridge.seams.length > 0) {
+              traceFlatLines(geom.bridge.seams);
+              const alpha = T <= 28 ? 0.13 : T <= 48 ? 0.19 : 0.24;
+              c.strokeStyle = `rgba(46, 28, 12, ${alpha})`;
+              c.lineWidth = Math.max(0.45, T * 0.011);
+              c.stroke();
+            }
+
+            // Отчётливая верхняя грань двух продольных балок на всех масштабах (включая T = 24)
+            if (geom.bridge.railHighlights.length > 0) {
+              c.lineCap = 'round';
+              traceFlatLines(geom.bridge.railHighlights);
+              c.strokeStyle = br.beamHighlightColor;
+              c.lineWidth = Math.max(0.75, T * 0.019);
+              c.stroke();
+            }
+
+            // Небольшие болты на продольных балках на крупном масштабе (T >= 56)
+            if (T >= 56 && geom.bridge.nails.length > 0) {
+              const nr = T * br.nailRadius;
+              const nails = geom.bridge.nails;
+              c.fillStyle = br.nailColor;
+              c.beginPath();
+              for (let i = 0; i < nails.length; i += 2) {
+                const nx = nails[i] * T - cam.x, ny = nails[i + 1] * T - cam.y;
+                c.moveTo(nx + nr, ny);
+                c.arc(nx, ny, nr, 0, Math.PI * 2);
+              }
+              c.fill();
+            }
           }
         }
       }
@@ -2770,7 +2994,8 @@ export class AdventureView {
       tSub = performance.now();
     }
 
-    this.drawRoads(c, m, x0, y0, x1, y1, T, cam);
+    const bridgeCtx = prepareBridgeAtlasFrame();
+    this.drawRoads(c, m, x0, y0, x1, y1, T, cam, bridgeCtx);
     if (perf) {
       perf.recordSubsystem('roads', performance.now() - tSub);
       tSub = performance.now();

@@ -1602,7 +1602,9 @@ function createEmptyFlatRoadGeom() {
     scuffDark: [],
     ruts: [],
     pebblesDark: [],
-    pebblesLight: []
+    pebblesLight: [],
+    stonesDark: [],
+    stonesLight: []
   };
 }
 
@@ -1674,6 +1676,8 @@ function populateRoadRenderGeometryFlat(segments, decks, out) {
   out.ruts.length = 0;
   out.pebblesDark.length = 0;
   out.pebblesLight.length = 0;
+  out.stonesDark.length = 0;
+  out.stonesLight.length = 0;
   if (!segments || segments.length === 0) return out;
 
   const hasDecks = Array.isArray(decks) && decks.length > 0;
@@ -1763,8 +1767,8 @@ function populateRoadRenderGeometryFlat(segments, decks, out) {
       }
     }
 
-    // Редкие мелкие камешки / зерно грунта для читаемой фактуры
-    const pebCount = Math.max(1, Math.round(span * 2.2));
+    // Частая мелкая галька плюс редкие плоские камни, как в старой изометрической карте.
+    const pebCount = Math.max(3, Math.round(span * 7.5));
     for (let k = 0; k < pebCount; k++) {
       const ht = roadDetHash(s.x1, s.y1, s.x2, s.y2, 100 + k * 3);
       const hn = roadDetHash(s.x1, s.y1, s.x2, s.y2, 101 + k * 3);
@@ -1775,6 +1779,14 @@ function populateRoadRenderGeometryFlat(segments, decks, out) {
       const py = sy + uy * t + ny * off;
       const dest = hk > 0.48 ? out.pebblesLight : out.pebblesDark;
       dest.push(px, py);
+
+      // Крупные уплощённые камни — редкие и с разным направлением, не плиточная сетка.
+      if ((k % 3) === 1 && roadDetHash(s.x1, s.y1, s.x2, s.y2, 300 + k) > 0.28) {
+        const stone = roadDetHash(s.x1, s.y1, s.x2, s.y2, 400 + k) > 0.52 ? out.stonesLight : out.stonesDark;
+        const radius = 0.018 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 500 + k) * 0.018;
+        const angle = (roadDetHash(s.x1, s.y1, s.x2, s.y2, 600 + k) - 0.5) * 1.8;
+        stone.push(px, py, radius * (1.2 + roadDetHash(s.x1, s.y1, s.x2, s.y2, 700 + k)), radius * 0.62, angle);
+      }
     }
   }
 
@@ -3782,7 +3794,7 @@ export class AdventureView {
             c.stroke();
           }
           // Фактура мелких камешков / зерна грунта (батчево, без save/restore)
-          if (T >= 32) {
+          if (T >= 20) {
             const pr = Math.max(0.6, T * 0.014);
             if (roadGeom.pebblesDark.length > 0) {
               const pArr = roadGeom.pebblesDark;
@@ -3807,6 +3819,24 @@ export class AdventureView {
               }
               c.fill();
             }
+
+            // Плоские неровные камни с тёмной нижней кромкой и светлой верхней гранью.
+            const drawRoadStones = (stones, fill, edge) => {
+              if (!stones.length) return;
+              c.fillStyle = fill;
+              c.strokeStyle = edge;
+              c.lineWidth = Math.max(0.45, T * 0.008);
+              c.beginPath();
+              for (let i = 0; i < stones.length; i += 5) {
+                const px = stones[i] * T - cam.x, py = stones[i + 1] * T - cam.y;
+                const rx = stones[i + 2] * T, ry = stones[i + 3] * T;
+                c.ellipse(px, py + T * 0.006, rx, ry, stones[i + 4], 0, Math.PI * 2);
+              }
+              c.fill();
+              c.stroke();
+            };
+            drawRoadStones(roadGeom.stonesDark, 'rgba(91, 67, 39, 0.54)', 'rgba(54, 39, 23, 0.48)');
+            drawRoadStones(roadGeom.stonesLight, 'rgba(222, 197, 151, 0.62)', 'rgba(113, 83, 47, 0.42)');
           }
         }
       }

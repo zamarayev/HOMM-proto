@@ -41,7 +41,7 @@ Added `tests/end-day-cycle.test.js` with 10 scenarios:
 
 ## Changed files
 - `src/core/adventure.js` — bounded and validated `endDayCycle()`.
-- `tests/end-day-cycle.test.js` — 9 regression scenarios.
+- `tests/end-day-cycle.test.js` — 10 regression scenarios.
 - `docs/CP_PROGRESS.md` — package status and summary.
 - `docs/CP_PACKAGE_P0_2_END_DAY_CYCLE_GUARD.md` — this report.
 
@@ -58,9 +58,11 @@ No changes to `src/core/turn-system.js`, player ownership, AI behavior, demo map
   - `750558028f8dee64cf5b45cd5986895b2cea7188` — integration test with the real turn system.
   - `1e47d68d631680e13a0be8a57ba9f4fd056758c0` — single-player no-progress test.
   - `790d384bf2da22f844ecbc5f5a413253a977ea65` — initial progress documentation.
-  - `1061d7b8039428c4bc2e693b3975e20dd76c0dba` — updated test count.
+  - `1061d7b8039428c4bc2e693b3975e20dd76c0dba` — initial progress test-count update.
+  - `ccf37aff30912c28b35055e87df19d3c0eae7fa6` — report update with isolated test results.
+  - `73c479d5362bc3d29a2b69ece4353acf73fcf670` — final progress update.
   - `6f7e9c4baa00da094bed1c8a398876f8bf2eb10f` — package report update.
 - Not merged to `main`; no deployment.
 
 ## Next step
-Run the focused test and full repository checks from this branch, inspect the resulting diff, then decide whether to open a draft PR.
+Focused isolated tests have been run (10/10 pass). Remaining: run the complete repository test/lint/build from a real checkout, review the full integration diff, then decide whether the PR can leave draft state.

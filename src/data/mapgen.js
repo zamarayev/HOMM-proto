@@ -262,12 +262,20 @@ export function ensureDemoCpB1Entities(state) {
     hero2.gender = 'female';
   }
 
-  // One-time semantic migration for an untouched day-one demo save only.
-  // Progressed games and already captured demo entities retain their saved owners.
-  if (state.day === 1 && state.currentPlayer === 0
+  // One-time semantic migration only when the complete day-one starting state is intact.
+  // This avoids taking ownership back from a progressed/captured save.
+  const humanHero = state.heroes.find((/** @type {any} */ h) => h.id === 'h1') ?? state.heroes[0];
+  const humanPlayer = state.players?.find((/** @type {any} */ p, /** @type {number} */ i) => (p.id ?? i) === 0);
+  const r = humanPlayer?.resources;
+  const initialResources = !!r && r.gold === 10000 && r.wood === 20 && r.ore === 20
+    && ['mercury', 'sulfur', 'crystal', 'gems'].every(id => (r[id] ?? 0) === 0);
+  const untouchedStart = state.day === 1 && state.currentPlayer === 0
+    && humanHero?.x === HERO_START.x && humanHero?.y === HERO_START.y
+    && humanHero.movementPoints === humanHero.movementMax
+    && initialResources
     && hero2.x === HERO2_START.x && hero2.y === HERO2_START.y
-    && town2.x === TOWN2_POS.x && town2.y === TOWN2_POS.y
-    && hero2.owner === 0 && town2.owner === 0) {
+    && town2.x === TOWN2_POS.x && town2.y === TOWN2_POS.y;
+  if (untouchedStart && hero2.owner === 0 && town2.owner === 0) {
     hero2.owner = 1;
     town2.owner = 1;
   }

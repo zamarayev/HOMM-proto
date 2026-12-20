@@ -104,7 +104,7 @@ export function visitTile(state, hero) {
 }
 
 /** Закончить ход игрока до наступления нового дня (ИИ пока пропускает ход). */
-export function endDayCycle(state, endTurn) {
+export function endDayCycle(state, endTurn, processPlayerTurn = null) {
   const playerCount = Array.isArray(state?.players) ? state.players.length : 0;
   if (!Number.isSafeInteger(playerCount) || playerCount < 1) {
     throw new RangeError('endDayCycle: state must contain at least one player');
@@ -118,6 +118,11 @@ export function endDayCycle(state, endTurn) {
   for (let turn = 0; turn < playerCount; turn++) {
     const previousPlayer = state.currentPlayer;
     const previousDay = state.day;
+    const currentPlayer = state.players[previousPlayer];
+    if (typeof processPlayerTurn === 'function') {
+      const turnEvents = processPlayerTurn(state, currentPlayer, previousPlayer);
+      if (Array.isArray(turnEvents)) events.push(...turnEvents);
+    }
     events.push(...endTurn(state));
     const nextPlayer = state.currentPlayer;
 

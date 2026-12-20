@@ -604,6 +604,63 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
  * @param {1 | -1} facing 1 = вправо, -1 = влево
  * @param {{ side?: 'attacker'|'defender', defending?: boolean, context?: 'map'|'combat'|'portrait'|'panorama' }} [opts]
  */
+function drawDuskholdCreatureSprite(c, creatureId, cx, cy, size, facing, scale, opts = {}) {
+  const palette = {
+    duskguard: { main: '#51405f', light: '#a78bba', metal: '#c4b8ce' },
+    shadebow: { main: '#30263f', light: '#8b5cf6', metal: '#c4b5fd' },
+    wraith: { main: '#6d5a91', light: '#ddd6fe', metal: '#a78bfa' },
+    nightstalker: { main: '#30243d', light: '#a855f7', metal: '#e9d5ff' }
+  }[creatureId];
+  if (!palette) return false;
+  const enemy = opts.side === 'defender';
+  const main = enemy ? '#475569' : palette.main;
+  const accent = enemy ? '#cbd5e1' : palette.light;
+  c.save();
+  c.translate(cx, cy);
+  c.scale(facing * scale, scale);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.strokeStyle = '#17111d';
+  c.lineWidth = 1.7;
+  c.fillStyle = 'rgba(0,0,0,0.34)';
+  c.beginPath(); c.ellipse(0, 15, creatureId === 'nightstalker' ? 18 : 12, 4.5, 0, 0, Math.PI * 2); c.fill();
+  if (creatureId === 'duskguard') {
+    c.fillStyle = '#4b3b57';
+    c.beginPath(); c.moveTo(-8, 12); c.lineTo(-7, -3); c.lineTo(7, -3); c.lineTo(8, 12); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = main; c.beginPath(); c.arc(0, -7, 6, Math.PI, 0); c.lineTo(5, -2); c.lineTo(-5, -2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = palette.metal; c.fillRect(-4, -5, 8, 3); c.strokeRect(-4, -5, 8, 3);
+    c.fillStyle = accent; c.beginPath(); c.moveTo(-11, -2); c.lineTo(-1, -2); c.lineTo(-1, 8); c.quadraticCurveTo(-6, 14, -11, 8); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = palette.metal; c.beginPath(); c.arc(-6, 3, 2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = palette.metal; c.lineWidth = 2.2; c.beginPath(); c.moveTo(8, 11); c.lineTo(12, -17); c.stroke();
+    c.fillStyle = '#e9d5ff'; c.beginPath(); c.moveTo(12, -21); c.lineTo(15, -15); c.lineTo(9, -15); c.closePath(); c.fill(); c.stroke();
+  } else if (creatureId === 'shadebow') {
+    c.fillStyle = main; c.beginPath(); c.moveTo(-9, 13); c.lineTo(-7, -4); c.lineTo(5, -4); c.lineTo(8, 13); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#17111d'; c.beginPath(); c.arc(-1, -8, 7, Math.PI * 0.9, Math.PI * 2.1); c.lineTo(5, -2); c.lineTo(-7, -2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#d8c6e8'; c.beginPath(); c.arc(1, -6, 3.2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = accent; c.lineWidth = 2.2; c.beginPath(); c.arc(7, 1, 12, -Math.PI * 0.48, Math.PI * 0.48); c.stroke();
+    c.strokeStyle = '#e9d5ff'; c.lineWidth = 1; c.beginPath(); c.moveTo(8, -10); c.lineTo(8, 12); c.stroke();
+    c.strokeStyle = palette.metal; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-2, 1); c.lineTo(17, 1); c.stroke();
+  } else if (creatureId === 'wraith') {
+    c.fillStyle = main; c.beginPath(); c.moveTo(-9, 4); c.quadraticCurveTo(-11, -12, 0, -15); c.quadraticCurveTo(12, -12, 9, 4); c.lineTo(14, 13); c.lineTo(5, 8); c.lineTo(0, 15); c.lineTo(-5, 8); c.lineTo(-14, 13); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = accent; c.beginPath(); c.arc(-3, -7, 1.7, 0, Math.PI * 2); c.arc(4, -7, 1.7, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = palette.metal; c.lineWidth = 2.3; c.beginPath(); c.moveTo(8, 7); c.lineTo(16, -15); c.stroke();
+    c.fillStyle = '#ede9fe'; c.beginPath(); c.moveTo(16, -19); c.lineTo(19, -12); c.lineTo(13, -12); c.closePath(); c.fill(); c.stroke();
+  } else {
+    c.fillStyle = main; c.beginPath(); c.ellipse(-2, 5, 15, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#21172d'; c.beginPath(); c.moveTo(5, 2); c.lineTo(11, -10); c.lineTo(19, -8); c.lineTo(15, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = accent; c.beginPath(); c.moveTo(17, -7); c.lineTo(23, -4); c.lineTo(16, -2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = main; c.beginPath(); c.moveTo(-5, 0); c.quadraticCurveTo(-19, -19, -22, -7); c.quadraticCurveTo(-13, -2, -5, 7); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = palette.metal; c.beginPath(); c.moveTo(-9, -3); c.lineTo(-16, -17); c.lineTo(-3, -8); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#7e22ce'; c.beginPath(); c.arc(17, -7, 1.4, 0, Math.PI * 2); c.fill();
+  }
+  if (opts.defending) {
+    c.fillStyle = '#3b82f6'; c.strokeStyle = '#eff6ff'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(-15, -15); c.lineTo(-8, -15); c.lineTo(-8, -9); c.quadraticCurveTo(-11.5, -5, -15, -9); c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+  return true;
+}
+
 export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {}) {
   const ctxKind = opts.context ?? 'portrait';
   const baseScale = ctxKind === 'combat'
@@ -619,6 +676,7 @@ export function drawUnitSprite(c, creatureId, cx, cy, size, facing = 1, opts = {
         ? DEFAULT_SCALE_CONFIG.unitPortrait
         : getScale('unitPortrait');
   const s = (size / 40) * (scale / baseScale);
+  if (drawDuskholdCreatureSprite(c, creatureId, cx, cy, size, facing, s, opts)) return;
   const assetKey = UNIT_ASSET_KEYS[creatureId];
   if (assetKey) {
     const drawSize = size * scale;

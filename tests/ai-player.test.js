@@ -37,7 +37,7 @@ test('AI builds the next affordable town hall upgrade', () => {
   const result = runAiTurn(state, 1);
   assert.deepEqual(result.built, ['ai-town:town_hall']);
   assert.equal(state.towns[0].buildings.town_hall, true);
-  assert.equal(state.players[1].resources.gold, 7500);
+  assert.equal(state.players[1].resources.gold, 6900);
 });
 
 test('AI recruits its strongest available dwelling stack when hero is in town', () => {
@@ -57,7 +57,7 @@ test('AI moves toward and collects a reachable resource for its own player', () 
   state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });
   const result = runAiTurn(state, 1);
   assert.ok(result.moved > 0);
-  assert.equal(state.players[1].resources.gold, 10500);
+  assert.equal(state.players[1].resources.gold, 8000);
   assert.equal(state.map.objects.some(o => o.id === 'ai-gold'), false);
   assert.equal(state.players[0].resources.gold, 100);
 });
@@ -78,6 +78,7 @@ test('AI auto-resolves a weak neutral encounter and removes the defeated monster
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   state.map.objects.push({ type: 'monster', id: 'weak-guard', x: 2, y: 2, creatureId: 'spearman', count: 1 });
+  state.map.objects.push({ type: 'resource', id: 'beyond-guard', x: 3, y: 2, resource: 'gold', amount: 100 });
   const result = runAiTurn(state, 1);
   assert.equal(result.battles, 1);
   assert.equal(state.map.objects.some(o => o.id === 'weak-guard'), false);

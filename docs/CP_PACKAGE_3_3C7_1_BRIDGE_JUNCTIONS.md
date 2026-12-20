@@ -1,0 +1,52 @@
+# Package 3.3C7.1 — Dedicated Bridge Junction Tiles
+
+- **Status:** `IN_PROGRESS` (implementation committed to a feature branch; automated test suite and real browser/mobile visual acceptance are still pending).
+- **Repository:** `zamarayev/HOMM-proto`
+- **Branch:** `feature/package-3-3c7-1-bridge-junctions`
+- **Base commit:** `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`
+- **Current implementation commit:** `d6b09180b161cbf9a075091f30a73b0db0485b78`
+- **Main branch:** unchanged.
+
+## 1. Scope
+
+C7 already provided a dedicated atlas for ordinary roads and shorewalks, but the bridge atlas still had only five frames: straight span, endpoint, diagonal span, 90-degree corner and a generic junction hub. T-junctions and four-way bridge crossings therefore reused the same generic octagonal hub.
+
+C7.1 adds separate complete bridge junction artwork without replacing the existing PNG bridge atlas or changing C4 bridge/shorewalk classification.
+
+## 2. Changes
+
+1. Added `public/assets/atlas/bridge_junctions.svg` (384×128, three 128×128 frames):
+   - `bridge.bend_135` — dedicated 135-degree bend.
+   - `bridge.t_junction` — T-junction with a rotatable missing arm.
+   - `bridge.crossroads` — four-way crossing.
+2. Added `public/assets/atlas/bridge_junctions.json` and registered the three keys in `src/data/assetMap.js`.
+3. Updated `src/render/assets.js`:
+   - SVG is loaded through the existing cached Image-atlas path.
+   - The additional SVG is lazy-loaded only when a new junction frame is actually drawn.
+   - If the SVG is unavailable, the previous `bridge.junction_hub` frame remains a visual fallback; if the original bridge PNG is unavailable, the existing Canvas2D fallback remains in force.
+   - Diagnostic status distinguishes unused, loading, ready and failed junction atlas states.
+4. Updated `selectBridgeTilePlan()` in `src/render/adventure-view.js`:
+   - 135-degree turns use `bridge.bend_135` with rotation derived from actual branch directions.
+   - Orthogonal degree-3 nodes use `bridge.t_junction` and select the correct one of four rotations.
+   - Orthogonal degree-4 nodes use `bridge.crossroads`.
+   - Irregular multi-direction nodes retain the generic hub fallback.
+   - Straight spans, endpoint caps, 90-degree corners, road/shorewalk classification and map generation are unchanged.
+5. Expanded the isolated `?bridgeTest=1` map with a four-way bridge crossing. It now exercises a 135-degree bend, T-junction and four-way crossing as separate tile types.
+6. Updated `sw.js` to `homm-proto-v39` and precached the SVG and JSON metadata.
+7. Added/updated tests for 135-degree orientation, all four T-junction rotations, four-way crossroads, SVG metadata/asset-map registration, diagnostics and the isolated bridge test map.
+
+## 3. Verification
+
+- Source changes and file contents were written to the feature branch through GitHub.
+- The branch is based on the verified `main` HEAD above; `main` has not been modified.
+- **Not yet run:** `node --check`, `npm test`, `npm run lint`, `npm run build`.
+- **Not yet performed:** real browser rendering and mobile visual acceptance. Node mocks alone will not be treated as visual acceptance.
+- The existing bridge PNG, map generator, save model and `SAVE_VERSION` were not modified.
+
+## 4. Acceptance criteria still pending
+
+1. Run the full test suite, lint and production build.
+2. Open `/?bridgeTest=1` in a real browser and verify the new bend, T-junction and crossroads artwork connects continuously to every arm without gaps, overlaps or exposed water/terrain.
+3. Check at desktop and mobile tile scales.
+4. Compare frame time on `seed=7`, `seed=1` and `seed=23`; verify the extra SVG does not add work to maps without bridge junctions.
+5. Only after these checks may the package move to `NEEDS_REVIEW`; do not mark it `PUBLISHED` until the owner confirms integration into `main`.

@@ -25,7 +25,7 @@
 - Normal turn order and the existing `endTurn()` implementation remain unchanged.
 
 ## Tests
-Added `tests/end-day-cycle.test.js` with 8 scenarios:
+Added `tests/end-day-cycle.test.js` with 9 scenarios:
 1. One-player cycle.
 2. Normal two-player cycle.
 3. Multi-player cycle starting at a non-zero player.
@@ -34,6 +34,7 @@ Added `tests/end-day-cycle.test.js` with 8 scenarios:
 6. Callback that does not advance the player.
 7. Callback that returns an invalid player index.
 8. Callback that cycles without returning to player 0.
+9. Integration with the real `endTurn()` implementation for the two-player game.
 
 The tests have been authored but have **not yet been executed against the checked-out branch source**. Full `npm test`, lint and build have not been run.
 
@@ -51,7 +52,8 @@ No changes to `src/core/turn-system.js`, player ownership, AI behavior, demo map
 - Feature branch: `fix/p0-2-end-day-cycle-guard`.
 - Commits:
   - `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4` — implementation.
-  - `2e369fed9800096ec94fd032baa81f64c02456b8` — tests.
+  - `2e369fed9800096ec94fd032baa81f64c02456b8` — initial tests.
+  - `750558028f8dee64cfb45cd5986895b2cea7188` — integration test with the real turn system.
   - `790d384bf2da22f844ecbc5f5a413253a977ea65` — progress documentation.
 - Not merged to `main`; no deployment.
 

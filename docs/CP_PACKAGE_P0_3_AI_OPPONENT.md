@@ -15,8 +15,8 @@
 ### 1. AI ownership of the second demo faction
 - New games now assign `Настенька` and `Лазурный Шпиль` to player 1.
 - Missing demo entities added while repairing a save are created with owner 1.
-- A narrow compatibility migration changes both demo owners from 0 to 1 only when the save is untouched on day 1, currentPlayer is 0, and both entities remain at their original demo coordinates.
-- Progressed saves and saves where either demo entity has already changed owner are preserved.
+- A narrow compatibility migration changes both demo owners from 0 to 1 only when the full initial day-one state is intact: human hero remains at its start with full movement, player-0 resources exactly match initial values, currentPlayer is 0, and both demo entities remain at their original coordinates.
+- Progressed saves, changed-resource saves, moved-hero saves, and saves where either demo entity has already changed owner are preserved.
 - `SAVE_VERSION = 4` and the serialized schema are unchanged.
 
 ### 2. Deterministic AI turn logic
@@ -67,7 +67,13 @@ No changes to:
 ## Validation
 - GitHub Actions workflow: `.github/workflows/p0-3-validation.yml`
 - Run: https://github.com/zamarayev/HOMM-proto/actions/runs/50681081629
-- Results are pending at the time this report was written. Do not treat this package as validated until the workflow completes and logs are reviewed.
+- Validated HEAD: `768dd2283bdd92bd567b7aac1cf520a2b4578491`.
+- Run: https://github.com/zamarayev/HOMM-proto/actions/runs/50681210707 — completed.
+- Dependency install: PASS.
+- `npm test`: 154 PASS / 15 FAIL (169 total). All 10 P0.3 AI tests pass. The same 15 failing tests are present in the controlled base run on `main` (149 total, 134 PASS / 15 FAIL); they are pre-existing road/bridge/rendering failures, not introduced by this package.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- An earlier test run exposed three incorrect test expectations; these were corrected and the latest run above is the final validation for this HEAD.
 - No browser/mobile visual verification has been performed.
 
 ## Final status

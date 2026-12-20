@@ -2161,16 +2161,30 @@ export function selectBridgeTilePlan(decks) {
         const err0 = Math.abs(normalize(a1 - (baseB + rot0)));
         const rot1 = normalize(a1 - baseA);
         const err1 = Math.abs(normalize(a0 - (baseB + rot1)));
-        junctions.push({
-          key: 'bridge.bend_135',
-          cx,
-          cy,
-          angle: err0 <= err1 ? rot0 : rot1,
-          size: bt.bend135Size,
-          anchorX: 0.5,
-          anchorY: 0.5,
-          kind: 'bend_135'
-        });
+        if (dot < 0) {
+          junctions.push({
+            key: 'bridge.bend_135',
+            cx,
+            cy,
+            angle: err0 <= err1 ? rot0 : rot1,
+            size: bt.bend135Size,
+            anchorX: 0.5,
+            anchorY: 0.5,
+            kind: 'bend_135'
+          });
+        } else {
+          // Острые 45° узлы не подходят под геометрию 135° тайла — оставляем универсальный hub.
+          junctions.push({
+            key: 'bridge.junction_hub',
+            cx,
+            cy,
+            angle: 0,
+            size: bt.hub135Size,
+            anchorX: 0.5,
+            anchorY: 0.5,
+            kind: 'hub'
+          });
+        }
       }
     } else if (deg === 3 && node.dirs.every(d => Math.abs(d.ux) < 1e-6 || Math.abs(d.uy) < 1e-6)) {
       let hasN = false, hasE = false, hasS = false, hasW = false;

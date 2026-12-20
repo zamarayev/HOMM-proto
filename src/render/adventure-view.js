@@ -2151,11 +2151,21 @@ export function selectBridgeTilePlan(decks) {
           kind: 'corner_90'
         });
       } else {
+        // Базовый SVG-тайл соединяет W + NE; поворачиваем его к фактической паре направлений.
+        const baseA = Math.PI;
+        const baseB = -Math.PI / 4;
+        const normalize = a => Math.atan2(Math.sin(a), Math.cos(a));
+        const a0 = Math.atan2(d0.uy, d0.ux);
+        const a1 = Math.atan2(d1.uy, d1.ux);
+        const rot0 = normalize(a0 - baseA);
+        const err0 = Math.abs(normalize(a1 - (baseB + rot0)));
+        const rot1 = normalize(a1 - baseA);
+        const err1 = Math.abs(normalize(a0 - (baseB + rot1)));
         junctions.push({
           key: 'bridge.bend_135',
           cx,
           cy,
-          angle: 0,
+          angle: err0 <= err1 ? rot0 : rot1,
           size: bt.bend135Size,
           anchorX: 0.5,
           anchorY: 0.5,

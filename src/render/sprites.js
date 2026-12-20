@@ -478,6 +478,7 @@ export function getTownSpriteDrawCenter(px, py, T, scale, metrics) {
 export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhase = 0, faction = 'castle') {
   const scale = getScale('townMap');
   const isTower = faction && faction !== 'castle';
+  const isDuskhold = faction === 'duskhold';
   // Мягкая тень основания замка и каменный порог для естественного стыка с дорогой
   c.save();
   c.fillStyle = 'rgba(120, 98, 66, 0.22)';
@@ -493,11 +494,11 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
   c.ellipse(px + T * 0.5, py + T * 0.85, T * 0.39, T * 0.10, 0, 0, Math.PI * 2);
   c.fill();
   c.restore();
-  if (isTower) {
+  if (isTower && !isDuskhold) {
     const m = TOWN_SPRITE_METRICS['town.tower'];
     const { cx, cy, drawSize } = getTownSpriteDrawCenter(px, py, T, scale, m);
     if (drawExtraAtlas(c, m.src, m.frame.x, m.frame.y, m.frame.w, m.frame.h, cx, cy, drawSize)) return;
-  } else {
+  } else if (!isDuskhold) {
     const m = TOWN_SPRITE_METRICS['town.castle'];
     const { cx, cy, drawSize } = getTownSpriteDrawCenter(px, py, T, scale, m);
     if (drawAsset(c, m.assetKey, cx, cy, drawSize)) return;
@@ -518,12 +519,12 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
   const hasCitadel = !!buildings.citadel;
   const hasTownHall = !!buildings.town_hall;
   const keepH = hasCitadel ? 26 : (isTower ? 24 : 20);
-  c.fillStyle = isTower ? '#dbeafe' : '#c8bca6';
+  c.fillStyle = isDuskhold ? '#66516f' : isTower ? '#dbeafe' : '#c8bca6';
   c.fillRect(-10, 14 - keepH, 20, keepH);
   c.strokeRect(-10, 14 - keepH, 20, keepH);
 
   // Крыша донжона
-  c.fillStyle = isTower ? '#1d4ed8' : (hasTownHall ? '#b45309' : '#8f2d2d');
+  c.fillStyle = isDuskhold ? '#7e22ce' : isTower ? '#1d4ed8' : (hasTownHall ? '#b45309' : '#8f2d2d');
   c.beginPath();
   c.moveTo(-12, 14 - keepH);
   c.lineTo(0, (isTower ? 1 : 4) - keepH);
@@ -546,7 +547,7 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
   }
 
   // Крепостная стена
-  c.fillStyle = isTower ? '#e2e8f0' : '#ddd1ba';
+  c.fillStyle = isDuskhold ? '#8b7893' : isTower ? '#e2e8f0' : '#ddd1ba';
   c.fillRect(-17, 2, 34, 15); c.strokeRect(-17, 2, 34, 15);
   // Зубцы на стене
   for (let bx = -13; bx <= 10; bx += 6) {
@@ -556,9 +557,9 @@ export function drawTownSprite(c, px, py, T, flagColor, buildings = {}, swayPhas
 
   // Левая и правая угловые башни
   for (const tx of [-19, 11]) {
-    c.fillStyle = isTower ? '#cbd5e1' : '#cfc2aa';
+    c.fillStyle = isDuskhold ? '#75617f' : isTower ? '#cbd5e1' : '#cfc2aa';
     c.fillRect(tx, -5, 8, 22); c.strokeRect(tx, -5, 8, 22);
-    c.fillStyle = isTower ? '#2563eb' : '#8f2d2d';
+    c.fillStyle = isDuskhold ? '#a855f7' : isTower ? '#2563eb' : '#8f2d2d';
     c.beginPath();
     c.moveTo(tx - 1.5, -5); c.lineTo(tx + 4, -13); c.lineTo(tx + 9.5, -5); c.closePath();
     c.fill(); c.stroke();

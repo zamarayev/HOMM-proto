@@ -117,13 +117,22 @@ export function endDayCycle(state, endTurn) {
   const events = [];
   for (let turn = 0; turn < playerCount; turn++) {
     const previousPlayer = state.currentPlayer;
+    const previousDay = state.day;
     events.push(...endTurn(state));
     const nextPlayer = state.currentPlayer;
 
     if (!Number.isSafeInteger(nextPlayer) || nextPlayer < 0 || nextPlayer >= playerCount) {
       throw new RangeError('endDayCycle: endTurn produced an invalid currentPlayer');
     }
-    if (nextPlayer === 0) return events;
+    if (nextPlayer === 0) {
+      if (playerCount > 1 && previousPlayer === 0) {
+        throw new Error('endDayCycle: endTurn did not advance the current player');
+      }
+      if (playerCount === 1 && state.day === previousDay) {
+        throw new Error('endDayCycle: endTurn did not advance the day');
+      }
+      return events;
+    }
     if (nextPlayer === previousPlayer) {
       throw new Error('endDayCycle: endTurn did not advance the current player');
     }

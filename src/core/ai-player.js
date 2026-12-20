@@ -17,7 +17,7 @@ import { buildStructure, maxRecruitCount, recruitCreature } from './town.js';
  * @param {number} playerId
  * @returns {{playerId:number, built:string[], recruited:string[], moved:number, captured:number, battles:number, losses:number}}
  */
-export function runAiTurn(state, playerId) {
+function* runAiTurnSteps(state, playerId) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
   if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
@@ -78,6 +78,7 @@ export function runAiTurn(state, playerId) {
       if (!stepHero(h, tile)) break;
       summary.moved++;
       const events = visitTile(state, h);
+      yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
         if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
       }
@@ -88,6 +89,34 @@ export function runAiTurn(state, playerId) {
   }
 
   return summary;
+}
+
+
+/** Synchronous compatibility wrapper used by deterministic unit tests. */
+export function runAiTurn(state, playerId) {
+  const iterator = runAiTurnSteps(state, playerId);
+  let step = iterator.next();
+  while (!step.done) step = iterator.next();
+  return step.value;
+}
+
+/**
+ * Runs the same deterministic AI logic while yielding after each visible hero step.
+ * The caller controls pacing and rendering; game rules remain in the shared generator.
+ * @param {any} state
+ * @param {number} playerId
+ * @param {(step:any)=>Promise<void>|void} onStep
+ * @returns {Promise<any>}
+ */
+export async function runAiTurnAnimated(state, playerId, onStep, delayMs = 220) {
+  const iterator = runAiTurnSteps(state, playerId);
+  let step = iterator.next();
+  while (!step.done) {
+    await onStep?.(step.value);
+    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+    step = iterator.next();
+  }
+  return step.value;
 }
 
 function armyAlive(hero) {

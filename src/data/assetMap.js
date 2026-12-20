@@ -35,6 +35,9 @@ export const ASSET_MAP = {
   'bridge.diagonal': { atlas: 'bridges', x: 256, y: 0, w: 128, h: 128 },
   'bridge.corner_90': { atlas: 'bridges', x: 384, y: 0, w: 128, h: 128 },
   'bridge.junction_hub': { atlas: 'bridges', x: 512, y: 0, w: 128, h: 128 },
+  'bridge.bend_135': { atlas: 'bridge_junctions', x: 0, y: 0, w: 128, h: 128 },
+  'bridge.t_junction': { atlas: 'bridge_junctions', x: 128, y: 0, w: 128, h: 128 },
+  'bridge.crossroads': { atlas: 'bridge_junctions', x: 256, y: 0, w: 128, h: 128 },
   'road.straight_mid': { atlas: 'roads', x: 0, y: 0, w: 128, h: 128 },
   'road.diagonal': { atlas: 'roads', x: 128, y: 0, w: 128, h: 128 },
   'road.corner_90': { atlas: 'roads', x: 256, y: 0, w: 128, h: 128 },
@@ -66,6 +69,14 @@ export const BRIDGE_ATLAS_KEYS = Object.freeze([
   'bridge.diagonal',
   'bridge.corner_90',
   'bridge.junction_hub'
+]);
+
+export const BRIDGE_JUNCTION_ATLAS = 'bridge_junctions';
+export const BRIDGE_JUNCTION_ATLAS_SIZE = Object.freeze({ width: 384, height: 128, tileWidth: 128, tileHeight: 128, frameCount: 3 });
+export const BRIDGE_JUNCTION_ATLAS_KEYS = Object.freeze([
+  'bridge.bend_135',
+  'bridge.t_junction',
+  'bridge.crossroads'
 ]);
 
 export const ROAD_ATLAS = 'roads';

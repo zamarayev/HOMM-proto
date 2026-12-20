@@ -1,6 +1,6 @@
 # Package 3.3C7.1 — Dedicated Bridge Junction Tiles
 
-- **Status:** `IN_PROGRESS` (implementation committed to a feature branch; automated test suite and real browser/mobile visual acceptance are still pending).
+- **Status:** `NEEDS_REVIEW` (automated tests, lint and build pass; real browser/mobile visual acceptance is still pending).
 - **Repository:** `zamarayev/HOMM-proto`
 - **Branch:** `feature/package-3-3c7-1-bridge-junctions`
 - **Base commit:** `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`
@@ -38,15 +38,19 @@ C7.1 adds separate complete bridge junction artwork without replacing the existi
 
 - Source changes and file contents were written to the feature branch through GitHub.
 - The branch is based on the verified `main` HEAD above; `main` has not been modified.
-- **Limited validation performed:** syntax parsing of all six changed JS/test modules passed; seven isolated planner scenarios passed (135° orientation, acute-bend fallback, four T rotations and crossroads); junction-atlas JSON parsed successfully.
-- **Not yet run:** repository-level `node --check`, `npm test`, `npm run lint`, `npm run build`.
+- **GitHub Actions verification:** run `50662705984` completed successfully on commit `feeb98e546361949e6a2eab814130293a2e74fa0`.
+- `npm test`: **139 passed, 0 failed**.
+- `npm run lint`: **PASS**.
+- `npm run build`: **PASS**.
+- Syntax parsing of all six changed JS/test modules and seven isolated planner scenarios also passed; junction-atlas JSON parsed successfully.
+- Temporary workflow `.github/workflows/temp-c71-verification.yml` was removed after verification.
 - **Not yet performed:** real browser rendering and mobile visual acceptance. Node mocks alone will not be treated as visual acceptance.
 - The existing bridge PNG, map generator, save model and `SAVE_VERSION` were not modified.
 
 ## 4. Acceptance criteria still pending
 
-1. Run the full test suite, lint and production build.
+1. ~~Run the full test suite, lint and production build.~~ Completed successfully.
 2. Open `/?bridgeTest=1` in a real browser and verify the new bend, T-junction and crossroads artwork connects continuously to every arm without gaps, overlaps or exposed water/terrain.
 3. Check at desktop and mobile tile scales.
 4. Compare frame time on `seed=7`, `seed=1` and `seed=23`; verify the extra SVG does not add work to maps without bridge junctions.
-5. Only after these checks may the package move to `NEEDS_REVIEW`; do not mark it `PUBLISHED` until the owner confirms integration into `main`.
+5. Keep the package at `NEEDS_REVIEW` until visual acceptance; do not mark it `PUBLISHED` until the owner confirms integration into `main`.

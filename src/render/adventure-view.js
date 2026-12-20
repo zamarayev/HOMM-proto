@@ -2388,6 +2388,12 @@ export function selectBridgeTilePlan(decks, options = {}) {
  * Параметры согласования модульных тайлов обычных грунтовых дорог из public/assets/atlas/roads.png.
  * Все кадры 128×128 RGBA с полосой ~62..68 px по центру (0.48..0.53 высоты кадра).
  */
+/** Production road/bridge rendering: the owner-approved connected geometry from C7.2.1. */
+export const ROAD_RENDER_DEFAULTS = Object.freeze({
+  continuousTurns: true,
+  widthScale: 0.75
+});
+
 export const ROAD_TILE_STYLE = Object.freeze({
   frameSize: 1.0,
   straightHeight: 1.0,
@@ -2895,6 +2901,10 @@ export class AdventureView {
     this.animTime = 0;
     this.lastAmbientTick = 0;
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Use the approved connected-polyline road and bridge renderer in the actual game,
+    // not only in the temporary bridge diagnostic view.
+    this._roadWidthScale = ROAD_RENDER_DEFAULTS.widthScale;
+    this._continuousRoadTurns = ROAD_RENDER_DEFAULTS.continuousTurns;
     this.debugTap = typeof location === 'object' && new URLSearchParams(location.search).get('debug') === '1';
     /** @type {{ sx: number, sy: number, tx: number, ty: number, until: number } | null} */
     this.debugMarker = null;
@@ -3715,10 +3725,22 @@ export class AdventureView {
         c.lineTo(arr[i + 2] * T + baseX, arr[i + 3] * T + baseY);
       }
     };
+    // Several visual layers stroke the same road/bridge centerline in one frame.
+    // Cache path assembly for this drawRoads call only: scratch arrays are reused and
+    // mutated on the next frame, so a longer-lived cache would become stale.
+    const connectedPathCache = new WeakMap();
+    const getConnectedPaths = arr => {
+      let paths = connectedPathCache.get(arr);
+      if (!paths) {
+        paths = buildConnectedLinePaths(arr);
+        connectedPathCache.set(arr, paths);
+      }
+      return paths;
+    };
     const traceConnectedFlatLines = (arr, ox = 0, oy = 0) => {
       c.beginPath();
       const baseX = ox - cam.x, baseY = oy - cam.y;
-      for (const path of buildConnectedLinePaths(arr)) {
+      for (const path of getConnectedPaths(arr)) {
         c.moveTo(path[0][0] * T + baseX, path[0][1] * T + baseY);
         for (let i = 1; i < path.length; i++) c.lineTo(path[i][0] * T + baseX, path[i][1] * T + baseY);
       }

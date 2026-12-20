@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectRoadTilePlan, selectBridgeTilePlan, buildConnectedLinePaths, buildRoadRenderGeometry } from '../src/render/adventure-view.js';
+import { ROAD_RENDER_DEFAULTS, selectRoadTilePlan, selectBridgeTilePlan, buildConnectedLinePaths, buildRoadRenderGeometry } from '../src/render/adventure-view.js';
+
+test('C7.3: production defaults enable accepted connected turns at 75% width', () => {
+  assert.deepEqual(ROAD_RENDER_DEFAULTS, { continuousTurns: true, widthScale: 0.75 });
+});
 
 test('C7.2: road 90-degree bend uses overlapping straight strips, not a round corner tile', () => {
   const segments = [

@@ -5,7 +5,10 @@ import {
   ASSET_MAP,
   BRIDGE_ATLAS,
   BRIDGE_ATLAS_KEYS,
-  BRIDGE_ATLAS_SIZE
+  BRIDGE_ATLAS_SIZE,
+  BRIDGE_JUNCTION_ATLAS,
+  BRIDGE_JUNCTION_ATLAS_KEYS,
+  BRIDGE_JUNCTION_ATLAS_SIZE
 } from '../src/data/assetMap.js';
 import {
   prepareBridgeAtlasFrame,
@@ -138,7 +141,7 @@ test('3.3C6-2. Концевые опоры (straight_end) направлены �
   assert.equal(west.drawH, BRIDGE_TILE_STYLE.frameHeight, 'end seam thickness must match straight_mid');
 });
 
-test('3.3C6-3. Узлы: 90° (corner_90), 135° (junction_hub) и deg=3 / deg=4 (hub)', () => {
+test('3.3C7.1-01. Узлы: отдельные тайлы поворота 135°, четырёх ориентаций T и перекрёстка', () => {
   // Синтетический 90° угол: все 4 ориентации
   const bends90 = [
     { name: 'W+S', decks: [
@@ -172,8 +175,15 @@ test('3.3C6-3. Узлы: 90° (corner_90), 135° (junction_hub) и deg=3 / deg=4
   ];
   const p135 = selectBridgeTilePlan(bend135);
   assert.equal(p135.junctions.length, 1);
-  assert.equal(p135.junctions[0].key, 'bridge.junction_hub');
+  assert.equal(p135.junctions[0].key, 'bridge.bend_135');
   assert.equal(p135.junctions[0].kind, 'bend_135');
+  assert.ok(Math.abs(p135.junctions[0].angle + 3 * Math.PI / 4) < 1e-9, 'bend artwork must rotate to the actual W+SE orientation');
+
+  const acute45 = selectBridgeTilePlan([
+    { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 2, length: 1, mode: 'full' },
+    { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 1, length: Math.SQRT2, mode: 'full' }
+  ]);
+  assert.equal(acute45.junctions[0].key, 'bridge.junction_hub', '45-degree acute bends must not use 135-degree artwork');
 
   // Развилки deg=3 и deg=4
   const deg3 = [
@@ -183,9 +193,47 @@ test('3.3C6-3. Узлы: 90° (corner_90), 135° (junction_hub) и deg=3 / deg=4
   ];
   const p3 = selectBridgeTilePlan(deg3);
   assert.equal(p3.junctions.length, 1);
-  assert.equal(p3.junctions[0].key, 'bridge.junction_hub');
-  assert.equal(p3.junctions[0].kind, 'hub');
+  assert.equal(p3.junctions[0].key, 'bridge.t_junction');
+  assert.equal(p3.junctions[0].kind, 'tee');
+  assert.equal(p3.junctions[0].angle, 0);
   assert.equal(p3.endpoints.length, 3);
+
+  const tees = [
+    { name: 'missing N', decks: deg3, angle: 0 },
+    { name: 'missing E', decks: [
+      { kind: 'bridge', x1: 1, y1: 2, x2: 2, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 1, x2: 2, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 2, x2: 2, y2: 3, length: 1, mode: 'full' }
+    ], angle: Math.PI / 2 },
+    { name: 'missing S', decks: [
+      { kind: 'bridge', x1: 1, y1: 2, x2: 2, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 1, x2: 2, y2: 2, length: 1, mode: 'full' }
+    ], angle: Math.PI },
+    { name: 'missing W', decks: [
+      { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 1, x2: 2, y2: 2, length: 1, mode: 'full' },
+      { kind: 'bridge', x1: 2, y1: 2, x2: 2, y2: 3, length: 1, mode: 'full' }
+    ], angle: -Math.PI / 2 }
+  ];
+  for (const tc of tees) {
+    const p = selectBridgeTilePlan(tc.decks);
+    assert.equal(p.junctions.length, 1, tc.name);
+    assert.equal(p.junctions[0].key, 'bridge.t_junction', tc.name);
+    assert.ok(Math.abs(p.junctions[0].angle - tc.angle) < 1e-9, tc.name);
+  }
+
+  const cross = [
+    { kind: 'bridge', x1: 1, y1: 2, x2: 2, y2: 2, length: 1, mode: 'full' },
+    { kind: 'bridge', x1: 2, y1: 2, x2: 3, y2: 2, length: 1, mode: 'full' },
+    { kind: 'bridge', x1: 2, y1: 1, x2: 2, y2: 2, length: 1, mode: 'full' },
+    { kind: 'bridge', x1: 2, y1: 2, x2: 2, y2: 3, length: 1, mode: 'full' }
+  ];
+  const p4 = selectBridgeTilePlan(cross);
+  assert.equal(p4.junctions.length, 1);
+  assert.equal(p4.junctions[0].key, 'bridge.crossroads');
+  assert.equal(p4.junctions[0].kind, 'crossroads');
+  assert.equal(p4.endpoints.length, 4);
 });
 
 test('3.3C6-4. Непрерывность многоклеточного пролёта без разрывов между тайлами', () => {
@@ -240,6 +288,24 @@ test('3.3C6-5. Валидность PNG-атласа bridges.png, bridges.json �
     assert.equal(f.w, mf.width);
     assert.equal(f.h, mf.height);
     assert.ok(f.x >= 0 && f.y >= 0 && f.x + f.w <= w && f.y + f.h <= h);
+  }
+  assert.equal(BRIDGE_JUNCTION_ATLAS, 'bridge_junctions');
+  assert.equal(BRIDGE_JUNCTION_ATLAS_SIZE.width, 384);
+  assert.equal(BRIDGE_JUNCTION_ATLAS_SIZE.height, 128);
+  const junctionMeta = JSON.parse(fs.readFileSync('public/assets/atlas/bridge_junctions.json', 'utf8'));
+  const junctionSvg = fs.readFileSync('public/assets/atlas/bridge_junctions.svg', 'utf8');
+  assert.equal(junctionMeta.frameCount, 3);
+  assert.deepEqual(junctionMeta.frames.map(f => f.id), [...BRIDGE_JUNCTION_ATLAS_KEYS]);
+  for (const key of BRIDGE_JUNCTION_ATLAS_KEYS) {
+    const f = ASSET_MAP[key];
+    const mf = junctionMeta.frames.find(x => x.id === key);
+    assert.ok(f && mf, `missing dedicated bridge junction frame ${key}`);
+    assert.equal(f.atlas, BRIDGE_JUNCTION_ATLAS);
+    assert.equal(f.x, mf.x);
+    assert.equal(f.y, mf.y);
+    assert.equal(f.w, mf.width);
+    assert.equal(f.h, mf.height);
+    assert.ok(junctionSvg.includes(key.replace('bridge.', '')));
   }
 });
 
@@ -300,6 +366,8 @@ test('3.3C6-8. Неизменность классификации C4 across see
   let totalBridge = 0;
   let totalShorewalk = 0;
   let totalHubs = 0;
+  let totalBends135 = 0;
+  let totalTees = 0;
   let totalCorners = 0;
   let totalEnds = 0;
 
@@ -315,13 +383,17 @@ test('3.3C6-8. Неизменность классификации C4 across see
     totalEnds += plan.endpoints.length;
     totalCorners += plan.junctions.filter(j => j.key === 'bridge.corner_90').length;
     totalHubs += plan.junctions.filter(j => j.key === 'bridge.junction_hub').length;
+    totalBends135 += plan.junctions.filter(j => j.key === 'bridge.bend_135').length;
+    totalTees += plan.junctions.filter(j => j.key === 'bridge.t_junction').length;
   }
 
   assert.equal(totalBridge, 271);
   assert.equal(totalShorewalk, 853);
   assert.equal(totalEnds, 210);
   assert.equal(totalCorners, 0);
-  assert.equal(totalHubs, 114); // 110 obtuse 135° bends + 4 deg=3 junctions
+  assert.equal(totalHubs, 4); // четыре острых 45° поворота сохраняют универсальный hub fallback
+  assert.equal(totalBends135, 110);
+  assert.equal(totalTees, 0); // реальные degree-3 узлы этих seeds диагональные/нерегулярные и остаются на hub fallback
 });
 
 test('3.3C6-9. Отсутствие мутации входных данных decks, map, segments и plazas', () => {
@@ -350,7 +422,7 @@ test('3.3C6-10. Fallback при !ready, кэширование prepareBridgeAtla
   assert.equal(f1, f2, 'NOT_READY singleton must be reused without allocation');
   const status = getBridgeAtlasStatus();
   assert.equal(status.ready, false);
-  assert.equal(status.frameCount, 5);
+  assert.equal(status.frameCount, 8);
 
   const m = createDemoMap(1);
   // Fallback path (no bridgeCtx / not ready)
@@ -375,6 +447,8 @@ test('3.3C6-11. Service Worker >= homm-proto-v35 содержит bridges.png и
   assert.ok(swMatch && Number(swMatch[1]) >= 35, `expected SW cache >= v35, got ${swMatch?.[0]}`);
   assert.ok(swSrc.includes("'./assets/atlas/bridges.png'"));
   assert.ok(swSrc.includes("'./assets/atlas/bridges.json'"));
+  assert.ok(swSrc.includes("'./assets/atlas/bridge_junctions.svg'"));
+  assert.ok(swSrc.includes("'./assets/atlas/bridge_junctions.json'"));
 
   const listMatch = swSrc.match(/const ASSETS = \[([\s\S]*?)\];/);
   assert.ok(listMatch);

@@ -710,8 +710,8 @@
 ---
 
 ## Package 3.3C7 — Complete Road, Bridge & Shorewalk Tile Set Redesign
-- **Статус:** `COMPLETED_LOCAL` (не опубликовано; без `git commit` и `git push`, локальный `.git` отсутствует).
-- **База GitHub API (`main`):** `dcab6118734ca3e8d21368d369c69cf1a5be762a` (`homm-proto-v37` → `homm-proto-v38`).
+- **Статус:** `PUBLISHED` — пакет находится в `main` с коммита `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`.
+- **База:** `dcab6118734ca3e8d21368d369c69cf1a5be762a`; опубликованный коммит `7ae620a03408a7b55e2c8c874fae01d95e00f7bf` (`homm-proto-v37` → `homm-proto-v38`).
 - **Ключевые изменения:**
   1. Сгенерированы и собраны 2 новых PNG32 RGBA атласа (`128×128`/кадр, `0` остаточных маджента-пикселей, единый painterly HOMM3 top-down стиль):
      - `public/assets/atlas/roads.png` (`1024×128`, `131 562 B`, 8 кадров: `straight_mid`, `diagonal`, `corner_90`, `corner_diag`, `t_junction`, `crossroads`, `dead_end`, `bridge_join`) + `roads.json`.
@@ -730,3 +730,17 @@
   - `seed=23`: `modular=64.88 us/call` | `fallback=79.53 us/call` (`0.82x`)
   - `seed=3`: `modular=73.87 us/call` | `fallback=101.30 us/call` (`0.73x`)
 - **Ограничения:** реальный браузер (`chromium`/`playwright`) отсутствует — живая визуальная приёмка на desktop/mobile не выполнена.
+
+
+---
+
+## Package 3.3C7.1 — Dedicated Bridge Junction Tiles
+- **Статус:** `NEEDS_REVIEW` (139/139 тестов, lint и build пройдены; браузерная/мобильная визуальная приёмка ещё не выполнена).
+- **База:** `7ae620a03408a7b55e2c8c874fae01d95e00f7bf` (проверенный HEAD `main`).
+- **Ветка:** `feature/package-3-3c7-1-bridge-junctions`.
+- **Изменения:** отдельный SVG-атлас мостовых узлов `bridge.bend_135`, `bridge.t_junction`, `bridge.crossroads`; lazy-load и fallback в `assets.js`; классификация и ориентация узлов в `selectBridgeTilePlan()`; расширенная карта `?bridgeTest=1`; Service Worker `homm-proto-v39`; тесты и отдельная документация.
+- **Подробный отчёт:** `docs/CP_PACKAGE_3_3C7_1_BRIDGE_JUNCTIONS.md`.
+- **Проверки:** GitHub Actions run `50662705984`: `npm test` — 139 PASS / 0 FAIL; `npm run lint` — PASS; `npm run build` — PASS. Синтаксический разбор 6 изменённых JS/test-модулей, 7 сценариев `selectBridgeTilePlan()` и JSON атласа — PASS. Временный workflow удалён после проверки; визуальная приёмка ещё не выполнена.
+- **Защищённые области:** `mapgen.js`, save-модель / `SAVE_VERSION`, игровые механики и C4-классификация не менялись.
+- **Публикация:** не опубликовано в `main`; требуется проверка и решение владельца.
+- **Follow-up тестовой карты:** добавлены отдельные обычные дорожные повороты 90°, 45° и 135°; `analyzeBridgeTestMap()` проверяет фактическую классификацию `road.corner_90` и двух `road.corner_diag`. Изменены только `src/render/bridge-test-map.js`, `tests/bridge-test-map.test.js` и документация; GitHub Actions run `50663780678`: `npm test` 139/139 PASS, lint PASS, build PASS; временный workflow удалён. Браузерная визуальная проверка pending.

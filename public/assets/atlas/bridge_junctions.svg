@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="128" viewBox="0 0 384 128">
+  <defs>
+    <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#b9824e"/><stop offset=".48" stop-color="#8e592f"/><stop offset="1" stop-color="#60391f"/></linearGradient>
+    <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#d09a62"/><stop offset=".5" stop-color="#704322"/><stop offset="1" stop-color="#3d2516"/></linearGradient>
+    <linearGradient id="beam" x2="0" y2="1"><stop stop-color="#d3a06b"/><stop offset=".35" stop-color="#87552e"/><stop offset="1" stop-color="#4b2c19"/></linearGradient>
+    <pattern id="planks" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="url(#wood)"/>
+      <path d="M1 0V12 M11 0V12" stroke="#4b2b18" stroke-width="1.1" opacity=".75"/>
+      <path d="M3 2C6 3 7 1 10 3 M2 8C5 7 7 9 10 8" fill="none" stroke="#e1ad73" stroke-width=".65" opacity=".42"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    <g id="bolt"><circle r="2.1" fill="#33251c"/><circle r="1.15" fill="#c4a17a"/></g>
+    <g id="deck-outline"><path d="M0 0" fill="none"/></g>
+  </defs>
+  <!-- 135-degree bend: west arm turns north-east -->
+  <g id="bend_135" transform="translate(0 0)">
+    <path d="M127.6 23L105 0.4L57.4 48H0V80H64V64L75.3 75.3Z" fill="#160f0a" opacity=".42" filter="url(#shadow)" transform="translate(0 3)"/>
+    <path d="M127.6 23L105 0.4L57.4 48H0V80H64V64L75.3 75.3Z" fill="url(#edge)" stroke="#3d2516" stroke-width="2"/>
+    <path d="M126.2 21.6L106.4 1.8L58.2 50H0V78H64V64L73.9 73.9Z" fill="url(#planks)" stroke="#d19a61" stroke-width="1"/>
+    <path d="M12 54V78 M26 50V78 M40 50V78 M54 50V70 M67 39L89 61 M81 25L103 47 M95 11L117 33" fill="none" stroke="#e2b27b" stroke-width="2" opacity=".48"/>
+    <path d="M14 59C25 57 35 61 46 59 M72 65L86 51L101 36" fill="none" stroke="#4c2c18" stroke-width="1.3" opacity=".75"/>
+    <use href="#bolt" transform="translate(23 49)"/><use href="#bolt" transform="translate(48 49)"/><use href="#bolt" transform="translate(99 27)"/><use href="#bolt" transform="translate(108 40)"/>
+    <path d="M60 45L85 20 M69 54L94 29 " stroke="#e7bd8b" stroke-width=".8" opacity=".45"/>
+  </g>
+  <!-- T junction: baseline has west, east and south arms; north is the missing arm -->
+  <g id="t_junction" transform="translate(128 0)">
+    <path d="M8 42H120V87H87V120H41V87H8Z" fill="#160f0a" opacity=".42" filter="url(#shadow)" transform="translate(0 3)"/>
+    <path d="M8 40H120V88H88V120H40V88H8Z" fill="url(#edge)" stroke="#3d2516" stroke-width="2"/>
+    <path d="M13 45H115V83H83V115H45V83H13Z" fill="url(#planks)" stroke="#d19a61" stroke-width="1"/>
+    <path d="M13 50H115 M13 59H115 M13 69H115 M13 78H115 M50 83V115 M60 83V115 M70 83V115 M79 83V115" stroke="#4b2b18" stroke-width="1" opacity=".72"/>
+    <path d="M13 46H115 M46 84V114" stroke="#e2b27b" stroke-width="2" opacity=".5"/>
+    <path d="M13 85H40 M88 85H115" stroke="#3b2416" stroke-width="2"/>
+    <use href="#bolt" transform="translate(20 49)"/><use href="#bolt" transform="translate(108 49)"/><use href="#bolt" transform="translate(50 109)"/><use href="#bolt" transform="translate(78 109)"/>
+    <path d="M18 55C32 53 38 57 52 55 M76 55C89 53 98 57 111 55 M52 91C50 99 54 104 52 111" fill="none" stroke="#e8bb85" stroke-width=".7" opacity=".4"/>
+  </g>
+  <!-- Four-way crossroads -->
+  <g id="crossroads" transform="translate(256 0)">
+    <path d="M40 8H88V40H120V88H88V120H40V88H8V40H40Z" fill="#160f0a" opacity=".42" filter="url(#shadow)" transform="translate(0 3)"/>
+    <path d="M40 8H88V40H120V88H88V120H40V88H8V40H40Z" fill="url(#edge)" stroke="#3d2516" stroke-width="2"/>
+    <path d="M45 13H83V45H115V83H83V115H45V83H13V45H45Z" fill="url(#planks)" stroke="#d19a61" stroke-width="1"/>
+    <path d="M13 50H115 M13 60H115 M13 70H115 M13 78H115 M50 13V115 M60 13V115 M70 13V115 M78 13V115" stroke="#4b2b18" stroke-width="1" opacity=".72"/>
+    <path d="M45 13V115 M83 13V115 M13 45H115 M13 83H115" stroke="#d8a36a" stroke-width="1.3" opacity=".55"/>
+    <use href="#bolt" transform="translate(64 18)"/><use href="#bolt" transform="translate(64 110)"/><use href="#bolt" transform="translate(18 64)"/><use href="#bolt" transform="translate(110 64)"/>
+    <path d="M47 17C52 22 55 20 58 17 M68 17C73 22 76 20 81 17 M17 48C22 53 20 56 17 60 M17 68C22 73 20 76 17 81" fill="none" stroke="#e8bb85" stroke-width=".7" opacity=".42"/>
+  </g>
+</svg>

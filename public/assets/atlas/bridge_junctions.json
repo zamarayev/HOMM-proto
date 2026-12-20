@@ -1,0 +1,12 @@
+{
+  "width": 384,
+  "height": 128,
+  "tileWidth": 128,
+  "tileHeight": 128,
+  "frameCount": 3,
+  "frames": [
+    {"id":"bridge.bend_135","x":0,"y":0,"width":128,"height":128},
+    {"id":"bridge.t_junction","x":128,"y":0,"width":128,"height":128},
+    {"id":"bridge.crossroads","x":256,"y":0,"width":128,"height":128}
+  ]
+}

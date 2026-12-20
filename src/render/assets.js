@@ -8,6 +8,9 @@ import {
   BRIDGE_ATLAS,
   BRIDGE_ATLAS_KEYS,
   BRIDGE_ATLAS_SIZE,
+  BRIDGE_JUNCTION_ATLAS,
+  BRIDGE_JUNCTION_ATLAS_KEYS,
+  BRIDGE_JUNCTION_ATLAS_SIZE,
   ROAD_ATLAS,
   ROAD_ATLAS_KEYS,
   ROAD_ATLAS_SIZE,
@@ -219,7 +222,8 @@ function getAtlas(name) {
       entry.ok = false;
       entry.failed = true;
     };
-    img.src = `/assets/atlas/${name}.png`;
+    const extension = name === BRIDGE_JUNCTION_ATLAS ? 'svg' : 'png';
+    img.src = `/assets/atlas/${name}.${extension}`;
     atlases.set(name, entry);
   }
   return entry;
@@ -286,6 +290,15 @@ for (const key of BRIDGE_ATLAS_KEYS) {
   }
 }
 
+/** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+const BRIDGE_JUNCTION_FRAME_RECTS = Object.create(null);
+for (const key of BRIDGE_JUNCTION_ATLAS_KEYS) {
+  const entry = ASSET_MAP[key];
+  if (entry && entry.atlas === BRIDGE_JUNCTION_ATLAS) {
+    BRIDGE_JUNCTION_FRAME_RECTS[key] = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  }
+}
+
 /**
  * Диагностический снимок состояния модульного атласа мостов (без побочных эффектов).
  */
@@ -299,11 +312,30 @@ export function getBridgeAtlasStatus() {
     && img.naturalWidth >= BRIDGE_ATLAS_SIZE.width
     && img.naturalHeight >= BRIDGE_ATLAS_SIZE.height
   );
+  const junctionEntry = atlases.get(BRIDGE_JUNCTION_ATLAS);
+  const junctionImg = junctionEntry?.img ?? null;
+  const junctionAtlasReady = Boolean(
+    junctionEntry?.ok
+    && !junctionEntry?.failed
+    && junctionImg
+    && junctionImg.naturalWidth >= BRIDGE_JUNCTION_ATLAS_SIZE.width
+    && junctionImg.naturalHeight >= BRIDGE_JUNCTION_ATLAS_SIZE.height
+  );
+  const junctionAtlasFailed = Boolean(
+    junctionEntry?.failed
+    || (junctionEntry?.ok && junctionImg && (
+      junctionImg.naturalWidth < BRIDGE_JUNCTION_ATLAS_SIZE.width
+      || junctionImg.naturalHeight < BRIDGE_JUNCTION_ATLAS_SIZE.height
+    ))
+  );
   return {
     ready,
     imageOk: Boolean(imgEntry?.ok && !imgEntry?.failed),
     imageFailed: Boolean(imgEntry?.failed),
-    frameCount: BRIDGE_ATLAS_KEYS.length
+    frameCount: BRIDGE_ATLAS_KEYS.length + BRIDGE_JUNCTION_ATLAS_KEYS.length,
+    junctionAtlasRequested: atlases.has(BRIDGE_JUNCTION_ATLAS),
+    junctionAtlasReady,
+    junctionAtlasFailed
   };
 }
 
@@ -339,6 +371,20 @@ export function prepareBridgeAtlasFrame() {
      * @returns {boolean}
      */
     drawFrame(c, key, dx, dy, dw, dh) {
+      const junctionSrc = BRIDGE_JUNCTION_FRAME_RECTS[key];
+      if (junctionSrc) {
+        // Загружаем дополнительный SVG только когда карта действительно использует новый тип узла.
+        const junctionEntry = atlases.get(BRIDGE_JUNCTION_ATLAS) || getAtlas(BRIDGE_JUNCTION_ATLAS);
+        const junctionImg = junctionEntry.ok && !junctionEntry.failed ? junctionEntry.img : null;
+        if (junctionImg && junctionImg.naturalWidth >= BRIDGE_JUNCTION_ATLAS_SIZE.width && junctionImg.naturalHeight >= BRIDGE_JUNCTION_ATLAS_SIZE.height) {
+          c.drawImage(junctionImg, junctionSrc.x, junctionSrc.y, junctionSrc.w, junctionSrc.h, dx, dy, dw, dh);
+        } else {
+          const fallback = BRIDGE_FRAME_RECTS['bridge.junction_hub'];
+          if (!fallback) return false;
+          c.drawImage(img, fallback.x, fallback.y, fallback.w, fallback.h, dx, dy, dw, dh);
+        }
+        return true;
+      }
       const src = BRIDGE_FRAME_RECTS[key];
       if (!src) return false;
       c.drawImage(img, src.x, src.y, src.w, src.h, dx, dy, dw, dh);

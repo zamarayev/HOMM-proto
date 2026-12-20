@@ -1,8 +1,9 @@
 # Package 3.3C7 — Complete Road, Bridge & Shorewalk Tile Set Redesign
 
-- **Status**: `COMPLETED_LOCAL` (`NOT COMMITTED / NOT PUSHED` — local `.git` is absent)
+- **Status**: `PUBLISHED` (included in `main` at commit `7ae620a03408a7b55e2c8c874fae01d95e00f7bf`)
 - **Repository / Branch**: `zamarayev/HOMM-proto` (`main`)
-- **Verified GitHub API HEAD (baseline)**: `dcab6118734ca3e8d21368d369c69cf1a5be762a` (`feat(render): redesign road, shorewalk, and bridge visuals`, SW `homm-proto-v37`)
+- **Base commit**: `dcab6118734ca3e8d21368d369c69cf1a5be762a` (`feat(render): redesign road, shorewalk, and bridge visuals`, SW `homm-proto-v37`).
+- **Published commit**: `7ae620a03408a7b55e2c8c874fae01d95e00f7bf` (`feat(assets): add road and shorewalk tile atlases`, SW `homm-proto-v38`).
 - **Service Worker Cache**: `homm-proto-v38`
 - **Real Browser / Mobile Visual Acceptance**: `NOT PERFORMED` (`chromium` / `google-chrome` / `playwright` are not installed in this environment)
 

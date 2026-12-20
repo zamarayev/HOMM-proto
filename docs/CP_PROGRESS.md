@@ -730,3 +730,16 @@
   - `seed=23`: `modular=64.88 us/call` | `fallback=79.53 us/call` (`0.82x`)
   - `seed=3`: `modular=73.87 us/call` | `fallback=101.30 us/call` (`0.73x`)
 - **Ограничения:** реальный браузер (`chromium`/`playwright`) отсутствует — живая визуальная приёмка на desktop/mobile не выполнена.
+
+
+---
+
+## Package 3.3C7.1 — Dedicated Bridge Junction Tiles
+- **Статус:** `IN_PROGRESS` (реализация записана в отдельную ветку; автоматические проверки и браузерная/мобильная визуальная приёмка ещё не выполнены).
+- **База:** `7ae620a03408a7b55e2c8c874fae01d95e00f7bf` (проверенный HEAD `main`).
+- **Ветка:** `feature/package-3-3c7-1-bridge-junctions`.
+- **Изменения:** отдельный SVG-атлас мостовых узлов `bridge.bend_135`, `bridge.t_junction`, `bridge.crossroads`; lazy-load и fallback в `assets.js`; классификация и ориентация узлов в `selectBridgeTilePlan()`; расширенная карта `?bridgeTest=1`; Service Worker `homm-proto-v39`; тесты и отдельная документация.
+- **Подробный отчёт:** `docs/CP_PACKAGE_3_3C7_1_BRIDGE_JUNCTIONS.md`.
+- **Проверки:** пока не запускались `node --check`, `npm test`, `npm run lint`, `npm run build`; реальная визуальная приёмка не выполнена.
+- **Защищённые области:** `mapgen.js`, save-модель / `SAVE_VERSION`, игровые механики и C4-классификация не менялись.
+- **Публикация:** не опубликовано в `main`; требуется проверка и решение владельца.

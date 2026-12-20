@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/p0-3-ai-opponent
+      - feature/p0-3b-ai-faction-visible-turns
   pull_request:
     branches:
       - main

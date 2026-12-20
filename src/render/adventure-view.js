@@ -1820,7 +1820,9 @@ export function buildRoadRenderGeometry(segments, decks = []) {
     scuffDark: toSegs(flat.scuffDark),
     ruts: toSegs(flat.ruts),
     pebblesDark: toPts(flat.pebblesDark),
-    pebblesLight: toPts(flat.pebblesLight)
+    pebblesLight: toPts(flat.pebblesLight),
+    stonesDark: flat.stonesDark.slice(),
+    stonesLight: flat.stonesLight.slice()
   };
 }
 

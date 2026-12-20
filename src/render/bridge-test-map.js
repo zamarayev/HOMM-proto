@@ -186,6 +186,9 @@ export function analyzeBridgeTestMap(map) {
     'bridge.straight_end': 0,
     'bridge.diagonal': 0,
     'bridge.corner_90': 0,
+    'bridge.bend_135': 0,
+    'bridge.t_junction': 0,
+    'bridge.crossroads': 0,
     'bridge.junction_hub': 0
   };
   for (const item of [...plan.spans, ...plan.endpoints, ...plan.junctions]) {
@@ -198,7 +201,7 @@ export function analyzeBridgeTestMap(map) {
   const hasDiagNeg45 = bridgeDecks.some(d => d.x1 !== d.x2 && d.y1 !== d.y2 && Math.abs(d.angle + Math.PI / 4) < 1e-6);
   const hasCorner90 = plan.junctions.some(j => j.kind === 'corner_90');
   const hasDiagTurn = plan.junctions.some(j => j.kind === 'bend_135');
-  const hasJunction = plan.junctions.some(j => j.kind === 'hub');
+  const hasJunction = plan.junctions.some(j => j.kind === 'hub' || j.kind === 'tee' || j.kind === 'crossroads');
 
   // Обычные дорожные сегменты — сегменты, не попавшие ни в bridge, ни в shorewalk
   const deckKey = (x1, y1, x2, y2) => `${x1},${y1}:${x2},${y2}`;

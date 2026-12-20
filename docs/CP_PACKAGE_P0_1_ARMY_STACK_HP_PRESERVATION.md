@@ -1,7 +1,7 @@
 # Package P0.1 — Army Stack Merge & HP Preservation
 
 ## Status
-`COMPLETED_LOCAL` — implementation and isolated unit tests are complete on the feature branch. Full repository checks have not yet been run. Not published.
+`NEEDS_REVIEW` — implementation is committed to the feature branch and isolated helper tests passed. Full repository checks have not yet been run. Not merged to `main`.
 
 ## Base
 - Repository: `zamarayev/HOMM-proto`
@@ -52,7 +52,7 @@ A further edge case: two single creatures with 1 HP each and max HP 10 combine i
 - No save migration or format change was made.
 
 ## Git state
-- Changes are prepared on `fix/p0-1-army-stack-hp`.
+- Commit `333d3a87ea7fcacbcfd5948877fe13f76b404edf` is pushed to `fix/p0-1-army-stack-hp`.
 - No changes were made directly to `main`.
 - No merge into `main`.
 - No deployment or visual acceptance is claimed.

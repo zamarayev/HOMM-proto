@@ -19,8 +19,8 @@
     <path d="M126.2 21.6L106.4 1.8L58.2 50H0V78H64V64L73.9 73.9Z" fill="url(#planks)" stroke="#d19a61" stroke-width="1"/>
     <path d="M12 54V78 M26 50V78 M40 50V78 M54 50V70 M67 39L89 61 M81 25L103 47 M95 11L117 33" fill="none" stroke="#e2b27b" stroke-width="2" opacity=".48"/>
     <path d="M14 59C25 57 35 61 46 59 M72 65L86 51L101 36" fill="none" stroke="#4c2c18" stroke-width="1.3" opacity=".75"/>
-    <use href="#bolt" transform="translate(23 49)"/><use href="#bolt" transform="translate(48 49)"/><use href="#bolt" transform="translate(99 27)"/><use href="#bolt" transform="translate(107 76)"/><use href="#bolt" transform="translate(30 101)"/>
-    <path d="M60 45L85 20 M69 54L94 29 M48 75L25 98" stroke="#e7bd8b" stroke-width=".8" opacity=".45"/>
+    <use href="#bolt" transform="translate(23 49)"/><use href="#bolt" transform="translate(48 49)"/><use href="#bolt" transform="translate(99 27)"/><use href="#bolt" transform="translate(108 40)"/>
+    <path d="M60 45L85 20 M69 54L94 29 " stroke="#e7bd8b" stroke-width=".8" opacity=".45"/>
   </g>
   <!-- T junction: baseline has west, east and south arms; north is the missing arm -->
   <g id="t_junction" transform="translate(128 0)">
@@ -40,7 +40,7 @@
     <path d="M45 13H83V45H115V83H83V115H45V83H13V45H45Z" fill="url(#planks)" stroke="#d19a61" stroke-width="1"/>
     <path d="M13 50H115 M13 60H115 M13 70H115 M13 78H115 M50 13V115 M60 13V115 M70 13V115 M78 13V115" stroke="#4b2b18" stroke-width="1" opacity=".72"/>
     <path d="M45 13V115 M83 13V115 M13 45H115 M13 83H115" stroke="#d8a36a" stroke-width="1.3" opacity=".55"/>
-    <use href="#bolt" transform="translate(20 20)"/><use href="#bolt" transform="translate(108 20)"/><use href="#bolt" transform="translate(20 108)"/><use href="#bolt" transform="translate(108 108)"/>
+    <use href="#bolt" transform="translate(64 18)"/><use href="#bolt" transform="translate(64 110)"/><use href="#bolt" transform="translate(18 64)"/><use href="#bolt" transform="translate(110 64)"/>
     <path d="M47 17C52 22 55 20 58 17 M68 17C73 22 76 20 81 17 M17 48C22 53 20 56 17 60 M17 68C22 73 20 76 17 81" fill="none" stroke="#e8bb85" stroke-width=".7" opacity=".42"/>
   </g>
 </svg>

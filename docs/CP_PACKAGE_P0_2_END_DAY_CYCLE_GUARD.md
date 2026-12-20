@@ -40,7 +40,7 @@ The tests have been authored but have **not yet been executed against the checke
 
 ## Changed files
 - `src/core/adventure.js` — bounded and validated `endDayCycle()`.
-- `tests/end-day-cycle.test.js` — 8 regression scenarios.
+- `tests/end-day-cycle.test.js` — 9 regression scenarios.
 - `docs/CP_PROGRESS.md` — package status and summary.
 - `docs/CP_PACKAGE_P0_2_END_DAY_CYCLE_GUARD.md` — this report.
 
@@ -53,8 +53,10 @@ No changes to `src/core/turn-system.js`, player ownership, AI behavior, demo map
 - Commits:
   - `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4` — implementation.
   - `2e369fed9800096ec94fd032baa81f64c02456b8` — initial tests.
-  - `750558028f8dee64cfb45cd5986895b2cea7188` — integration test with the real turn system.
-  - `790d384bf2da22f844ecbc5f5a413253a977ea65` — progress documentation.
+  - `750558028f8dee64cf5b45cd5986895b2cea7188` — integration test with the real turn system.
+  - `790d384bf2da22f844ecbc5f5a413253a977ea65` — initial progress documentation.
+  - `1061d7b8039428c4bc2e693b3975e20dd76c0dba` — updated test count.
+  - `6f7e9c4baa00da094bed1c8a398876f8bf2eb10f` — package report update.
 - Not merged to `main`; no deployment.
 
 ## Next step

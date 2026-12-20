@@ -56,7 +56,7 @@ A focused follow-up extends the isolated `?bridgeTest=1` map with three separate
 
 The map analysis now runs the real `selectRoadTilePlan()` classifier on unclassified road segments and exposes assertions for one `road.corner_90` plus two `road.corner_diag` joints. This is test-map/test-coverage work only; it does not change road generation, road rendering, map data, save data or the production map.
 
-Automated verification for this follow-up is pending. The package remains `NEEDS_REVIEW`; browser/mobile visual acceptance is still required.
+The first automated run exposed that the initial 90-degree example touched an existing bridge approach and was classified as a bridge join. The example has been relocated to an isolated map area; automated re-verification is pending. The package remains `NEEDS_REVIEW`; browser/mobile visual acceptance is still required.
 
 ## 5. Acceptance criteria still pending
 

@@ -9,7 +9,8 @@ import { getBridgeAtlasStatus, getRoadAtlasStatus, getShorewalkAtlasStatus } fro
 import {
   collectRoadSegments,
   collectBridgeDecks,
-  selectBridgeTilePlan
+  selectBridgeTilePlan,
+  selectRoadTilePlan
 } from './adventure-view.js';
 
 export const BRIDGE_TEST_MAP_WIDTH = 26;
@@ -41,7 +42,9 @@ export function isBridgeTestEnabled(search) {
  * 8) Обычная вертикальная дорога без воды
  * 9) Обычная диагональная дорога без воды
  * 10) Обычный дорожный перекрёсток (+) без воды
- * 11) Горизонтальный и вертикальный shorewalk вдоль берега воды
+ * 11) Отдельный обычный поворот дороги на 90°
+ * 12) Отдельные диагональные повороты дороги на 45° и 135°
+ * 13) Горизонтальный и вертикальный shorewalk вдоль берега воды
  */
 export function createBridgeTestMap() {
   const width = BRIDGE_TEST_MAP_WIDTH;
@@ -127,11 +130,20 @@ export function createBridgeTestMap() {
   for (let x = 15; x <= 19; x++) setRoad(x, 14);
   for (let y = 12; y <= 16; y++) setRoad(17, y);
 
-  // 11a. Горизонтальный shorewalk вдоль берега (вода только с юга)
+  // 11. Изолированный обычный поворот дороги на 90°: E → S, узел (4,10).
+  for (const [x, y] of [[2, 10], [3, 10], [4, 10], [4, 11], [4, 12]]) setRoad(x, y);
+
+  // 12a. Диагональный поворот дороги на 45°: E → SE, узел (14,11).
+  for (const [x, y] of [[13, 11], [14, 11], [15, 12]]) setRoad(x, y);
+
+  // 12b. Диагональный поворот дороги на 135°: E → NE, узел (21,10).
+  for (const [x, y] of [[20, 10], [21, 10], [22, 9]]) setRoad(x, y);
+
+  // 13a. Горизонтальный shorewalk вдоль берега (вода только с юга)
   for (let x = 1; x <= 6; x++) setRoad(x, 16);
   for (let x = 2; x <= 5; x++) setWater(x, 17);
 
-  // 11b. Вертикальный shorewalk вдоль берега (вода только с востока)
+  // 13b. Вертикальный shorewalk вдоль берега (вода только с востока)
   for (let y = 12; y <= 16; y++) setRoad(22, y);
   for (let y = 13; y <= 15; y++) setWater(23, y);
 
@@ -216,6 +228,11 @@ export function analyzeBridgeTestMap(map) {
     classified.add(deckKey(d.x2, d.y2, d.x1, d.y1));
   }
   const plainRoadSegments = segments.filter(s => !classified.has(deckKey(s.x1, s.y1, s.x2, s.y2)));
+  const plainRoadPlan = selectRoadTilePlan(plainRoadSegments, []);
+  const plainRoadTileCounts = Object.create(null);
+  for (const item of [...plainRoadPlan.spans, ...plainRoadPlan.joints, ...plainRoadPlan.plazas]) {
+    plainRoadTileCounts[item.key] = (plainRoadTileCounts[item.key] || 0) + 1;
+  }
 
   // Подсчёт степеней узлов среди обычных дорожных сегментов для проверки перекрёстка (+)
   const plainDeg = new Map();
@@ -231,6 +248,8 @@ export function analyzeBridgeTestMap(map) {
   const hasPlainVert = plainRoadSegments.some(s => s.x1 === s.x2);
   const hasPlainDiag = plainRoadSegments.some(s => s.x1 !== s.x2 && s.y1 !== s.y2);
   const hasPlainCrossroads = [...plainDeg.values()].some(deg => deg >= 4);
+  const hasPlainCorner90 = plainRoadPlan.joints.some(j => j.key === 'road.corner_90');
+  const plainDiagonalTurns = plainRoadPlan.joints.filter(j => j.key === 'road.corner_diag').length;
   const hasShorewalkHoriz = shorewalkDecks.some(d => d.y1 === d.y2);
   const hasShorewalkVert = shorewalkDecks.some(d => d.x1 === d.x2);
 
@@ -243,6 +262,7 @@ export function analyzeBridgeTestMap(map) {
     endpoints: plan.endpoints.length,
     junctions: plan.junctions.length,
     tileCountsByKey,
+    plainRoadTileCounts,
     categories: {
       horizontal: hasHorizBridge,
       vertical: hasVertBridge,
@@ -257,6 +277,8 @@ export function analyzeBridgeTestMap(map) {
       plainVert: hasPlainVert,
       plainDiag: hasPlainDiag,
       plainCrossroads: hasPlainCrossroads,
+      plainCorner90: hasPlainCorner90,
+      plainDiagonalTurns: plainDiagonalTurns >= 2,
       shorewalk: shorewalkDecks.length > 0,
       shorewalkHoriz: hasShorewalkHoriz,
       shorewalkVert: hasShorewalkVert
@@ -348,7 +370,7 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
   rowTiles.style.cssText = 'margin-top:2px;color:#cbbba0;font-size:11px;white-space:pre-line';
   const rowNote = document.createElement('div');
   rowNote.style.cssText = 'margin-top:3px;color:#9f927d;font-size:11px;border-top:1px solid #3a322b;padding-top:3px';
-  rowNote.textContent = 'Ряд 1: H·V·Diag мосты · Ряд 2: 90°·135°·T · Ряд 3: Road H·V·Diag·+ · Shorewalk H·V';
+  rowNote.textContent = 'Мосты: H·V·Diag·90°·135°·T·+ · Дороги: H·V·Diag·+ и отдельные повороты 90°·45°·135° · Shorewalk H·V';
 
   body.append(rowAtlas, rowSegs, rowCalls, rowTiles, rowNote);
   panel.append(header, body);

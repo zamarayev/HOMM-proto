@@ -88,3 +88,23 @@ test('bounds a cycling callback that never returns to player 0', () => {
   }), /did not return to player 0 within the player limit/);
   assert.equal(calls, state.players.length);
 });
+
+test('integrates with the real endTurn implementation for the two-player game', async () => {
+  const { endTurn } = await import('../src/core/turn-system.js');
+  const { createResourcePool } = await import('../src/data/types.js');
+  const state = {
+    players: [
+      { id: 0, resources: createResourcePool() },
+      { id: 1, resources: createResourcePool() }
+    ],
+    currentPlayer: 0,
+    day: 1,
+    heroes: [],
+    towns: [],
+    map: { objects: [] }
+  };
+  const events = endDayCycle(state, endTurn);
+  assert.equal(state.currentPlayer, 0);
+  assert.equal(state.day, 2);
+  assert.equal(events.filter(event => event.type === 'day').length, 1);
+});

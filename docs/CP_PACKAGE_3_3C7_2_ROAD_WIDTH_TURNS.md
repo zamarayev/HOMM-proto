@@ -23,7 +23,7 @@ This revision replaces that approach in the diagnostic renderer:
 - Service Worker cache advanced to `homm-proto-v42`.
 
 ## Tests
-Added tests for path assembly at 90°, 45°, 135° and three-branch T-junctions, alongside existing planner compatibility tests, plus deterministic embedded-stone geometry checks. Tests/lint/build still require execution against the latest commit.
+Existing geometry tests cover 90°, 45°, 135° turns and T-junction path assembly. Added checks that subpixel pebble arrays remain empty, stone placement is deterministic, and stones stay clear of the shared junction. Tests/lint/build still require execution against the latest commit.
 
 ## Visual acceptance
 Open `/?bridgeTest=1`. Verify that 90°, 45° and 135° turns read as one continuous road/bridge ribbon, with no doubled bars, central blobs, gaps, or sudden widening. Check T-junctions, crossroads, endpoints and shorewalks for regressions. Keep the package at `NEEDS_REVIEW` until the owner approves the visual result.

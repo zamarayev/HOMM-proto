@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { selectRoadTilePlan, selectBridgeTilePlan } from '../src/render/adventure-view.js';
+
+test('C7.2: road 90-degree bend uses overlapping straight strips, not a round corner tile', () => {
+  const segments = [
+    { x1: 0, y1: 0, x2: 1, y2: 0, length: 1 },
+    { x1: 1, y1: 0, x2: 1, y2: 1, length: 1 }
+  ];
+  const plan = selectRoadTilePlan(segments, [], [], { continuousTurns: true, widthScale: 0.75 });
+  assert.equal(plan.joints.some(j => j.key === 'road.corner_90' || j.key === 'road.corner_diag'), false);
+  assert.equal(plan.spans.length, 2);
+  assert.ok(plan.spans.every(s => Math.abs(s.drawW - 1.1875) < 1e-9));
+});
+
+test('C7.2: diagonal road bend uses the same continuous-width connection', () => {
+  const segments = [
+    { x1: 0, y1: 1, x2: 1, y2: 1, length: 1 },
+    { x1: 1, y1: 1, x2: 2, y2: 0, length: Math.SQRT2 }
+  ];
+  const plan = selectRoadTilePlan(segments, [], [], { continuousTurns: true, widthScale: 0.5 });
+  assert.equal(plan.joints.some(j => j.key === 'road.corner_diag'), false);
+  assert.equal(plan.spans.length, 2);
+  assert.ok(plan.spans.every(s => s.drawW > 1));
+});
+
+test('C7.2: bridge bends overlap straight decks instead of drawing a circular junction tile', () => {
+  const decks = [
+    { kind: 'bridge', x1: 0, y1: 0, x2: 1, y2: 0, length: 1, angle: 0 },
+    { kind: 'bridge', x1: 1, y1: 0, x2: 1, y2: 1, length: 1, angle: Math.PI / 2 }
+  ];
+  const plan = selectBridgeTilePlan(decks, { continuousTurns: true, widthScale: 0.75 });
+  assert.equal(plan.junctions.length, 0);
+  assert.equal(plan.spans.length, 2);
+  assert.ok(plan.spans.every(s => Math.abs(s.drawW - 1.165) < 1e-9));
+});
+
+test('C7.2: legacy planner behavior remains unchanged without test options', () => {
+  const segments = [
+    { x1: 0, y1: 0, x2: 1, y2: 0, length: 1 },
+    { x1: 1, y1: 0, x2: 1, y2: 1, length: 1 }
+  ];
+  const plan = selectRoadTilePlan(segments, []);
+  assert.equal(plan.joints.some(j => j.key === 'road.corner_90'), true);
+});

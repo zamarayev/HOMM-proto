@@ -355,7 +355,40 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
   header.append(title, btnRow);
 
   const body = document.createElement('div');
-  body.style.cssText = 'display:flex;flex-direction:column;gap:2px';
+  body.style.cssText = 'display:flex;flex-direction:column;gap:5px';
+
+  view._roadWidthScale = 1;
+  view._continuousRoadTurns = true;
+  const widthRow = document.createElement('div');
+  widthRow.style.cssText = 'display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding-bottom:4px;border-bottom:1px solid #3a322b';
+  const widthLabel = document.createElement('span');
+  widthLabel.textContent = 'Ширина:';
+  widthLabel.style.cssText = 'color:#cbbba0;margin-right:2px';
+  const widthButtons = [];
+  const syncWidthButtons = () => {
+    for (const item of widthButtons) {
+      const active = item.scale === view._roadWidthScale;
+      item.button.style.background = active ? '#806a3d' : '#2a2420';
+      item.button.style.borderColor = active ? '#e6c981' : '#5a4b3c';
+      item.button.style.color = active ? '#fff3d1' : '#e8dcc0';
+      item.button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  };
+  for (const scale of [1, 0.75, 0.5]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${Math.round(scale * 100)}%`;
+    button.style.cssText = 'min-height:25px;min-width:42px;padding:0 6px;font-size:11px;border:1px solid #5a4b3c;border-radius:4px;background:#2a2420;color:#e8dcc0';
+    button.onclick = () => {
+      view._roadWidthScale = scale;
+      syncWidthButtons();
+      view.requestFrame();
+    };
+    widthButtons.push({ scale, button });
+    widthRow.appendChild(button);
+  }
+  widthRow.insertBefore(widthLabel, widthRow.firstChild);
+  syncWidthButtons();
 
   let collapsed = false;
   toggleBtn.onclick = () => {
@@ -373,7 +406,8 @@ export function initBridgeTestDiagnostics({ view, getMap }) {
   rowNote.style.cssText = 'margin-top:3px;color:#9f927d;font-size:11px;border-top:1px solid #3a322b;padding-top:3px';
   rowNote.textContent = 'Мосты: H·V·Diag·90°·135°·T·+ · Дороги: H·V·Diag·+ и отдельные повороты 90°·45°·135° · Shorewalk H·V';
 
-  body.append(rowAtlas, rowSegs, rowCalls, rowTiles, rowNote);
+  body.append(widthRow, rowAtlas, rowSegs, rowCalls, rowTiles, rowNote);
+  rowNote.textContent += ' · Повороты: непрерывные, без круглых узлов';
   panel.append(header, body);
   document.body.appendChild(panel);
 

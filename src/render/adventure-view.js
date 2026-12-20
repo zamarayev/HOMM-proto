@@ -2040,7 +2040,10 @@ export const BRIDGE_TILE_STYLE = Object.freeze({
  * Все координаты и размеры выражены в единицах логической сетки (без зависимости от T и cam).
  * @param {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} decks
  */
-export function selectBridgeTilePlan(decks) {
+export function selectBridgeTilePlan(decks, options = {}) {
+  const continuousTurns = options.continuousTurns === true;
+  const widthScale = Number.isFinite(options.widthScale) ? Math.max(0.5, Math.min(1, options.widthScale)) : 1;
+  const spanNodeKeys = [];
   /** @type {Array<{ key: 'bridge.straight_mid' | 'bridge.diagonal', cx: number, cy: number, angle: number, length: number, drawW: number, drawH: number, scaleX: number, scaleY: number, preRotate: number }>} */
   const spans = [];
   /** @type {Array<{ key: 'bridge.straight_end', cx: number, cy: number, angle: number, drawW: number, drawH: number, anchorOffsetX: number }>} */
@@ -2091,6 +2094,7 @@ export function selectBridgeTilePlan(decks) {
         scaleY: bt.deckWidth / bt.diagNormThick,
         preRotate: Math.PI / 4
       });
+      spanNodeKeys.push({ start: `${d.x1},${d.y1}`, end: `${d.x2},${d.y2}` });
     } else {
       spans.push({
         key: 'bridge.straight_mid',
@@ -2104,10 +2108,36 @@ export function selectBridgeTilePlan(decks) {
         scaleY: 1,
         preRotate: 0
       });
+      spanNodeKeys.push({ start: `${d.x1},${d.y1}`, end: `${d.x2},${d.y2}` });
     }
 
     addNodeDir(d.x1, d.y1, dx, dy, ux, uy, angle);
     addNodeDir(d.x2, d.y2, -dx, -dy, -ux, -uy, Math.atan2(-dy, -dx));
+  }
+
+  if (continuousTurns) {
+    const isTurn = node => {
+      if (!node || node.dirs.length !== 2) return false;
+      const [a, b] = node.dirs;
+      return a.ux * b.ux + a.uy * b.uy >= -0.95;
+    };
+    for (let i = 0; i < spans.length; i++) {
+      const span = spans[i];
+      const keys = spanNodeKeys[i];
+      const startNode = nodes.get(keys.start);
+      const endNode = nodes.get(keys.end);
+      const extendStart = isTurn(startNode) ? bt.deckWidth * widthScale * 0.5 : 0;
+      const extendEnd = isTurn(endNode) ? bt.deckWidth * widthScale * 0.5 : 0;
+      const totalExtension = extendStart + extendEnd;
+      if (totalExtension <= 0) continue;
+      const [x1, y1] = keys.start.split(',').map(Number);
+      const [x2, y2] = keys.end.split(',').map(Number);
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      span.cx += ((x2 - x1) / len) * (extendEnd - extendStart) * 0.5;
+      span.cy += ((y2 - y1) / len) * (extendEnd - extendStart) * 0.5;
+      if (span.key === 'bridge.diagonal') span.scaleX += totalExtension / bt.diagNormLen;
+      else span.drawW += totalExtension;
+    }
   }
 
   for (const node of nodes.values()) {
@@ -2130,6 +2160,10 @@ export function selectBridgeTilePlan(decks) {
       const dot = d0.ux * d1.ux + d0.uy * d1.uy;
       if (dot < -0.95) {
         // Коллинеарное прямое соединение (180°): пролёты стыкуются напрямую без лишнего узла
+        continue;
+      }
+      if (continuousTurns) {
+        // Поворот образуется перекрытием прямых пролётов постоянной ширины.
         continue;
       }
       if (Math.abs(dot) <= 0.15) {
@@ -2271,7 +2305,10 @@ export const SHOREWALK_TILE_STYLE = Object.freeze({
  * @param {Array<{ kind: 'bridge' | 'shorewalk', x1: number, y1: number, x2: number, y2: number, angle: number, length: number, mode: 'full' | 'start' | 'end' }>} decks
  * @param {Array<{ x: number, y: number }>} [plazaCells]
  */
-export function selectRoadTilePlan(segments, decks, plazaCells = []) {
+export function selectRoadTilePlan(segments, decks, plazaCells = [], options = {}) {
+  const continuousTurns = options.continuousTurns === true;
+  const widthScale = Number.isFinite(options.widthScale) ? Math.max(0.5, Math.min(1, options.widthScale)) : 1;
+  const turnExtension = ROAD_TILE_STYLE.straightHeight * 0.25 * widthScale;
   /** @type {Array<{ key: 'road.straight_mid' | 'road.diagonal', cx: number, cy: number, angle: number, drawW: number, drawH: number }>} */
   const spans = [];
   /** @type {Array<{ key: 'road.corner_90' | 'road.corner_diag' | 'road.t_junction' | 'road.crossroads' | 'road.dead_end' | 'road.bridge_join', cx: number, cy: number, angle: number, size: number }>} */
@@ -2431,6 +2468,10 @@ export function selectRoadTilePlan(segments, decks, plazaCells = []) {
       if (dot < -0.95) {
         nodeKind.set(key, 'collinear');
       } else if (!d0.isDiag && !d1.isDiag && Math.abs(dot) <= 0.15) {
+        if (continuousTurns) {
+          nodeKind.set(key, 'continuous_turn');
+          continue;
+        }
         const sx = (d0.ux + d1.ux) >= 0 ? 1 : -1;
         const sy = (d0.uy + d1.uy) >= 0 ? 1 : -1;
         // road.corner_90 в атласе соединяет W (-1,0) и S (0,+1) при угле 0
@@ -2447,6 +2488,10 @@ export function selectRoadTilePlan(segments, decks, plazaCells = []) {
         });
         nodeKind.set(key, 'corner_90');
       } else {
+        if (continuousTurns) {
+          nodeKind.set(key, 'continuous_turn');
+          continue;
+        }
         joints.push({
           key: 'road.corner_diag',
           cx,
@@ -2507,7 +2552,9 @@ export function selectRoadTilePlan(segments, decks, plazaCells = []) {
     let trimB = 0;
     if (s.partialEnd !== 'start') {
       const kA = nodeKind.get(`${s.x1},${s.y1}`);
-      if (!s.isDiag && (kA === 'corner_90' || kA === 't_junction' || kA === 'dead_end')) {
+      if (continuousTurns && kA === 'continuous_turn') {
+        trimA = -turnExtension;
+      } else if (!s.isDiag && (kA === 'corner_90' || kA === 't_junction' || kA === 'dead_end')) {
         trimA = rs.trimCornerEnd;
       } else if (s.isDiag && kA === 'corner_diag') {
         trimA = rs.trimDiagHub;
@@ -2517,7 +2564,9 @@ export function selectRoadTilePlan(segments, decks, plazaCells = []) {
     }
     if (s.partialEnd !== 'end') {
       const kB = nodeKind.get(`${s.x2},${s.y2}`);
-      if (!s.isDiag && (kB === 'corner_90' || kB === 't_junction' || kB === 'dead_end')) {
+      if (continuousTurns && kB === 'continuous_turn') {
+        trimB = -turnExtension;
+      } else if (!s.isDiag && (kB === 'corner_90' || kB === 't_junction' || kB === 'dead_end')) {
         trimB = rs.trimCornerEnd;
       } else if (s.isDiag && kB === 'corner_diag') {
         trimB = rs.trimDiagHub;
@@ -3533,6 +3582,8 @@ export class AdventureView {
     const diagFn = (this && this._bridgeDiagListener) ? this._bridgeDiagListener : null;
     const rCtx = roadCtx !== undefined ? roadCtx : prepareRoadAtlasFrame();
     const sCtx = shorewalkCtx !== undefined ? shorewalkCtx : prepareShorewalkAtlasFrame();
+    const widthScale = Number.isFinite(this?._roadWidthScale) ? Math.max(0.5, Math.min(1, this._roadWidthScale)) : 1;
+    const continuousTurns = this?._continuousRoadTurns === true;
     const useModularRoad = !!(rCtx && rCtx.ready && typeof rCtx.drawFrame === 'function');
     const useModularShorewalk = !!(sCtx && sCtx.ready && typeof sCtx.drawFrame === 'function');
     let roadDiagOk = 0;
@@ -3558,14 +3609,14 @@ export class AdventureView {
       // 1. Грунтовая дорога: модульный атлас roads.png или Canvas2D fallback C6.2
       if (useModularRoad) {
         if (segments.length > 0 || plazas.length > 0) {
-          const roadPlan = selectRoadTilePlan(segments, decks, plazas);
+          const roadPlan = selectRoadTilePlan(segments, decks, plazas, { continuousTurns, widthScale });
           for (const s of roadPlan.spans) {
             c.save();
             try {
               c.translate(s.cx * T - cam.x, s.cy * T - cam.y);
               if (s.angle !== 0) c.rotate(s.angle);
               const dw = s.drawW * T;
-              const dh = s.drawH * T;
+              const dh = s.drawH * T * widthScale;
               if (rCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh) && diagFn) {
                 roadDiagOk++;
                 roadDiagCounts[s.key] = (roadDiagCounts[s.key] || 0) + 1;
@@ -3592,6 +3643,7 @@ export class AdventureView {
             try {
               c.translate(j.cx * T - cam.x, j.cy * T - cam.y);
               if (j.angle !== 0) c.rotate(j.angle);
+              c.scale(1, widthScale);
               const sz = j.size * T;
               if (rCtx.drawFrame(c, j.key, -sz * 0.5, -sz * 0.5, sz, sz) && diagFn) {
                 roadDiagOk++;
@@ -3844,7 +3896,7 @@ export class AdventureView {
           if (useModularBridge) {
             bridgeDiagUsed = true;
             const bt = BRIDGE_TILE_STYLE;
-            const plan = selectBridgeTilePlan(decks);
+            const plan = selectBridgeTilePlan(decks, { continuousTurns, widthScale });
             // 1. Единая мягкая тень под пролётами моста на воде
             c.lineCap = 'round';
             c.lineJoin = 'round';
@@ -3858,7 +3910,7 @@ export class AdventureView {
               c.lineTo((d.x2 + 0.5) * T + shOffX, (d.y2 + 0.5) * T + shOffY);
             }
             c.strokeStyle = bt.shadowColor;
-            c.lineWidth = T * bt.shadowWidth;
+            c.lineWidth = T * bt.shadowWidth * widthScale;
             c.stroke();
 
             // 2. Пролёты (straight_mid / diagonal) → концевые опоры (straight_end) → узлы (corner_90 / junction_hub)
@@ -3872,7 +3924,8 @@ export class AdventureView {
                   c.rotate(s.preRotate);
                 }
                 const dw = s.drawW * T;
-                const dh = s.drawH * T;
+                const dh = s.drawH * T * widthScale;
+                if (s.key === 'bridge.diagonal') c.scale(1, widthScale);
                 if (bCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh) && diagFn) {
                   bridgeDiagOk++;
                   bridgeDiagCounts[s.key] = (bridgeDiagCounts[s.key] || 0) + 1;
@@ -3888,7 +3941,7 @@ export class AdventureView {
                 c.translate(ep.cx * T - cam.x, ep.cy * T - cam.y);
                 c.rotate(ep.angle);
                 const dw = ep.drawW * T;
-                const dh = ep.drawH * T;
+                const dh = ep.drawH * T * widthScale;
                 if (bCtx.drawFrame(c, ep.key, ep.anchorOffsetX * T, -dh * 0.5, dw, dh) && diagFn) {
                   bridgeDiagOk++;
                   bridgeDiagCounts[ep.key] = (bridgeDiagCounts[ep.key] || 0) + 1;
@@ -3903,6 +3956,7 @@ export class AdventureView {
               try {
                 c.translate(jn.cx * T - cam.x, jn.cy * T - cam.y);
                 if (jn.angle !== 0) c.rotate(jn.angle);
+                c.scale(1, widthScale);
                 const sz = jn.size * T;
                 if (bCtx.drawFrame(c, jn.key, -sz * jn.anchorX, -sz * jn.anchorY, sz, sz) && diagFn) {
                   bridgeDiagOk++;

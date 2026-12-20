@@ -145,3 +145,47 @@ export function endDayCycle(state, endTurn, processPlayerTurn = null) {
 
   throw new Error('endDayCycle: turn cycle did not return to player 0 within the player limit');
 }
+
+
+/**
+ * Асинхронный вариант цикла дня: позволяет показать действия ИИ до перехода к следующему дню.
+ * Синхронный endDayCycle сохранён для совместимости и существующих тестов.
+ */
+export async function endDayCycleAnimated(state, endTurn, processPlayerTurn = null) {
+  const playerCount = Array.isArray(state?.players) ? state.players.length : 0;
+  if (!Number.isSafeInteger(playerCount) || playerCount < 1) {
+    throw new RangeError('endDayCycleAnimated: state must contain at least one player');
+  }
+  if (!Number.isSafeInteger(state.currentPlayer)
+    || state.currentPlayer < 0 || state.currentPlayer >= playerCount) {
+    throw new RangeError('endDayCycleAnimated: currentPlayer is outside the players range');
+  }
+  const events = [];
+  for (let turn = 0; turn < playerCount; turn++) {
+    const previousPlayer = state.currentPlayer;
+    const previousDay = state.day;
+    const currentPlayer = state.players[previousPlayer];
+    if (typeof processPlayerTurn === 'function') {
+      const turnEvents = await processPlayerTurn(state, currentPlayer, previousPlayer);
+      if (Array.isArray(turnEvents)) events.push(...turnEvents);
+    }
+    events.push(...endTurn(state));
+    const nextPlayer = state.currentPlayer;
+    if (!Number.isSafeInteger(nextPlayer) || nextPlayer < 0 || nextPlayer >= playerCount) {
+      throw new RangeError('endDayCycleAnimated: endTurn produced an invalid currentPlayer');
+    }
+    if (nextPlayer === 0) {
+      if (playerCount > 1 && previousPlayer === 0) {
+        throw new Error('endDayCycleAnimated: endTurn did not advance the current player');
+      }
+      if (playerCount === 1 && state.day === previousDay) {
+        throw new Error('endDayCycleAnimated: endTurn did not advance the day');
+      }
+      return events;
+    }
+    if (nextPlayer === previousPlayer) {
+      throw new Error('endDayCycleAnimated: endTurn did not advance the current player');
+    }
+  }
+  throw new Error('endDayCycleAnimated: turn cycle did not return to player 0 within the player limit');
+}

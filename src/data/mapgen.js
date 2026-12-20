@@ -245,7 +245,8 @@ export function ensureDemoCpB1Entities(state) {
     town2 = createDemoTown2(pos);
     town2.owner = 1;
     state.towns.push(town2);
-  } else if (!town2.faction) {
+  } else {
+    town2.name = 'Сумрачная крепость';
     town2.faction = 'duskhold';
   }
   if (!map.objects.some((/** @type {any} */ o) => o.type === 'town' && o.id === town2.id)) {

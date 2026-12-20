@@ -105,7 +105,29 @@ export function visitTile(state, hero) {
 
 /** Закончить ход игрока до наступления нового дня (ИИ пока пропускает ход). */
 export function endDayCycle(state, endTurn) {
+  const playerCount = Array.isArray(state?.players) ? state.players.length : 0;
+  if (!Number.isSafeInteger(playerCount) || playerCount < 1) {
+    throw new RangeError('endDayCycle: state must contain at least one player');
+  }
+  if (!Number.isSafeInteger(state.currentPlayer)
+    || state.currentPlayer < 0 || state.currentPlayer >= playerCount) {
+    throw new RangeError('endDayCycle: currentPlayer is outside the players range');
+  }
+
   const events = [];
-  do { events.push(...endTurn(state)); } while (state.currentPlayer !== 0);
-  return events;
+  for (let turn = 0; turn < playerCount; turn++) {
+    const previousPlayer = state.currentPlayer;
+    events.push(...endTurn(state));
+    const nextPlayer = state.currentPlayer;
+
+    if (!Number.isSafeInteger(nextPlayer) || nextPlayer < 0 || nextPlayer >= playerCount) {
+      throw new RangeError('endDayCycle: endTurn produced an invalid currentPlayer');
+    }
+    if (nextPlayer === 0) return events;
+    if (nextPlayer === previousPlayer) {
+      throw new Error('endDayCycle: endTurn did not advance the current player');
+    }
+  }
+
+  throw new Error('endDayCycle: turn cycle did not return to player 0 within the player limit');
 }

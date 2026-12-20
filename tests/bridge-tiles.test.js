@@ -368,9 +368,10 @@ test('3.3C6-10. Fallback при !ready, кэширование prepareBridgeAtla
   assert.equal(recErr.depth, 0, 'save/restore must stay balanced even when drawFrame throws');
 });
 
-test('3.3C6-11. Service Worker homm-proto-v35 содержит bridges.png и bridges.json, все ASSETS существуют', () => {
+test('3.3C6-11. Service Worker >= homm-proto-v35 содержит bridges.png и bridges.json, все ASSETS существуют', () => {
   const swSrc = fs.readFileSync('sw.js', 'utf8');
-  assert.match(swSrc, /const CACHE = 'homm-proto-v35';/);
+  const swMatch = swSrc.match(/const CACHE = 'homm-proto-v(\d+)';/);
+  assert.ok(swMatch && Number(swMatch[1]) >= 35, `expected SW cache >= v35, got ${swMatch?.[0]}`);
   assert.ok(swSrc.includes("'./assets/atlas/bridges.png'"));
   assert.ok(swSrc.includes("'./assets/atlas/bridges.json'"));
 

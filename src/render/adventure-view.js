@@ -1861,6 +1861,10 @@ export class AdventureView {
     this._ro = null;
     /** @type {any} */
     this._perf = null;
+    /** @type {((stats: any) => void) | null} */
+    this._bridgeDiagListener = null;
+    /** @type {any} */
+    this._lastBridgeDiagStats = null;
     this._terrainCacheMap = null;
     this._terrainCacheTerrain = null;
     this._terrainCacheW = 0;
@@ -2613,6 +2617,16 @@ export class AdventureView {
     c.restore();
   }
 
+  /** @param {((stats: any) => void) | null} fn */
+  setBridgeDiagListener(fn) {
+    this._bridgeDiagListener = typeof fn === 'function' ? fn : null;
+    if (!this._bridgeDiagListener) this._lastBridgeDiagStats = null;
+  }
+
+  getLastBridgeDiagStats() {
+    return this._lastBridgeDiagStats;
+  }
+
   /**
    * Мощёная дорога с мягкой обочиной и деревянными мостиками возле воды.
    * @param {CanvasRenderingContext2D} c
@@ -2623,6 +2637,7 @@ export class AdventureView {
     const segments = collectRoadSegments(m, x0, y0, x1, y1);
     const plazas = collectRoadPlazas(m, x0, y0, x1, y1);
     const { decks } = collectBridgeDecks(m, x0, y0, x1, y1, segments);
+    const diagFn = (this && this._bridgeDiagListener) ? this._bridgeDiagListener : null;
     const traceRoadGraph = () => {
       c.beginPath();
       for (const s of segments) {
@@ -2707,6 +2722,8 @@ export class AdventureView {
           if (bCtx && bCtx.ready && typeof bCtx.drawFrame === 'function') {
             const bt = BRIDGE_TILE_STYLE;
             const plan = selectBridgeTilePlan(decks);
+            let diagDrawOk = 0;
+            const diagCounts = diagFn ? Object.create(null) : null;
             // 1. Единая мягкая тень под пролётами моста на воде
             c.lineCap = 'round';
             c.lineJoin = 'round';
@@ -2727,7 +2744,10 @@ export class AdventureView {
                 }
                 const dw = s.drawW * T;
                 const dh = s.drawH * T;
-                bCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh);
+                if (bCtx.drawFrame(c, s.key, -dw * 0.5, -dh * 0.5, dw, dh) && diagFn) {
+                  diagDrawOk++;
+                  diagCounts[s.key] = (diagCounts[s.key] || 0) + 1;
+                }
               } finally {
                 c.restore();
               }
@@ -2740,7 +2760,10 @@ export class AdventureView {
                 c.rotate(ep.angle);
                 const dw = ep.drawW * T;
                 const dh = ep.drawH * T;
-                bCtx.drawFrame(c, ep.key, ep.anchorOffsetX * T, -dh * 0.5, dw, dh);
+                if (bCtx.drawFrame(c, ep.key, ep.anchorOffsetX * T, -dh * 0.5, dw, dh) && diagFn) {
+                  diagDrawOk++;
+                  diagCounts[ep.key] = (diagCounts[ep.key] || 0) + 1;
+                }
               } finally {
                 c.restore();
               }
@@ -2752,12 +2775,35 @@ export class AdventureView {
                 c.translate(jn.cx * T - cam.x, jn.cy * T - cam.y);
                 if (jn.angle !== 0) c.rotate(jn.angle);
                 const sz = jn.size * T;
-                bCtx.drawFrame(c, jn.key, -sz * jn.anchorX, -sz * jn.anchorY, sz, sz);
+                if (bCtx.drawFrame(c, jn.key, -sz * jn.anchorX, -sz * jn.anchorY, sz, sz) && diagFn) {
+                  diagDrawOk++;
+                  diagCounts[jn.key] = (diagCounts[jn.key] || 0) + 1;
+                }
               } finally {
                 c.restore();
               }
             }
+            if (diagFn) {
+              this._lastBridgeDiagStats = {
+                bridgeSegments: geom.bridge.spans.length / 4,
+                shorewalkSegments: geom.shorewalk.spans.length / 4,
+                usedModular: true,
+                drawFrameSuccess: diagDrawOk,
+                tileCounts: diagCounts
+              };
+              diagFn(this._lastBridgeDiagStats);
+            }
           } else {
+            if (diagFn) {
+              this._lastBridgeDiagStats = {
+                bridgeSegments: geom.bridge.spans.length / 4,
+                shorewalkSegments: geom.shorewalk.spans.length / 4,
+                usedModular: false,
+                drawFrameSuccess: 0,
+                tileCounts: {}
+              };
+              diagFn(this._lastBridgeDiagStats);
+            }
             const br = BRIDGE_VISUAL_STYLE.bridge;
             c.lineCap = 'round';
             c.lineJoin = 'round';

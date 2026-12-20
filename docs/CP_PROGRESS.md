@@ -668,3 +668,18 @@
   5. `sw.js`: добавлены `./assets/atlas/bridges.png` и `./assets/atlas/bridges.json`, `CACHE` поднят до `homm-proto-v35`.
   6. Тесты: добавлен `tests/bridge-tiles.test.js` (12 проверок); обновлены 2 строгие проверки в `tests/bridge-visual.test.js` (SW `>= v34` и сигнатура вызова `drawRoads`).
 - **Проверки и Node CPU mock:** `node --check`, `npm test` (`124/124`), `npm run lint`, `npm run build` — ОК (`dist/` = `8.0M`). Node mock (`T=48`, `20 000` вызовов, не браузер/GPU): `seed=7` `0.02168 ms` (`ops=149`, `drawImage=0`), `seed=1` `0.03523 ms` (`modular`: `ops=260`, `stroke=9`, `drawImage=10`) vs `0.03296 ms` (`fallback`: `ops=351`, `stroke=18`), `seed=23` `0.03951 ms` (`ops=280`, `drawImage=6`), `seed=3` `0.04045 ms` (`ops=314`, `drawImage=7`). Статические ImageMagick-композиты проверены визуально через `view_file`; реальный браузер/мобильное устройство не проверялись.
+
+---
+
+## Package 3.3C6.1 — Bridge Atlas Visual Verification Map
+- **Статус:** `COMPLETED_LOCAL` (не опубликовано; визуальная приёмка в браузере ожидается; без `git commit` и `git push`).
+- **База (GitHub API):** `ae7ce5bbe01482ba94e72bf36e8c1027f7299a0b` (локальный `.git` отсутствует; поверх локального C6, SW `homm-proto-v35` → `homm-proto-v36`).
+- **Ключевые изменения:**
+  1. `src/render/bridge-test-map.js` (новый, загружается только по `?bridgeTest=1`): детерминированная карта `22×16` с 8 отдельными зонами (горизонтальный мост, вертикальный мост, диагональ `+45°`, угол `90°`, диагональный поворот `135°` с `-45°`, Т-узел `deg=3`, обычная дорога, `shorewalk`), `analyzeBridgeTestMap()`, `formatBridgeAtlasState()` и компактная диагностическая панель `#bridge-test-panel` (`LOADING/READY/FAILED`, `bridge`/`shorewalk`/`road`, счётчики 5 кадров атласа, фактические успешные вызовы `drawFrame()`, кнопка `Центр`, сворачивание).
+  2. `src/render/adventure-view.js`: добавлены опциональные `setBridgeDiagListener()` / `getLastBridgeDiagStats()` и подсчёт успешных `drawFrame()` внутри `drawRoads()` строго при активном слушателе (нулевые накладные расходы в обычном режиме).
+  3. `src/main.js`: добавлена ветка `?bridgeTest=1` с динамическим импортом, пропуском `load()`/`save()` и блокировкой мутаций (`onTap`/`end`/`reset`/`visibilitychange`). Основная карта (`mapgen.js`, `seed=7`), `SAVE_VERSION = 4` и `collectBridgeDecks()` не изменялись.
+  4. `sw.js`: `CACHE` поднят до `homm-proto-v36`.
+  5. Тесты: добавлен `tests/bridge-test-map.test.js` (5 тестов); в `tests/bridge-tiles.test.js` проверка SW ослаблена до `>= v35`.
+- **Классификация (настоящая `collectBridgeDecks`):** `35` сегментов дороги: `25 bridge`, `6 shorewalk`, `4 plain road`; `41` тайл (`straight_mid: 20`, `straight_end: 13`, `diagonal: 5`, `corner_90: 1`, `junction_hub: 2`). Все 8 обязательных категорий `true`.
+- **Проверки:** `node --check`, `npm test` (`129/129`), `npm run lint`, `npm run build` — ОК; HTTP `200 OK` для `/assets/atlas/bridges.png`, `/assets/atlas/bridges.json` и `/?bridgeTest=1`. Реальный браузер (Chromium/Playwright) в среде отсутствует — живая визуальная приёмка не выполнена.
+

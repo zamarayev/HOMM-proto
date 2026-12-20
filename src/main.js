@@ -57,7 +57,25 @@ function newGame() {
   };
 }
 
-let state = ensureDemoCpB1Entities(load() ?? newGame());
+const bridgeTestMode = typeof location === 'object' && new URLSearchParams(location.search).get('bridgeTest') === '1';
+function createBridgeTestPlaceholderState() {
+  return {
+    version: SAVE_VERSION,
+    day: 1,
+    currentPlayer: 0,
+    players: [
+      { id: 0, name: 'Игрок', isAI: false, resources: createResourcePool({}) },
+      { id: 1, name: 'ИИ', isAI: true, resources: createResourcePool({}) }
+    ],
+    heroes: [createHero({ id: 'bt-h1', name: 'Инспектор', gender: 'male', x: 0, y: 0, attack: 1, defense: 1 })],
+    towns: [],
+    map: { width: 1, height: 1, terrain: new Uint8Array(1), roads: [false], objects: [] }
+  };
+}
+function persistGameState() {
+  if (!bridgeTestMode) save(state);
+}
+let state = bridgeTestMode ? createBridgeTestPlaceholderState() : ensureDemoCpB1Entities(load() ?? newGame());
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const mapEl = /** @type {HTMLCanvasElement} */ ($('map'));
@@ -301,6 +319,26 @@ if (typeof location === 'object' && new URLSearchParams(location.search).get('tu
     .then(({ initScaleTuner }) => initScaleTuner({ onChange: requestRedraw }))
     .catch(() => {});
 }
+if (bridgeTestMode) {
+  import('./render/bridge-test-map.js')
+    .then(({ createBridgeTestState, initBridgeTestDiagnostics, BRIDGE_TEST_MAP_CENTER, BRIDGE_TEST_MAP_WIDTH, BRIDGE_TEST_MAP_HEIGHT }) => {
+      state = createBridgeTestState();
+      selectedContext = { type: 'hero', id: state.heroes[0].id };
+      selectedHeroId = state.heroes[0].id;
+      selectedTownId = '';
+      if (view.w > 0 && view.h > 0) {
+        const fitT = Math.floor(Math.min(view.w / BRIDGE_TEST_MAP_WIDTH, view.h / BRIDGE_TEST_MAP_HEIGHT));
+        view.tile = Math.max(24, Math.min(72, fitT));
+      }
+      view.centerOn(BRIDGE_TEST_MAP_CENTER.x, BRIDGE_TEST_MAP_CENTER.y);
+      initBridgeTestDiagnostics({ view, getMap: () => state.map });
+      view.requestFrame();
+      say('Диагностика мостов (?bridgeTest=1): сохранение отключено.');
+    })
+    .catch(() => {
+      say('Не удалось загрузить диагностическую карту мостов.');
+    });
+}
 if (typeof location === 'object' && new URLSearchParams(location.search).get('perf') === '1') {
   import('./render/perf-monitor.js')
     .then(({ initPerfDiagnostics }) => initPerfDiagnostics({ view }))
@@ -475,6 +513,7 @@ machine
   });
 
 view.onTap = (tx, ty) => {
+  if (bridgeTestMode) return;
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   const h = hero();
@@ -596,6 +635,7 @@ function go() {
 }
 
 $('end').onclick = () => {
+  if (bridgeTestMode) return;
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   sfx.play('click');
@@ -714,6 +754,7 @@ const syncSoundLabel = () => {
 syncSoundLabel();
 soundBtn.onclick = () => { sfx.toggle(); syncSoundLabel(); };
 $('reset').onclick = () => {
+  if (bridgeTestMode) return;
   if (moving) return;
   resetNavTap();
   sfx.play('click');
@@ -736,9 +777,11 @@ addEventListener('resize', () => {
     if (t) townView.paintPanorama(t);
   }
 });
-addEventListener('visibilitychange', () => { if (document.hidden) save(state); });
+addEventListener('visibilitychange', () => { if (document.hidden) persistGameState(); });
 
 hud();
-selectContext('hero', hero().id, true);
-say('Тап — путь, 2-й тап — идти. Герой/Замок: 2× — меню.');
+if (!bridgeTestMode) {
+  selectContext('hero', hero().id, true);
+  say('Тап — путь, 2-й тап — идти. Герой/Замок: 2× — меню.');
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

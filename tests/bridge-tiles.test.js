@@ -391,7 +391,7 @@ test('3.3C6-8. Неизменность классификации C4 across see
   assert.equal(totalShorewalk, 853);
   assert.equal(totalEnds, 210);
   assert.equal(totalCorners, 0);
-  assert.equal(totalHubs, 0);
+  assert.equal(totalHubs, 4); // четыре острых 45° поворота сохраняют универсальный hub fallback
   assert.equal(totalBends135, 110);
   assert.equal(totalTees, 4);
 });

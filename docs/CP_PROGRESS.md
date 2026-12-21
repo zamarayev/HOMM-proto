@@ -894,3 +894,12 @@
 - The test verifies that the town remains player-owned and surviving garrison troops remain in place when the garrison wins.
 - Validation: pending GitHub Actions. No gameplay implementation changed in this follow-up yet.
 - Publication/deployment: unchanged; no merge and no Vercel deployment.
+
+
+### P0.6.5 follow-up — prevent silent quick resolution of player town defense
+
+- **Status:** `IN_PROGRESS` — targeted correction added on `fix/p0-6-5-hero-town-lifecycle`.
+- Removed the silent `runToEnd()` fallback from both player-owned town garrison battle paths. If the tactical combat handler fails to return a winner, the AI turn now throws a diagnostic error instead of silently resolving the town battle and potentially capturing the city.
+- Updated the guarded-town AI regression to supply an explicit tactical result; AI-vs-AI town battles remain quick.
+- Added a regression proving that a missing tactical result rejects the AI turn while preserving player town ownership and all garrison troops.
+- Validation: pending GitHub Actions. No merge, deployment, save-format, map-generation or protected movement changes.

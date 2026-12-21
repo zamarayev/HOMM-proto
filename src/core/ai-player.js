@@ -246,16 +246,18 @@ function chooseObjective(state, hero, playerId) {
     if (town.owner !== playerId) candidates.push({ id: town.id, x: town.x, y: town.y });
   }
   for (const enemy of state.heroes ?? []) {
-    if (enemy.owner !== playerId) candidates.push({ id: enemy.id, x: enemy.x, y: enemy.y });
+    if (enemy.owner !== playerId) candidates.push({ id: enemy.id, x: enemy.x, y: enemy.y, objectiveType: 'hero' });
   }
   let best = null;
   for (const candidate of candidates) {
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
     const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate);
     if (!path || !path.tiles.length) continue;
-    if (!best || path.total < best.distance
-      || (path.total === best.distance && String(candidate.id).localeCompare(String(best.id)) < 0)) {
-      best = { ...candidate, distance: path.total };
+    // Hero targets are deliberate but lower priority than economy, mines and neutral guards.
+    const distance = path.total + (candidate.objectiveType === 'hero' ? 1000 : 0);
+    if (!best || distance < best.distance
+      || (distance === best.distance && String(candidate.id).localeCompare(String(best.id)) < 0)) {
+      best = { ...candidate, distance };
     }
   }
   return best;

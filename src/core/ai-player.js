@@ -5,7 +5,7 @@ import { applyBattleResult, stepHero, visitTile } from './adventure.js';
 import { createBattle, createSeededRng, getSurvivingAttackerStacks, runToEnd } from './combat.js';
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { buildStructure, maxRecruitCount, recruitCreature } from './town.js';
+import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 
 /**
  * Runs one bounded AI player turn.
@@ -154,6 +154,10 @@ function recruitAtTown(town, hero, player, summary) {
     if (count <= 0) continue;
     const result = recruitCreature(town, hero, player, creatureId, count);
     if (result.ok) {
+      // AI recruits into the town garrison like a human player, then transfers the stack to its stationed hero.
+      if (hero && hero.x === town.x && hero.y === town.y && result.slot !== undefined) {
+        transferArmyStack(town.garrison, hero.army, result.slot, town.garrison[result.slot]?.count ?? 0);
+      }
       summary.recruited.push(town.id + ':' + creatureId + 'x' + count);
       break;
     }

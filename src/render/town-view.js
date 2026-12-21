@@ -51,6 +51,7 @@ export class TownView {
    *   getState: () => any,
    *   onBuild: (townId: string, buildingId: string) => void,
    *   onRecruit: (townId: string, creatureId: string, count: number) => void,
+   *   onTransferStack?: (townId: string, fromSide: 'hero'|'garrison', fromSlot: number, count: number) => void,
    *   onExit: () => void,
    *   onSendHero?: (townId: string) => void,
    *   onOpenHero?: (heroId: string) => void,
@@ -178,58 +179,77 @@ export class TownView {
     resPanel.append(resTitle, resGrid);
     this.root.append(resPanel);
 
-    // Армия героя (7 слотов)
-    const armySec = document.createElement('div');
-    armySec.className = 'town-section';
-    const armyHead = document.createElement('div');
-    armyHead.className = 'army-head';
-    if (hero) {
-      armyHead.append(createSpriteCanvas(38, 38, (c) => drawHeroPortrait(c, 19, 19, 36, '#b91c1c', hero.gender), 'hero-avatar'));
-    }
-    const armyTitle = document.createElement('h3');
-    armyTitle.style.flex = '1';
-    armyTitle.textContent = hero ? `Армия героя: ${hero.name}` : 'Армия героя (герой не в городе)';
-    armyHead.append(armyTitle);
-    if (hero && this.hooks.onOpenHero) {
-      const hBtn = document.createElement('button');
-      hBtn.type = 'button';
-      hBtn.textContent = 'Герой';
-      hBtn.onclick = () => this.hooks.onOpenHero?.(hero.id);
-      armyHead.append(hBtn);
-    } else if (!hero && this.hooks.onSendHero) {
-      const marchBtn = document.createElement('button');
-      marchBtn.type = 'button';
-      marchBtn.textContent = 'Вести героя сюда';
-      marchBtn.onclick = () => this.hooks.onSendHero?.(town.id);
-      armyHead.append(marchBtn);
-    }
-
-    const armyGrid = document.createElement('div');
-    armyGrid.className = 'town-army';
-    for (let i = 0; i < 7; i++) {
-      const slot = hero?.army?.[i] ?? null;
-      const cell = document.createElement('div');
-      cell.className = slot ? 'army-slot filled' : 'army-slot';
-      if (slot && CREATURES[slot.creatureId]) {
-        const cdef = CREATURES[slot.creatureId];
-        const icon = createSpriteCanvas(34, 34, (c) => drawUnitSprite(c, slot.creatureId, 17, 18, 30, 1, { side: 'attacker', context: 'portrait' }));
-        const info = document.createElement('div');
-        info.className = 'slot-info';
-        const nameEl = document.createElement('div');
-        nameEl.className = 'slot-name';
-        nameEl.textContent = cdef.name;
-        const cntEl = document.createElement('div');
-        cntEl.className = 'slot-count';
-        cntEl.textContent = `×${slot.count}`;
-        info.append(nameEl, cntEl);
-        cell.append(icon, info);
-      } else {
-        cell.textContent = `${i + 1}. Пусто`;
+    // Независимый гарнизон города и армия героя — два отдельных набора из 7 слотов.
+    const createArmyPanel = (panelTitle, army, fromSide) => {
+      const section = document.createElement('div');
+      section.className = 'town-section';
+      const head = document.createElement('div');
+      head.className = 'army-head';
+      const title = document.createElement('h3');
+      title.style.flex = '1';
+      title.textContent = panelTitle;
+      head.append(title);
+      const grid = document.createElement('div');
+      grid.className = 'town-army';
+      for (let i = 0; i < 7; i++) {
+        const stack = army?.[i] ?? null;
+        const cell = document.createElement('div');
+        cell.className = stack ? 'army-slot filled' : 'army-slot';
+        if (stack && CREATURES[stack.creatureId]) {
+          const def = CREATURES[stack.creatureId];
+          const icon = createSpriteCanvas(34, 34, c => drawUnitSprite(c, stack.creatureId, 17, 18, 30, fromSide === 'hero' ? 1 : -1, { side: fromSide === 'hero' ? 'attacker' : 'defender', context: 'portrait' }));
+          const info = document.createElement('div');
+          info.className = 'slot-info';
+          const name = document.createElement('div');
+          name.className = 'slot-name';
+          name.textContent = def.name;
+          const count = document.createElement('div');
+          count.className = 'slot-count';
+          count.textContent = '×' + stack.count;
+          info.append(name, count);
+          cell.append(icon, info);
+          if (hero && this.hooks.onTransferStack) {
+            const controls = document.createElement('div');
+            controls.className = 'recruit-controls';
+            const amount = document.createElement('input');
+            amount.type = 'number';
+            amount.min = '1';
+            amount.max = String(stack.count);
+            amount.step = '1';
+            amount.value = String(stack.count);
+            amount.setAttribute('aria-label', 'Количество существ для перемещения');
+            amount.style.width = '64px';
+            const move = document.createElement('button');
+            move.type = 'button';
+            move.textContent = fromSide === 'garrison' ? 'В армию героя' : 'В гарнизон';
+            move.onclick = () => {
+              const n = Number(amount.value);
+              if (!Number.isSafeInteger(n) || n < 1 || n > stack.count) {
+                this.hooks.onSay?.('Укажите количество от 1 до ' + stack.count + '.');
+                return;
+              }
+              this.hooks.onTransferStack?.(town.id, fromSide, i, n);
+            };
+            controls.append(amount, move);
+            cell.append(controls);
+          }
+        } else {
+          cell.textContent = (i + 1) + '. Пусто';
+        }
+        grid.append(cell);
       }
-      armyGrid.append(cell);
+      section.append(head, grid);
+      this.root.append(section);
+    };
+
+    createArmyPanel('Гарнизон города · 7 слотов', town.garrison ?? Array(7).fill(null), 'garrison');
+    if (hero) createArmyPanel('Армия героя: ' + hero.name, hero.army, 'hero');
+    else {
+      const note = document.createElement('div');
+      note.className = 'town-note';
+      note.textContent = 'Героя в городе нет. Гарнизон защищает замок самостоятельно.';
+      this.root.append(note);
     }
-    armySec.append(armyHead, armyGrid);
-    this.root.append(armySec);
 
     // Найм существ
     const recruitSec = document.createElement('div');

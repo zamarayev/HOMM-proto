@@ -15,7 +15,7 @@ import {
   stepHero,
   visitTile
 } from './core/adventure.js';
-import { buildStructure, recruitCreature } from './core/town.js';
+import { buildStructure, recruitCreature, transferArmyStack, ensureTownGarrisons } from './core/town.js';
 import {
   createBattle,
   estimateWinChance,
@@ -80,7 +80,7 @@ function createBridgeTestPlaceholderState() {
 function persistGameState() {
   if (!bridgeTestMode) save(state);
 }
-let state = bridgeTestMode ? createBridgeTestPlaceholderState() : ensureDemoCpB1Entities(load() ?? newGame());
+let state = ensureTownGarrisons(bridgeTestMode ? createBridgeTestPlaceholderState() : ensureDemoCpB1Entities(load() ?? newGame()));
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const mapEl = /** @type {HTMLCanvasElement} */ ($('map'));
@@ -245,6 +245,18 @@ const townView = new TownView(townEl, {
     if (!p) return say('Путь к замку перекрыт.');
     setPending(p);
     if (h.movementPoints > 0) go();
+  },
+  onTransferStack: (townId, fromSide, fromSlot, count) => {
+    const town = state.towns.find(t => t.id === townId);
+    const h = town && state.heroes.find(x => x.owner === town.owner && x.x === town.x && x.y === town.y);
+    if (!town || !h) return say('Для обмена войсками герой должен находиться в этом городе.');
+    const source = fromSide === 'garrison' ? town.garrison : h.army;
+    const target = fromSide === 'garrison' ? h.army : town.garrison;
+    const result = transferArmyStack(source, target, fromSlot, count);
+    if (!result.ok) return say(result.reason ?? 'Не удалось переместить отряд.');
+    sfx.play('click');
+    save(state); hud(); townView.render();
+    say(`Перемещено существ: ${count}.`);
   },
   onOpenHero: (heroId) => {
     const h = state.heroes.find(x => x.id === heroId);

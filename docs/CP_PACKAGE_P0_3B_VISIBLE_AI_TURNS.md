@@ -1,14 +1,14 @@
 # P0.3B — Vargard, Duskhold and visible AI turns
 
 ## Status
-`IN_PROGRESS` — implementation milestone on an isolated branch. Not merged or published.
+`NEEDS_REVIEW` — P0.3B and P0.3B.3 are integrated into `release/2026-12-21-mainline`; consolidated CI passes. Not merged to `main` or published.
 
 ## Branch and PR
 - Branch: `feature/p0-3b-ai-faction-visible-turns`
-- PR #14: https://github.com/zamarayev/HOMM-proto/pull/14
-- Head at validation: `d0cb96fc2576a4c7fd04b3e7c6ef65866a5ed56d`
-- Base: `main` at `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`
-- PR is Draft. No merge performed.
+- Historical source PRs: #14 and #16 (now closed after integration).
+- Consolidated test branch: `release/2026-12-21-mainline`.
+- Verified integration HEAD: `0f4cc57e34450a09ca75f13ecf1bff3e6d447d7a`.
+- Base: `main` at `5f2ebbe63192a1be3810ccf2c6f98ac16fd37ef6`.
 
 ## Implemented
 1. Replaced the temporary demo hero identity with **Варгард**. The old entity ID `h2-demo-nastenka` is retained for save compatibility; the hero is male.
@@ -26,12 +26,9 @@ GitHub Actions run:
 https://github.com/zamarayev/HOMM-proto/actions/runs/50685385479
 
 - Dependency install: PASS
-- `npm test`: 159 PASS / 15 FAIL (174 total)
-- `npm run lint`: PASS
-- `npm run build`: PASS
-- All new P0.3B tests pass.
-- The 15 failing tests are the existing road/bridge/renderer test failures also present on the controlled main baseline; this milestone does not modify those systems.
-- No browser/mobile visual verification has been performed yet.
+- Historical branch CI had 15 rendering failures. Those test doubles and stale expectations were reconciled during release integration.
+- Consolidated GitHub Actions run `50768088118`: `npm test` 195/195 PASS; lint PASS; build PASS.
+- Browser/mobile visual verification has not been performed yet.
 
 ## Compatibility and scope
 - `SAVE_VERSION = 4` and serialized save schema unchanged.
@@ -63,3 +60,11 @@ https://github.com/zamarayev/HOMM-proto/actions/runs/50685385479
 - The existing tactical battle renderer runs both sides in auto mode; the AI turn waits for the result screen to be acknowledged, then resumes the adventure-map turn.
 - Synchronous AI callers retain the deterministic run-to-end fallback.
 - A focused test covers the battle event and result handoff.
+
+
+## P0.3B.3 and consolidated release correction (2026-12-21)
+- Настенька is restored as a player-owned hero; Варгард is a separate AI-owned hero and the Duskhold faction remains AI-controlled.
+- P0.2 end-day guard and animated AI turn sequencing are included in the same integration branch.
+- Current automated validation: 195/195 tests, lint and build PASS on `release/2026-12-21-mainline` (HEAD `0f4cc57e34450a09ca75f13ecf1bff3e6d447d7a`).
+- Known gameplay gap: town entry currently changes ownership immediately. Full garrison, siege and defensive battle rules are not implemented.
+- No browser/mobile visual acceptance, merge to `main`, or Vercel deployment is claimed.

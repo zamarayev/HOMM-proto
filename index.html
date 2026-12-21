@@ -115,7 +115,7 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .equip-val{font-size:12px;color:#fde68a;font-weight:600}
 .hero-sec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .modal-actions{display:flex;flex-direction:column;gap:8px}
-#msg{flex:0 0 36px;height:36px;min-height:36px;max-height:36px;padding:7px 10px;background:#2a2420;border-top:2px solid #3a322b;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#diag{flex:0 0 auto;max-height:88px;overflow-y:auto;padding:6px 10px;background:#171411;border-top:1px solid #8f6d37;color:#f2d28b;font:12px/17px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}\n#msg{flex:0 0 36px;height:36px;min-height:36px;max-height:36px;padding:7px 10px;background:#2a2420;border-top:2px solid #3a322b;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bar{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#2a2420}
 button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer;touch-action:manipulation}
 button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
@@ -137,7 +137,7 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <section id="combat-screen" hidden aria-label="Тактический бой"></section>
 <div id="encounter-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Встреча с отрядом"></div>
 <div id="hero-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Меню героя"></div>
-<div id="msg" aria-live="polite"></div>
+<div id="diag" hidden aria-live="polite" aria-label="Диагностика хода ИИ"></div>\n<div id="msg" aria-live="polite"></div>
 <div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
 <script type="module" src="src/main.js"></script>
 </body>

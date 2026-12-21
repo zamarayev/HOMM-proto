@@ -873,7 +873,7 @@
 
 ## Package P0.6.5 — Hero defeat, town garrison follow-up and owner-safe selection
 
-- **Status:** `IN_PROGRESS` — isolated correction branch; CI and owner browser acceptance pending.
+- **Status:** `NEEDS_REVIEW` — implementation and automated validation complete; owner browser/mobile acceptance pending.
 - **Base:** `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
 - **Branch:** `fix/p0-6-5-hero-town-lifecycle`.
 - **Audit findings:**
@@ -884,6 +884,6 @@
   - Added owner-safe hero lookup: stale selection falls back only to another player-owned hero; no player heroes returns `null`.
   - UI handles the no-player-hero state without exposing or controlling an enemy hero; stale hero selection is reconciled after AI turns.
 - **Regression coverage added:** multiple player heroes guarding a town; selected/stale/missing player hero selection, including enemy-only and empty collections.
-- **Validation:** GitHub Actions pending. No local test, lint or build result is claimed until observed. Browser/mobile acceptance pending.
+- **Validation:** GitHub Actions run `50864017247` on HEAD `f7c16e0bb0d0f4a0a6cdfc297457730587189cb3`: **223/223 tests PASS, lint PASS, build PASS**. Browser/mobile acceptance pending.
 - **Protected scope:** no changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat engine, Vercel settings or production deployment.
 - **Publication:** `main` unchanged; no PR, merge or Vercel deployment.

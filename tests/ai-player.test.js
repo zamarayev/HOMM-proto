@@ -348,8 +348,10 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   capturedTown.garrison[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
 
   const seen = [];
+  let townResultDiagnostic = null;
   await runAiTurnAnimated(state, 1, step => {
-    seen.push(step.type + (step.battleKind ? ':' + step.battleKind : ''));
+    seen.push(step.type + (step.battleKind ? ':' + step.battleKind : '') + (step.phase ? ':' + step.phase : ''));
+    if (step.phase === 'after_town_battle_result') townResultDiagnostic = step;
     if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, capturedTown.id);
@@ -367,6 +369,11 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   assert.equal(state.heroes.some(hero => hero.id === humanHero.id), false, 'the defeated player hero must be removed');
   assert.equal(capturedTown.owner, 0, 'the town must remain player-owned when its garrison wins');
   assert.ok(capturedTown.garrison.some(stack => stack && stack.count > 0), 'surviving garrison must remain in the town');
+  assert.ok(townResultDiagnostic, 'the AI turn must emit a post-result town diagnostic');
+  assert.equal(townResultDiagnostic.townOwner, 0);
+  assert.equal(townResultDiagnostic.battleWinner, 'garrison');
+  assert.equal(townResultDiagnostic.captured, false);
+  assert.ok(townResultDiagnostic.garrison.some(stack => stack.count > 0));
 });
 
 test('AI attacks a hero stationed in a guarded town and then opens the garrison battle', async () => {

@@ -996,9 +996,6 @@ $('end').onclick = async () => {
   processingDay = true;
   try {
     const aiBattleNotes = [];
-    const diagEl = $('diag');
-    diagEl.textContent = '';
-    diagEl.hidden = true;
     const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
       if (!player?.isAI) return [];
       const result = await runAiTurnAnimated(
@@ -1011,7 +1008,7 @@ $('end').onclick = async () => {
               const aiHeroDefense = step.battleKind === 'hero' && defendingHero?.owner === 0;
               activeAiEncounter = { kind: aiHeroDefense ? 'hero_defense' : 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
               machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiBattleKind: step.battleKind, aiHeroDefense, aiTownDefense: false });
-              say('Автоматический тактический бой ИИ: ' + step.name + ' против ' + (step.opponentName ?? 'нейтрального отряда') + '.');
+              say('ИИ атакует твоего героя: ' + step.name + ' против ' + (step.opponentName ?? 'твой герой') + '.');
             });
           }
           if (step.type === 'ai_town_battle') {
@@ -1020,24 +1017,6 @@ $('end').onclick = async () => {
               machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiTownDefense: true });
               say('Вражеский герой ' + step.name + ' атакует гарнизон города ' + step.opponentName + '.');
             });
-          }
-          if (step.type === 'ai_diagnostic') {
-            const garrisonText = step.garrison?.length
-              ? step.garrison.map(stack => (stack.creatureId ?? 'unknown') + 'x' + stack.count + '@' + stack.slot).join(',')
-              : 'empty';
-            const heroArmyText = step.heroArmy?.length
-              ? step.heroArmy.map(stack => (stack.creatureId ?? 'unknown') + 'x' + stack.count + '@' + stack.slot).join(',')
-              : 'empty';
-            const note = '[DIAG ' + step.phase + '] town=' + (step.townId ?? 'none')
-              + ' owner=' + (step.townOwner ?? 'none')
-              + ' heroOwner=' + step.heroOwner
-              + (step.battleWinner ? ' result=' + step.battleWinner + ' captured=' + step.captured : '')
-              + (step.heroArmy ? ' heroArmy=' + heroArmyText : '')
-              + ' garrison=' + garrisonText
-              + (step.events ? ' events=' + step.events.join(',') : '');
-            diagEl.textContent += (diagEl.textContent ? '\n' : '') + note;
-            diagEl.hidden = false;
-            return;
           }
           if (step.type === 'ai_battle_result') {
             const outcome = step.outcome;

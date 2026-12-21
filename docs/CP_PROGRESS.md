@@ -823,7 +823,7 @@
 - `main` unchanged; PR #20 Draft; no Vercel deployment.
 
 ## Package P0.6 — AI Quick Battles & Hostile Hero Encounters
-- Status: `IN_PROGRESS` — implementation committed locally to `release/2026-12-21-mainline`; automated validation and browser review pending.
+- Status: `NEEDS_REVIEW` — implementation is committed to `release/2026-12-21-mainline`; GitHub Actions run 50788692118 passed 213/213 tests, lint, and build. Browser/mobile owner acceptance remains pending.
 - AI neutral battles are resolved through the existing deterministic quick-combat engine. No tactical combat screen is opened during the AI turn; a concise result and surviving army count are retained in the end-turn summary.
 - Entering a tile occupied by an enemy hero now emits a dedicated `hero_encounter` event before resource pickup, town capture, or town entry.
 - Player-versus-AI hero encounters use the existing tactical combat screen. Winner survivors are preserved; the defeated hero loses the army and retreats to the attacker's previous tile.

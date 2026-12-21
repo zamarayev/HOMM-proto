@@ -287,7 +287,13 @@ const combatView = new CombatView(combatEl, {
       activeAiEncounter = null;
       save(state);
       machine.transition(MODES.ADVENTURE_MAP);
-      say((state.heroes.find(h => h.id === encounter.heroId)?.name ?? 'ИИ') + (outcome.winner === 'attacker' ? ' одержал победу.' : ' потерпел поражение.'));
+      if (encounter.kind === 'town_defense') {
+        say(outcome.winner === 'attacker'
+          ? 'Гарнизон удержал город. Вражеский герой отступил.'
+          : 'Гарнизон разбит. Вражеский герой захватил город.');
+      } else {
+        say((state.heroes.find(h => h.id === encounter.heroId)?.name ?? 'ИИ') + (outcome.winner === 'attacker' ? ' одержал победу.' : ' потерпел поражение.'));
+      }
       encounter.resolve(outcome);
       return;
     }
@@ -691,6 +697,7 @@ machine
       const monster = payload?.monster;
       const quick = payload?.quick;
       const aiBattle = payload?.aiBattle ?? null;
+      const aiTownDefense = payload?.aiTownDefense === true;
       const heroEncounter = payload?.heroBattle ? activeHeroEncounter : null;
       const townEncounter = payload?.townBattle ? activeTownEncounter : null;
       resetNavTap();
@@ -712,10 +719,14 @@ machine
           : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
       if (aiBattle) {
         combatView.startManual(battle);
-        combatView.autoMode = true;
+        combatView.autoMode = !aiTownDefense;
         combatView.updateControls();
-        combatView.scheduleNextAi();
-        say('Автобой ИИ: ' + h.name + ' против нейтрального отряда.');
+        if (aiTownDefense) {
+          say('Оборона города ' + (town?.name ?? '')) ;
+        } else {
+          combatView.scheduleNextAi();
+          say('Автобой ИИ: ' + h.name + ' против нейтрального отряда.');
+        }
       } else if (quick) {
         const result = runToEnd(battle);
         const survivors = getSurvivingAttackerStacks(battle);
@@ -962,6 +973,13 @@ $('end').onclick = async () => {
         turnState,
         player.id ?? playerIndex,
         async (step) => {
+          if (step.type === 'ai_town_battle') {
+            return await new Promise(resolve => {
+              activeAiEncounter = { kind: 'town_defense', heroId: step.heroId, townId: step.townId, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiTownDefense: true });
+              say('Вражеский герой ' + step.name + ' атакует гарнизон города ' + step.opponentName + '.');
+            });
+          }
           if (step.type === 'ai_battle_result') {
             const outcome = step.outcome;
             const won = outcome?.winner === 'attacker';

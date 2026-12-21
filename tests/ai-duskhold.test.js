@@ -58,14 +58,18 @@ test('animated Duskhold AI turn resolves its neutral encounter automatically', a
     map: { width: 6, height: 6, terrain: Array(36).fill(0), roads: Array(36).fill(false), objects: [monster, { type: 'resource', id: 'gold', x: 3, y: 2, resource: 'gold', amount: 100 }] }
   };
   let battleResult = null;
+  let battleSurvivors = null;
   const seen = [];
   const result = await runAiTurnAnimated(state, 1, event => {
     seen.push(event.type);
-    if (event.type === 'ai_battle_result') battleResult = event.outcome;
+    if (event.type === 'ai_battle_result') {
+      battleResult = event.outcome;
+      battleSurvivors = event.survivors;
+    }
   }, 0);
   assert.equal(seen.includes('ai_battle'), false, 'neutral encounter must not open a tactical screen');
   assert.ok(battleResult?.winner);
-  assert.ok(Array.isArray(battleResult.survivors));
+  assert.ok(Array.isArray(battleSurvivors));
   assert.equal(result.battles, 1);
   assert.equal(state.map.objects.some(o => o.id === 'guard'), false);
 });

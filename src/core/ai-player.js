@@ -157,7 +157,10 @@ function* runAiTurnSteps(state, playerId) {
                   type: 'ai_town_battle', heroId: h.id, townId: town.id,
                   name: h.name, opponentName: town.name, battle: townBattle, prevPos: prev
                 };
-                const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(townBattle);
+                if (!tacticalOutcome?.winner) {
+                  throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
+                }
+                const raw = tacticalOutcome;
                 townAttackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
                 townDefenders = raw.survivors ?? getSurvivingAttackerStacks(townBattle);
                 townOutcome = {
@@ -204,7 +207,10 @@ function* runAiTurnSteps(state, playerId) {
               type: 'ai_town_battle', heroId: h.id, townId: town.id,
               name: h.name, opponentName: town.name, battle, prevPos: prev
             };
-            const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(battle);
+            if (!tacticalOutcome?.winner) {
+              throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
+            }
+            const raw = tacticalOutcome;
             // Convert the inverted tactical sides back to game semantics:
             // attacker = AI hero, defender = town garrison.
             attackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(battle);

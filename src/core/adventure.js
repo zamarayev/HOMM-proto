@@ -77,6 +77,11 @@ export function applyBattleResult(state, hero, monster, result, survivors, fallb
  */
 export function visitTile(state, hero) {
   const events = [];
+  const hostileMeeting = (state.heroes ?? []).find(other => other.id !== hero.id && other.owner !== hero.owner && other.x === hero.x && other.y === hero.y);
+  if (hostileMeeting) {
+    events.push({ type: 'hero_encounter', heroId: hero.id, enemyHeroId: hostileMeeting.id, x: hero.x, y: hero.y });
+    return events;
+  }
   const meeting = (state.heroes ?? []).find(other => other.id !== hero.id && other.owner === hero.owner && other.x === hero.x && other.y === hero.y);
   if (meeting) events.push({ type: 'hero_meeting', heroId: hero.id, otherHeroId: meeting.id, x: hero.x, y: hero.y });
   const player = state.players.find((p, i) => (p.id ?? i) === hero.owner) ?? state.players[0];
@@ -122,6 +127,29 @@ export function visitTile(state, hero) {
   }
 
   return events;
+}
+
+/**
+ * Применяет исход столкновения двух героев. Побеждённый герой теряет армию
+ * и отступает на клетку, с которой атакующий вошёл в бой.
+ */
+export function applyHeroBattleResult(attacker, defender, result, attackerSurvivors, defenderSurvivors, fallbackPos) {
+  const copyArmy = stacks => Array.from({ length: 7 }, (_, i) => {
+    const stack = stacks?.[i] ?? null;
+    return stack && stack.count > 0
+      ? { creatureId: stack.creatureId, count: stack.count, topHp: stack.topHp }
+      : null;
+  });
+  if (result.winner === 'attacker') {
+    attacker.army = copyArmy(attackerSurvivors);
+    defender.army = Array(7).fill(null);
+    if (fallbackPos) { defender.x = fallbackPos.x; defender.y = fallbackPos.y; }
+    return { winner: 'attacker', victor: attacker, defeated: defender };
+  }
+  attacker.army = Array(7).fill(null);
+  defender.army = copyArmy(defenderSurvivors);
+  if (fallbackPos) { attacker.x = fallbackPos.x; attacker.y = fallbackPos.y; }
+  return { winner: 'defender', victor: defender, defeated: attacker };
 }
 
 /** Закончить ход игрока до наступления нового дня (ИИ пока пропускает ход). */

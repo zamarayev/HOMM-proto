@@ -8,7 +8,7 @@ import { CREATURES } from './creatures.js';
 export const DEMO_W = 28, DEMO_H = 20;
 export const HERO_START = { x: 3, y: 3 }, TOWN_POS = { x: 24, y: 16 };
 // Временные демонстрационные стартовые точки для CP-B1 (второй герой и второй город).
-export const HERO2_START = { x: 4, y: 16 }, TOWN2_POS = { x: 22, y: 4 };
+export const HERO2_START = { x: 4, y: 16 }, HERO3_START = { x: 21, y: 4 }, TOWN2_POS = { x: 22, y: 4 };
 
 function rng(seed) {
   return () => {
@@ -164,16 +164,16 @@ export function createDemoMap(seed = 7) {
 }
 
 /**
- * Создаёт героя ИИ Варгарда для фракции Сумрачная крепость.
+ * Создаёт второго героя игрока — Настеньку.
  * Временная демонстрационная сущность этапа CP-B1.
  * @param {{x: number, y: number}} [pos]
  */
 export function createDemoHero2(pos = HERO2_START) {
   const hero = createHero({
     id: 'h2-demo-nastenka',
-    name: 'Варгард',
+    name: 'Настенька',
     owner: 0,
-    gender: 'male',
+    gender: 'female',
     x: pos.x,
     y: pos.y,
     attack: 4,
@@ -181,6 +181,14 @@ export function createDemoHero2(pos = HERO2_START) {
     power: 2,
     knowledge: 2
   });
+  hero.army[0] = createCreatureStack('archer', 12, CREATURES.archer.hp);
+  hero.army[1] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  return hero;
+}
+
+/** Создаёт отдельного героя ИИ Варгарда. */
+export function createDemoAiHero(pos = HERO3_START) {
+  const hero = createHero({ id: 'h3-demo-vargard', name: 'Варгард', owner: 1, gender: 'male', x: pos.x, y: pos.y, attack: 4, defense: 4, power: 2, knowledge: 2 });
   hero.army[0] = createCreatureStack('shadebow', 8, CREATURES.shadebow.hp);
   hero.army[1] = createCreatureStack('duskguard', 12, CREATURES.duskguard.hp);
   return hero;
@@ -195,7 +203,7 @@ export function createDemoTown2(pos = TOWN2_POS) {
   return createTown({
     id: 't2-demo',
     name: 'Сумрачная крепость',
-    owner: 0,
+    owner: 1,
     faction: 'duskhold',
     x: pos.x,
     y: pos.y,
@@ -262,10 +270,23 @@ export function ensureDemoCpB1Entities(state) {
     hero2.owner = 1;
     state.heroes.push(hero2);
   } else {
-    // Keep the legacy ID for save compatibility; replace the temporary demo identity.
-    hero2.name = 'Варгард';
-    hero2.gender = 'male';
+    hero2.name = 'Настенька';
+    hero2.gender = 'female';
+    hero2.owner = 0;
   }
+
+  let hero3 = state.heroes.find((/** @type {any} */ h) => h.id === 'h3-demo-vargard');
+  if (!hero3) {
+    const pos = pickFreePassable(HERO3_START);
+    hero3 = createDemoAiHero(pos);
+    state.heroes.push(hero3);
+  } else {
+    hero3.name = 'Варгард'; hero3.owner = 1; hero3.gender = 'male';
+  }
+
+  hero2.name = 'Настенька';
+  hero2.gender = 'female';
+  hero2.owner = 0;
 
   // One-time semantic migration only when the complete day-one starting state is intact.
   // This avoids taking ownership back from a progressed/captured save.
@@ -279,11 +300,9 @@ export function ensureDemoCpB1Entities(state) {
     && humanHero.movementPoints === humanHero.movementMax
     && initialResources
     && hero2.x === HERO2_START.x && hero2.y === HERO2_START.y
+    && hero3.x === HERO3_START.x && hero3.y === HERO3_START.y
     && town2.x === TOWN2_POS.x && town2.y === TOWN2_POS.y;
-  if (untouchedStart && hero2.owner === 0 && town2.owner === 0) {
-    hero2.owner = 1;
-    town2.owner = 1;
-  }
+  if (untouchedStart && town2.owner === 0) town2.owner = 1;
 
   return state;
 }

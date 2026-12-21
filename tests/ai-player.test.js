@@ -191,6 +191,41 @@ test('AI attacks a guarded enemy town and captures it after winning', () => {
   assert.deepEqual(enemyTown.garrison, Array(7).fill(null));
 });
 
+test('AI pauses its turn for a player town garrison tactical defense and resumes after the result', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.heroes[0].x = 7;
+  state.heroes[0].y = 3;
+  const humanTown = createTown({ id: 'human-town', owner: 0, name: 'Human Castle', x: 2, y: 2 });
+  humanTown.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.towns.push(humanTown);
+
+  const seen = [];
+  const result = await runAiTurnAnimated(state, 1, step => {
+    seen.push(step.type);
+    if (step.type === 'ai_town_battle') {
+      assert.equal(step.townId, humanTown.id);
+      // The garrison is the player-controlled side; the AI hero is automated.
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender'), true);
+      return {
+        winner: 'attacker',
+        survivors: step.battle.units.filter(unit => unit.side === 'attacker'),
+        defenderSurvivors: step.battle.units.filter(unit => unit.side === 'defender')
+      };
+    }
+  }, 0);
+
+  assert.ok(seen.includes('ai_town_battle'));
+  assert.ok(seen.includes('ai_battle_result'));
+  assert.equal(result.battles, 1);
+  assert.equal(humanTown.owner, 0);
+  assert.equal(humanTown.garrison[0].count, 20);
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  assert.deepEqual(aiHero.army, Array(7).fill(null));
+});
+
 test('animated AI encounters resolve as quick battles without exposing a tactical battle step', async () => {
   const state = fixture();
   state.towns[0].x = 7;

@@ -224,7 +224,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
                 townDefenders = getSurvivingDefenderStacks(townBattle);
               }
               summary.losses += countLosses(h.army, townAttackers);
-              applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
+              const townResult = applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
+              yield {
+                type: 'ai_diagnostic',
+                phase: 'after_town_battle_result',
+                townId: town.id,
+                townOwner: town.owner,
+                heroOwner: h.owner,
+                battleWinner: townResult.captured ? 'ai' : 'garrison',
+                captured: townResult.captured,
+                heroArmy: (h.army ?? []).map((stack, slot) => ({
+                  slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+                })).filter(stack => stack.count > 0),
+                garrison: (town.garrison ?? []).map((stack, slot) => ({
+                  slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+                })).filter(stack => stack.count > 0)
+              };
               if (townOutcome.winner === 'attacker') summary.captured++;
               yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome: townOutcome, survivors: townAttackers };
               if (townOutcome.winner !== 'attacker') break;
@@ -284,7 +299,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             defenders = getSurvivingDefenderStacks(battle);
           }
           summary.losses += countLosses(h.army, attackers);
-          applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
+          const townResult = applyTownBattleResult(state, h, town, outcome, townAttackers, townDefenders, prev);
+          yield {
+            type: 'ai_diagnostic',
+            phase: 'after_town_battle_result',
+            townId: town.id,
+            townOwner: town.owner,
+            heroOwner: h.owner,
+            battleWinner: townResult.captured ? 'ai' : 'garrison',
+            captured: townResult.captured,
+            heroArmy: (h.army ?? []).map((stack, slot) => ({
+              slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+            })).filter(stack => stack.count > 0),
+            garrison: (town.garrison ?? []).map((stack, slot) => ({
+              slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+            })).filter(stack => stack.count > 0)
+          };
           if (outcome.winner === 'attacker') summary.captured++;
           yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;

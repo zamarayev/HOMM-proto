@@ -2,6 +2,7 @@
 // Экран героя в стиле Heroes of Might and Magic III:
 // портрет, 4 первичных навыка, мораль/удача/мана/ОД, 7 интерактивных слотов армии (обмен, объединение, деление) и снаряжение.
 import { CREATURES } from '../data/creatures.js';
+import { mergeCreatureStacks, splitCreatureStack } from '../core/army.js';
 import { drawHeroPortrait, drawPrimarySkillIcon, drawUnitSprite } from './sprites.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -107,10 +108,15 @@ export class HeroView {
 
     sfx.play('click');
     if (clicked && clicked.creatureId === src.creatureId) {
-      // Объединение одинаковых отрядов
+      // Объединение одинаковых отрядов с точным сохранением суммарного HP.
       const def = CREATURES[src.creatureId];
-      clicked.count += src.count;
-      clicked.topHp = Math.min(def?.hp ?? clicked.topHp, Math.min(clicked.topHp, src.topHp));
+      const merged = def ? mergeCreatureStacks(clicked, src, def.hp) : null;
+      if (!merged) {
+        this.render();
+        return;
+      }
+      clicked.count = merged.count;
+      clicked.topHp = merged.topHp;
       h.army[this.selectedSlot] = null;
       this.selectedSlot = idx;
     } else {
@@ -132,15 +138,12 @@ export class HeroView {
     if (emptyIdx < 0) return;
 
     sfx.play('click');
-    const splitOut = Math.floor(stack.count / 2);
-    const keep = stack.count - splitOut;
     const def = CREATURES[stack.creatureId];
-    stack.count = keep;
-    h.army[emptyIdx] = {
-      creatureId: stack.creatureId,
-      count: splitOut,
-      topHp: def?.hp ?? stack.topHp
-    };
+    const split = def ? splitCreatureStack(stack, def.hp, Math.floor(stack.count / 2)) : null;
+    if (!split) return;
+    stack.count = split.remaining.count;
+    stack.topHp = split.remaining.topHp;
+    h.army[emptyIdx] = split.split;
     this.hooks.onArmyChange?.();
     this.render();
   }

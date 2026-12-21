@@ -110,10 +110,35 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           applyHeroBattleResult(state, h, enemyHero, outcome, attackers, defenders, prev);
           yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
+          const townAfterHeroBattle = state.towns.find(candidate => candidate.x === h.x && candidate.y === h.y);
+          yield {
+            type: 'ai_diagnostic',
+            phase: 'after_hero_battle_before_town_check',
+            heroId: h.id,
+            townId: townAfterHeroBattle?.id ?? null,
+            townOwner: townAfterHeroBattle?.owner ?? null,
+            heroOwner: h.owner,
+            garrison: (townAfterHeroBattle?.garrison ?? []).map((stack, slot) => ({
+              slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+            })).filter(stack => stack.count > 0)
+          };
           // A town tile can contain more than one hostile hero. Defeat every
           // hero on the tile before checking the town garrison; visitTile()
           // intentionally reports hero encounters before town encounters.
           let followUp = visitTile(state, h);
+          const townAfterVisitCheck = state.towns.find(candidate => candidate.x === h.x && candidate.y === h.y);
+          yield {
+            type: 'ai_diagnostic',
+            phase: 'after_town_visit_check',
+            heroId: h.id,
+            townId: townAfterVisitCheck?.id ?? null,
+            townOwner: townAfterVisitCheck?.owner ?? null,
+            heroOwner: h.owner,
+            events: followUp.map(event => event.type),
+            garrison: (townAfterVisitCheck?.garrison ?? []).map((stack, slot) => ({
+              slot, creatureId: stack?.creatureId ?? null, count: stack?.count ?? 0
+            })).filter(stack => stack.count > 0)
+          };
           let followUpHeroEncounter = followUp.find(event => event.type === 'hero_encounter');
           let lostHeroFollowUp = false;
           while (followUpHeroEncounter) {

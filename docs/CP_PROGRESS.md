@@ -946,3 +946,12 @@
 - Loss columns are labeled **“Потери гарнизона”** and **“Потери армии ИИ”** for this encounter, avoiding the misleading generic hero/opponent wording.
 - The tactical winner remains interpreted from the player-controlled garrison side; AI-turn journal messages continue to report the AI's own result. Town ownership and survivor calculations are unchanged.
 - Validation: pending tests, lint, build, and browser retest. Branch only; no merge or deployment.
+
+
+### P0.6.5 — make the player the town-garrison defender
+
+- **Root cause confirmed in the combat-side contract:** the tactical screen treated only `attacker` as player-controlled. Town-defense setup had been compensating by swapping AI and garrison armies, then translating winners and survivor arrays back. This made the garrison's control depend on a hidden side inversion and left the UI/game-result semantics inconsistent.
+- **Correction:** town battles now keep game semantics: the invading AI hero is `attacker`, the town garrison is `defender`. The tactical combat view now accepts an explicit `playerSide` and uses it consistently for turn ownership, input, target selection, AI scheduling, and result perspective. Town defense explicitly assigns `defender` to the player.
+- **Result handling:** town-defense winner and survivor arrays now pass through without side inversion. A defender victory means the garrison holds the town; an attacker victory means the AI captures it. Result labels identify AI and garrison losses correctly.
+- **Regression tests:** updated both AI town-defense paths and added assertions that the AI army occupies the attacker side while the player garrison occupies the defender side. Tests also cover garrison victory, AI victory, and the hero-then-garrison sequence.
+- **Validation:** GitHub Actions and browser/mobile playtest pending. No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.

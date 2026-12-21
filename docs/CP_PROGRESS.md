@@ -822,6 +822,13 @@
 - Added route regression test; full CI pending. Browser/mobile acceptance pending.
 - `main` unchanged; PR #20 Draft; no Vercel deployment.
 
+## Package P0.6.1 — AI hostile-hero and town-garrison resolution; player attack targeting
+- Status: `IN_PROGRESS` — targeted correction based on browser playtest feedback.
+- AI treats hostile heroes as objectives and resolves hostile-hero encounters through quick combat.
+- AI resolves a hostile town's living garrison before changing ownership; victory captures and clears the garrison, defeat retreats the attacker and preserves surviving defenders.
+- Player map taps identify hostile heroes as attack targets; attack routes display crossed swords and the second tap begins movement into tactical combat.
+- Regression coverage added for AI hero attacks and guarded-town capture. Browser/mobile acceptance pending.
+
 ## Package P0.6 — AI Quick Battles & Hostile Hero Encounters
 - Status: `NEEDS_REVIEW` — implementation is committed to `release/2026-12-21-mainline`; GitHub Actions run 50788692118 passed 213/213 tests, lint, and build. Browser/mobile owner acceptance remains pending.
 - AI neutral battles are resolved through the existing deterministic quick-combat engine. No tactical combat screen is opened during the AI turn; a concise result and surviving army count are retained in the end-turn summary.

@@ -231,7 +231,7 @@ test('3.3B2-Fix: fast-path полностью пропускает save/clip/beg
   });
 });
 
-test('3.3B2-Fix: даже при наличии кривых evenodd-маска и stroke-команды побитово идентичны эталону (LAKE/SNOW/остров/пролив)', () => {
+test('3.3B2-Fix: evenodd-маска и исходные береговые stroke сохраняют эталон; пена добавляется одним пакетным проходом (LAKE/SNOW/остров/пролив)', () => {
   withViewEnv(() => {
     const demo = createDemoMap(7);
     const recNew = makeRecorderCtx();
@@ -250,10 +250,14 @@ test('3.3B2-Fix: даже при наличии кривых evenodd-маска 
       recRef.ops.length = 0;
       viewNew.drawShorelines(recNew.ctx, demo, x0, y0, x1, y1, viewNew.tile, viewNew.cam);
       refDrawShorelinesOld(viewRef, recRef.ctx, demo, x0, y0, x1, y1, viewRef.tile, viewRef.cam);
-      assert.deepEqual(recNew.ops, recRef.ops, `canvas op mismatch at (${cx},${cy})`);
+      assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops, `base shoreline mismatch at (${cx},${cy})`);
+      const foamOps = recNew.ops.slice(recRef.ops.length);
+      assert.ok(foamOps.length >= 1);
+      assert.ok(foamOps.every(op => ['beginPath', 'moveTo', 'lineTo', 'stroke'].includes(op[0])));
+      assert.ok(foamOps.filter(op => op[0] === 'stroke').length <= 1, 'foam must be rendered in at most one batched stroke');
       assert.equal(recNew.getStack(), 0);
       assert.ok(recNew.ops.some(op => op[0] === 'clip' && op[1] === 'evenodd'));
-      assert.equal(recNew.ops.filter(op => op[0] === 'stroke').length, 2);
+      assert.ok(recNew.ops.filter(op => op[0] === 'stroke').length <= 3);
     }
 
     // Остров, бухта, канал и диагональные перемычки (bits = 5, 10)
@@ -274,14 +278,16 @@ test('3.3B2-Fix: даже при наличии кривых evenodd-маска 
     recRef.ops.length = 0;
     viewNew.drawShorelines(recNew.ctx, complex, 0, 0, 7, 7, 48, { x: 0, y: 0 });
     refDrawShorelinesOld(viewRef, recRef.ctx, complex, 0, 0, 7, 7, 48, { x: 0, y: 0 });
-    assert.deepEqual(recNew.ops, recRef.ops);
+    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops);
+    assert.ok(recNew.ops.slice(recRef.ops.length).filter(op => op[0] === 'stroke').length <= 1);
 
     // Проверка крошечного масштаба T <= 1.2 (где чисто сухопутные клетки входят в глобальную evenodd-маску)
     recNew.ops.length = 0;
     recRef.ops.length = 0;
     viewNew.drawShorelines(recNew.ctx, complex, 0, 0, 7, 7, 1, { x: 0, y: 0 });
     refDrawShorelinesOld(viewRef, recRef.ctx, complex, 0, 0, 7, 7, 1, { x: 0, y: 0 });
-    assert.deepEqual(recNew.ops, recRef.ops);
+    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops);
+    assert.ok(recNew.ops.slice(recRef.ops.length).filter(op => op[0] === 'stroke').length <= 1);
 
     viewNew.destroy();
     viewRef.destroy();

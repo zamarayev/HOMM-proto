@@ -912,4 +912,4 @@
 - AI-vs-AI and AI-vs-neutral tactical screens run in automatic mode; player-owned town garrison defense remains player-controlled.
 - The synchronous compatibility wrapper retains quick resolution for isolated deterministic tests; the live end-day flow uses the animated tactical path.
 - Purpose: determine whether the reported town capture defect depends on quick battle resolution. This is a temporary diagnostic experiment, not a final combat-design decision.
-- Validation and browser/mobile acceptance: pending. No merge, production deployment, save-format, map-generation or protected movement changes.
+- Validation: GitHub Actions on diagnostic HEAD `2017bdf5bb01cf7b76822cda5f913887c754b6f9` — Quality Checks run `50910123183`: 225/225 tests PASS, lint PASS, build PASS; P0.1 run `50910123031`, P0.2 run `50910123126`, and P0.3 run `50910122985` all SUCCESS. Browser/mobile acceptance pending. No merge, production deployment, save-format, map-generation or protected movement changes.

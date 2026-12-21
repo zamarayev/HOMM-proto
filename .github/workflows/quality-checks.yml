@@ -34,13 +34,16 @@ jobs:
           cache-dependency-path: package.json
 
       - name: Install dependencies
+        id: install
         run: npm install --no-package-lock --ignore-scripts
 
       - name: Run test suite
         run: npm test
 
       - name: Run lint checks
+        if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run lint
 
       - name: Build application
+        if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run build

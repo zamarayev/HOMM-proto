@@ -966,3 +966,14 @@
 - Hero-defense result columns now identify AI hero losses and player hero losses. Town-defense result columns remain AI army and garrison losses.
 - Regression coverage verifies the AI hero encounter carries the exact player defender ID. Automated CI and owner browser retest are pending.
 - No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.
+
+
+### P0.6.5 release follow-up — restore automatic AI quick battles
+
+- **Status:** `IN_PROGRESS` — targeted release correction on `fix/p0-6-5-hero-town-lifecycle`.
+- Restored deterministic automatic resolution for AI-versus-neutral encounters; they no longer yield a tactical-screen event during animated AI turns.
+- Restored deterministic automatic resolution for AI-versus-AI hero encounters and AI-versus-AI town/garrison battles.
+- Preserved tactical handoff only when the AI attacks a player-owned hero or a player-owned town garrison. Both remain defender-controlled by the player.
+- Added animated-turn regression tests asserting no tactical event for neutral combat, AI-versus-AI hero combat, and AI-versus-AI town combat, plus a positive assertion for player-hero defense. Existing player-garrison tests remain in place.
+- Owner browser test has confirmed manual control in both player-hero defense and town-garrison defense. Automatic-combat regression tests and CI are running; owner browser retest of neutral and AI-versus-AI quick battles remains pending.
+- No changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat calculations, or production deployment.

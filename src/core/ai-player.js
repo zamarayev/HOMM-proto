@@ -172,7 +172,7 @@ function creatureStrength(id) {
 function chooseObjective(state, hero, playerId) {
   const candidates = [];
   for (const o of state.map.objects ?? []) {
-    if (o.type === 'resource' || (o.type === 'mine' && o.owner !== playerId)) {
+    if (o.type === 'resource' || o.type === 'monster' || (o.type === 'mine' && o.owner !== playerId)) {
       candidates.push({ id: o.id, x: o.x, y: o.y });
     }
   }

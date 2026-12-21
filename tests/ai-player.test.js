@@ -124,7 +124,7 @@ test('progressed save restores the legacy Nastenka identity and adds a separate 
   const state = {
     day: 2, currentPlayer: 0,
     heroes: [createHero({ id: 'human', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
-    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), Object.assign(createDemoTown2(), { owner: 0 })],
     map: createDemoMap()
   };
   ensureDemoCpB1Entities(state);
@@ -140,7 +140,7 @@ test('day-one save with player progress does not migrate demo ownership', () => 
     day: 1, currentPlayer: 0,
     players: [{ id: 0, resources: createResourcePool({ gold: 9000, wood: 20, ore: 20 }) }],
     heroes: [createHero({ id: 'h1', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
-    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), Object.assign(createDemoTown2(), { owner: 0 })],
     map: createDemoMap()
   };
   ensureDemoCpB1Entities(state);

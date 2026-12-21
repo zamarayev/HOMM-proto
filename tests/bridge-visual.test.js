@@ -309,7 +309,7 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
     'rgba(176, 126, 72, 0.72)'
   ];
   assert.deepEqual(rec.strokes.map(s => s.strokeStyle), expectedStyles);
-  assert.ok(rec.fills.length >= 3 && rec.fills.length <= 4, 'pebbles (1-2) + shorewalk nails (1) + bridge bolts (1) must each be batched');
+  assert.equal(rec.fills.length, 2, 'shorewalk nails and bridge bolts are batched; subpixel pebble dots remain disabled');
   assert.ok(rec.arcs.some(a => a.fillStyle === 'rgba(30, 18, 8, 0.56)'), 'bridge bolts');
   assert.ok(rec.arcs.some(a => a.fillStyle === 'rgba(42, 26, 12, 0.58)'), 'shorewalk nails');
 

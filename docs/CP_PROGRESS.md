@@ -1,3 +1,9 @@
+## P0.6.3 CI follow-up — AI regression alignment
+- Updated the AI recruitment test to isolate recruitment from the newly intentional hero-combat phase; it now asserts by hero ID rather than array position.
+- Updated the AI hero quick-battle test to assert that a defeated human hero is removed from the active roster and the surviving AI hero retains troops.
+- Gameplay behavior is unchanged by this follow-up; this corrects regression expectations for the accepted defeated-hero lifecycle.
+- CI rerun required before merge.
+
 ## Package P0.6.3 — Attack marker clarity and defeated-hero removal
 - Status: IN_PROGRESS — owner-reported polish and defeat-lifecycle correction; visual acceptance pending.
 - Hostile-hero route endpoint now uses a distinct miniature crossed-swords mark with visible guards and hilts, separating it from the ordinary arrival cross. Friendly-hero exchange marker remains unchanged.

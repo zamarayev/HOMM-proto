@@ -99,7 +99,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           });
           let outcome;
           if (tacticalBattles) {
-            outcome = yield { type: 'ai_battle', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, battle, prevPos: prev };
+            outcome = yield { type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: enemyHero.id, name: h.name, opponentName: enemyHero.name, battle, prevPos: prev };
             if (!outcome?.winner) throw new Error('AI hero battle requires a tactical result.');
           } else {
             outcome = runToEnd(battle);
@@ -153,7 +153,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             let followUpOutcome;
             if (tacticalBattles) {
               followUpOutcome = yield {
-                type: 'ai_battle', battleKind: 'hero', heroId: h.id, name: h.name,
+                type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: nextEnemyHero.id, name: h.name,
                 opponentName: nextEnemyHero.name, battle: followUpBattle, prevPos: prev
               };
               if (!followUpOutcome?.winner) throw new Error('AI follow-up hero battle requires a tactical result.');

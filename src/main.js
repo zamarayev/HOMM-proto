@@ -730,7 +730,7 @@ view.onTap = (tx, ty) => {
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   const h = hero();
-  const tappedHero = playerHeroes().find(x => x.x === tx && x.y === ty);
+  const tappedHero = state.heroes.find(x => x.x === tx && x.y === ty);
   const tappedTown = playerTowns().find(t => t.x === tx && t.y === ty);
 
   if (selectedContext.type === 'town') {
@@ -747,6 +747,13 @@ view.onTap = (tx, ty) => {
     if (tappedHero) {
       setPending(null);
       sfx.play('click');
+      if (tappedHero.owner !== h.owner) {
+        selectContext('hero', h.id, false);
+        const attackPath = planMove(state, h, tappedHero.x, tappedHero.y);
+        if (!attackPath) return say('К вражескому герою нельзя пройти.');
+        setPending(attackPath);
+        return say('Атака: повторное нажатие на мечи — подойти и вступить в бой.');
+      }
       selectContext('hero', tappedHero.id, true);
       return say(`Герой ${tappedHero.name}: 2-й тап — меню героя.`);
     }
@@ -764,6 +771,13 @@ view.onTap = (tx, ty) => {
 
   if (tappedHero) {
     sfx.play('click');
+    if (tappedHero.id !== h.id && tappedHero.owner !== h.owner) {
+      selectContext('hero', h.id, false);
+      const attackPath = planMove(state, h, tappedHero.x, tappedHero.y);
+      if (!attackPath) return say('К вражескому герою нельзя пройти.');
+      setPending(attackPath);
+      return say('Атака: повторное нажатие на мечи — подойти и вступить в бой.');
+    }
     if (tappedHero.id !== h.id && tappedHero.owner === h.owner) {
       selectContext('hero', h.id, false);
       if (tappedHero.x === h.x && tappedHero.y === h.y) return openHeroExchangeModal(tappedHero);
@@ -905,7 +919,8 @@ $('end').onclick = async () => {
             const won = outcome?.winner === 'attacker';
             const survivors = outcome?.survivors ?? [];
             const survivingCount = survivors.reduce((sum, stack) => sum + (stack?.count ?? 0), 0);
-            const note = step.name + ': ' + (won ? 'победа' : 'поражение') + ' в автоматическом бою' + (won ? ' · осталось существ: ' + survivingCount : '') + '.';
+            const battleLabel = step.battleKind === 'town' ? 'бой за город ' : step.battleKind === 'hero' ? 'бой с героем ' : 'бой с нейтральным отрядом';
+            const note = step.name + ': ' + (won ? 'победа' : 'поражение') + ' — ' + battleLabel + (step.opponentName ?? '') + (won ? ' · осталось существ: ' + survivingCount : '') + '.';
             aiBattleNotes.push(note);
             say(note);
             return;

@@ -132,12 +132,38 @@ function* runAiTurnSteps(state, playerId) {
         if (town) {
           summary.battles++;
           const seed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
-          const battle = createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
-            attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-          });
-          const outcome = runToEnd(battle);
-          const attackers = getSurvivingAttackerStacks(battle);
-          const defenders = getSurvivingDefenderStacks(battle);
+          const playerOwnedTown = town.owner === 0;
+          const battle = playerOwnedTown
+            // The town garrison is the player-controlled side (attacker in the
+            // tactical UI); the AI hero is the automatically controlled defender.
+            ? createBattle(town.garrison ?? [], h.army, createSeededRng(seed), {
+              defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
+            })
+            : createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
+              attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+            });
+          let outcome;
+          let attackers;
+          let defenders;
+          if (playerOwnedTown) {
+            const tacticalOutcome = yield {
+              type: 'ai_town_battle', heroId: h.id, townId: town.id,
+              name: h.name, opponentName: town.name, battle, prevPos: prev
+            };
+            const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(battle);
+            // Convert the inverted tactical sides back to game semantics:
+            // attacker = AI hero, defender = town garrison.
+            attackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
+            defenders = raw.survivors ?? getSurvivingAttackerStacks(battle);
+            outcome = {
+              ...raw,
+              winner: raw.winner === 'attacker' ? 'defender' : 'attacker'
+            };
+          } else {
+            outcome = runToEnd(battle);
+            attackers = getSurvivingAttackerStacks(battle);
+            defenders = getSurvivingDefenderStacks(battle);
+          }
           summary.losses += countLosses(h.army, attackers);
           applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
           if (outcome.winner === 'attacker') summary.captured++;

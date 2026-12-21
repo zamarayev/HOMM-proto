@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
+import { getSurvivingAttackerStacks, getSurvivingDefenderStacks } from '../src/core/combat.js';
 
 function fixture() {
   const map = createTileMap(8, 5, 0);
@@ -211,8 +212,8 @@ test('AI pauses its turn for a player town garrison tactical defense and resumes
       assert.equal(step.battle.units.some(unit => unit.side === 'defender'), true);
       return {
         winner: 'attacker',
-        survivors: step.battle.units.filter(unit => unit.side === 'attacker'),
-        defenderSurvivors: step.battle.units.filter(unit => unit.side === 'defender')
+        survivors: getSurvivingAttackerStacks(step.battle),
+        defenderSurvivors: getSurvivingDefenderStacks(step.battle)
       };
     }
   }, 0);

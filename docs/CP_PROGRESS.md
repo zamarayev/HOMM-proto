@@ -929,3 +929,12 @@
 - The temporary hero/town lifecycle diagnostics are now rendered in a dedicated compact, scrollable panel above the status line instead of being appended to the single-line `#msg` element (which is explicitly clipped with `white-space: nowrap`, `overflow: hidden`, and ellipsis).
 - The panel is cleared at the start of each AI turn and remains visible afterward for mobile browser inspection. This is diagnostic UI only; it does not alter town ownership, combat resolution, saves, or game rules.
 - Validation: pending CI and owner browser retest. No merge or deployment.
+
+
+### P0.6.5 diagnostic — town state after the garrison battle
+
+- Added a post-resolution diagnostic immediately after `applyTownBattleResult()` in both AI town-battle paths.
+- The record includes semantic winner (`ai` / `garrison`), capture flag, final town owner, AI hero survivors and final garrison survivors.
+- The mobile diagnostic panel displays this separately from the earlier pre-battle checks, distinguishing battle handoff from result-application defects.
+- Added regression assertions that a garrison victory emits a post-result record, leaves the town player-owned and retains surviving defenders.
+- Validation: pending GitHub Actions and browser retest. No merge or deployment.

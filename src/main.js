@@ -718,6 +718,7 @@ machine
       const quick = payload?.quick;
       const aiBattle = payload?.aiBattle ?? null;
       const aiTownDefense = payload?.aiTownDefense === true;
+      const aiHeroDefense = payload?.aiBattleKind === 'hero';
       const heroEncounter = payload?.heroBattle ? activeHeroEncounter : null;
       const townEncounter = payload?.townBattle ? activeTownEncounter : null;
       resetNavTap();
@@ -740,12 +741,15 @@ machine
           ? createBattle(h.army, town.garrison ?? [], Math.random, { attackerAttack: h.attack, attackerDefense: h.defense })
           : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
       if (aiBattle) {
-        combatView.outcomeContext = aiTownDefense ? 'town-defense' : null;
-        combatView.startManual(battle, { playerSide: aiTownDefense ? 'defender' : 'attacker' });
-        combatView.autoMode = !aiTownDefense;
+        combatView.outcomeContext = aiTownDefense ? 'town-defense' : aiHeroDefense ? 'hero-defense' : null;
+        const playerSide = (aiTownDefense || aiHeroDefense) ? 'defender' : 'attacker';
+        combatView.startManual(battle, { playerSide });
+        combatView.autoMode = !(aiTownDefense || aiHeroDefense);
         combatView.updateControls();
         if (aiTownDefense) {
-          say('Оборона города ' + (town?.name ?? '')) ;
+          say('Оборона города ' + (town?.name ?? ''));
+        } else if (aiHeroDefense) {
+          say('Защита героя ' + (state.heroes.find(x => x.id === activeAiEncounter?.heroId)?.name ?? 'ИИ') + ': твой герой — защитник.');
         } else {
           combatView.scheduleNextAi();
           say('Автобой ИИ: ' + h.name + ' против нейтрального отряда.');
@@ -1003,8 +1007,8 @@ $('end').onclick = async () => {
         async (step) => {
           if (step.type === 'ai_battle') {
             return await new Promise(resolve => {
-              activeAiEncounter = { kind: 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
-              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiTownDefense: false });
+              activeAiEncounter = { kind: step.battleKind === 'hero' ? 'hero_defense' : 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiBattleKind: step.battleKind, aiTownDefense: false });
               say('Автоматический тактический бой ИИ: ' + step.name + ' против ' + (step.opponentName ?? 'нейтрального отряда') + '.');
             });
           }

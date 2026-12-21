@@ -822,6 +822,12 @@
 - Added route regression test; full CI pending. Browser/mobile acceptance pending.
 - `main` unchanged; PR #20 Draft; no Vercel deployment.
 
+## Package P0.6.2 — Hero encounter lifecycle correction
+- Status: IN_PROGRESS — correcting live playtest defects before owner acceptance.
+- Player movement checks the next route tile before entering it; a hostile hero is engaged from the adjacent tile and the player hero does not overlap the defender.
+- On player victory, surviving attacker stacks are retained, the defeated AI hero is removed from the active hero collection, and the attacker advances into the cleared target tile. On defeat, the attacker retreats to the prior tile and the defender remains in place with surviving stacks.
+- Regression coverage verifies defeated-hero removal and post-victory positioning. Browser acceptance remains required; production deployment is not authorized.
+
 ## Package P0.6.1 — AI hostile-hero and town-garrison resolution; player attack targeting
 - Status: `IN_PROGRESS` — targeted correction based on browser playtest feedback.
 - AI treats hostile heroes as objectives and resolves hostile-hero encounters through quick combat.

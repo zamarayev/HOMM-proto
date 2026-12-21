@@ -2,7 +2,7 @@
 import { RESOURCE_IDS, createHero, createTown, createResourcePool, createCreatureStack } from './data/types.js';
 import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
-import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
+import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
 import { runAiTurnAnimated } from './core/ai-player.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
@@ -35,8 +35,8 @@ import { sfx } from './audio/sfx.js';
 function newGame() {
   const hero = createHero({ id: 'h1', name: 'Орин', gender: 'male', x: HERO_START.x, y: HERO_START.y, attack: 5, defense: 4 });
   hero.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
-  const rivalHero = createDemoHero2();
-  rivalHero.owner = 1;
+  const playerHero2 = createDemoHero2();
+  const rivalHero = createDemoAiHero();
   const rivalTown = createDemoTown2();
   rivalTown.owner = 1;
   return {
@@ -45,7 +45,7 @@ function newGame() {
       { id: 0, name: 'Игрок', isAI: false, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) },
       { id: 1, name: 'ИИ', isAI: true, resources: createResourcePool({ gold: 10000 }) }
     ],
-    heroes: [hero, rivalHero],
+    heroes: [hero, playerHero2, rivalHero],
     towns: [
       createTown({
         id: 't1',

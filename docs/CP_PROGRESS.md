@@ -955,3 +955,14 @@
 - **Result handling:** town-defense winner and survivor arrays now pass through without side inversion. A defender victory means the garrison holds the town; an attacker victory means the AI captures it. Result labels identify AI and garrison losses correctly.
 - **Regression tests:** updated both AI town-defense paths and added assertions that the AI army occupies the attacker side while the player garrison occupies the defender side. Tests also cover garrison victory, AI victory, and the hero-then-garrison sequence.
 - **Validation:** GitHub Actions Quality Checks passed on the corrected implementation: **225/225 tests, lint PASS, build PASS** (run `50923726815`). P0.1, P0.2 and P0.3 validation workflows also passed. Browser/mobile owner playtest remains pending. No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.
+
+
+### P0.6.5 follow-up — preserve player control in both hero defense and town defense
+
+- **Status:** `IN_PROGRESS` — correction after owner browser retest showed the AI-vs-player hero battle was still being run in automatic mode.
+- When the AI attacks a player-owned hero, the AI hero remains `attacker` and the player's hero remains `defender`. The player now controls the defender in this tactical battle; the AI controls its own attacker.
+- The subsequent AI town assault remains a separate battle with the same side contract: AI hero as attacker, player garrison as defender, player controlling the garrison.
+- The main screen distinguishes player-owned hero defense from AI-vs-AI and AI-vs-neutral battles. Non-player hero encounters remain automatic.
+- Hero-defense result columns now identify AI hero losses and player hero losses. Town-defense result columns remain AI army and garrison losses.
+- Regression coverage verifies the AI hero encounter carries the exact player defender ID. Automated CI and owner browser retest are pending.
+- No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.

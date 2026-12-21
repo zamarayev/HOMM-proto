@@ -300,9 +300,19 @@ const combatView = new CombatView(combatEl, {
         const result = applyHeroBattleResult(state, attacker, defender, outcome, outcome.survivors, outcome.defenderSurvivors, encounter.prevPos, encounter.targetPos, encounter.moveCost);
         save(state);
         machine.transition(MODES.ADVENTURE_MAP);
-        // После любого исхода боя управление остаётся у героя игрока;
-        // выбор вражеского победителя ломал контекст последующих команд.
-        selectContext('hero', attacker.id, true);
+        // При поражении герой удалён из активного списка; выбираем другого
+        // доступного героя игрока, если он остался.
+        if (result.winner === 'attacker') {
+          selectContext('hero', attacker.id, true);
+        } else {
+          const nextPlayerHero = playerHeroes()[0];
+          if (nextPlayerHero) selectContext('hero', nextPlayerHero.id, true);
+          else {
+            selectedContext = { type: 'hero', id: '' };
+            selectedHeroId = '';
+            syncContextButton();
+          }
+        }
         hud();
         if (result.winner === 'attacker') {
           const followUp = visitTile(state, attacker);

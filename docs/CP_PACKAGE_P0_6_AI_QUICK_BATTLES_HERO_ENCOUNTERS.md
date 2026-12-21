@@ -32,5 +32,11 @@
 ## Automated validation
 - GitHub Actions run 50788692118: `npm test` 213/213 PASS; `npm run lint` PASS; `npm run build` PASS.
 
+## Follow-up P0.6.1 — Playtest corrections
+- AI deliberately targets hostile heroes and quick-resolves those encounters.
+- AI attacks on guarded towns quick-resolve against the town garrison before ownership can change.
+- Player taps on hostile heroes are routed as attacks and show crossed-swords endpoint markers; friendly hero targets retain the exchange marker.
+- Automated coverage added for AI hero and town-garrison combat. Browser/mobile verification is still required.
+
 ## Release gate
 Inspect the three reported scenarios in Codespaces on desktop/mobile viewport. Do not merge to `main` or deploy to Vercel until all gates and owner acceptance pass.

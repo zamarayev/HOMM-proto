@@ -938,3 +938,11 @@
 - The mobile diagnostic panel displays this separately from the earlier pre-battle checks, distinguishing battle handoff from result-application defects.
 - Added regression assertions that a garrison victory emits a post-result record, leaves the town player-owned and retains surviving defenders.
 - Validation: pending GitHub Actions and browser retest. No merge or deployment.
+
+
+### P0.6.5 — clarify player perspective in AI town-defense results
+
+- Tactical town-defense results now name the actual sides: a garrison win displays **“Гарнизон удержал город!”**, while an AI win displays **“Город захвачен ИИ!”**.
+- Loss columns are labeled **“Потери гарнизона”** and **“Потери армии ИИ”** for this encounter, avoiding the misleading generic hero/opponent wording.
+- The tactical winner remains interpreted from the player-controlled garrison side; AI-turn journal messages continue to report the AI's own result. Town ownership and survivor calculations are unchanged.
+- Validation: pending tests, lint, build, and browser retest. Branch only; no merge or deployment.

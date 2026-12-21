@@ -297,6 +297,46 @@ test('AI defeats every hero stationed in a guarded town before fighting its garr
   assert.deepEqual(humanTown.garrison, Array(7).fill(null));
 });
 
+test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10-spearman garrison battle', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+
+  const humanHero = state.heroes.find(hero => hero.owner === 0);
+  humanHero.x = 2;
+  humanHero.y = 2;
+  humanHero.army = Array(7).fill(null);
+  humanHero.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+
+  const aiHero = state.heroes.find(hero => hero.owner === 1);
+  aiHero.x = 1;
+  aiHero.y = 2;
+
+  const capturedTown = createTown({ id: 'captured-town', owner: 0, name: 'Captured Town', x: 2, y: 2 });
+  capturedTown.garrison[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  state.towns.push(capturedTown);
+
+  const seen = [];
+  await runAiTurnAnimated(state, 1, step => {
+    seen.push(step.type + (step.battleKind ? ':' + step.battleKind : ''));
+    if (step.type === 'ai_town_battle') {
+      assert.equal(step.townId, capturedTown.id);
+      // The garrison is the tactical attacker; it defeats the invading AI hero.
+      return {
+        winner: 'attacker',
+        survivors: getSurvivingAttackerStacks(step.battle),
+        defenderSurvivors: getSurvivingDefenderStacks(step.battle)
+      };
+    }
+  }, 0);
+
+  assert.ok(seen.includes('ai_battle_result:hero'), 'the first battle must be against the stationed hero');
+  assert.ok(seen.includes('ai_town_battle'), 'the surviving town garrison must get its own tactical battle');
+  assert.equal(state.heroes.some(hero => hero.id === humanHero.id), false, 'the defeated player hero must be removed');
+  assert.equal(capturedTown.owner, 0, 'the town must remain player-owned when its garrison wins');
+  assert.ok(capturedTown.garrison.some(stack => stack && stack.count > 0), 'surviving garrison must remain in the town');
+});
+
 test('AI attacks a hero stationed in a guarded town and then opens the garrison battle', async () => {
   const state = fixture();
   state.towns[0].x = 7;

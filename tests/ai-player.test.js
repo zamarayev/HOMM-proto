@@ -228,8 +228,8 @@ test('AI pauses its turn for a player town garrison tactical defense and resumes
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, humanTown.id);
       // The AI hero attacks; the player-controlled garrison defends.
-      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
-      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.count === 100), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.count === 20), true);
       return {
         winner: 'defender',
         survivors: getSurvivingAttackerStacks(step.battle),
@@ -309,8 +309,8 @@ test('AI defeats every hero stationed in a guarded town before fighting its garr
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, humanTown.id);
       // The AI hero is the attacker; the garrison is the defender.
-      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
-      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.count > 8), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.count === 8), true);
       return {
         winner: 'attacker',
         survivors: getSurvivingAttackerStacks(step.battle),
@@ -358,8 +358,8 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, capturedTown.id);
       // The invading AI hero attacks; the garrison is the player-controlled defender.
-      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
-      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.count > 10), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.count === 10), true);
       return {
         winner: 'defender',
         survivors: getSurvivingAttackerStacks(step.battle),

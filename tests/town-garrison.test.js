@@ -166,11 +166,13 @@ test('hero battle victory preserves winner survivors and retreats defeated hero'
   const defenders = Array(7).fill(null);
   attackers[0] = createCreatureStack('archer', 3, CREATURES.archer.hp - 1);
   defenders[1] = createCreatureStack('spearman', 2, CREATURES.spearman.hp - 2);
-  const result = applyHeroBattleResult(attacker, defender, { winner: 'attacker' }, attackers, defenders, { x: 1, y: 3 });
+  const state = { heroes: [attacker, defender] };
+  const result = applyHeroBattleResult(state, attacker, defender, { winner: 'attacker' }, attackers, defenders, { x: 1, y: 3 }, { x: 2, y: 3 }, 1);
   assert.equal(result.winner, 'attacker');
   assert.deepEqual(attacker.army[0], attackers[0]);
   assert.deepEqual(defender.army, Array(7).fill(null));
-  assert.deepEqual({ x: defender.x, y: defender.y }, { x: 1, y: 3 });
+  assert.deepEqual(state.heroes.map(hero => hero.id), [attacker.id]);
+  assert.deepEqual({ x: attacker.x, y: attacker.y }, { x: 2, y: 3 });
 });
 
 test('hero battle defender victory defeats and retreats the attacking hero', () => {
@@ -179,7 +181,8 @@ test('hero battle defender victory defeats and retreats the attacking hero', () 
   const attackers = Array(7).fill(null);
   const defenders = Array(7).fill(null);
   defenders[2] = createCreatureStack('spearman', 4, CREATURES.spearman.hp - 3);
-  const result = applyHeroBattleResult(attacker, defender, { winner: 'defender' }, attackers, defenders, { x: 1, y: 3 });
+  const state = { heroes: [attacker, defender] };
+  const result = applyHeroBattleResult(state, attacker, defender, { winner: 'defender' }, attackers, defenders, { x: 1, y: 3 });
   assert.equal(result.winner, 'defender');
   assert.deepEqual(attacker.army, Array(7).fill(null));
   assert.deepEqual(defender.army[2], defenders[2]);

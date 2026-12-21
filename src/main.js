@@ -637,6 +637,7 @@ machine
       } else if (quick) {
         const result = runToEnd(battle);
         const survivors = getSurvivingAttackerStacks(battle);
+        const defenderSurvivors = getSurvivingDefenderStacks(battle);
         combatView.showOutcomeScreen(result, survivors, true, defenderSurvivors);
         say(town ? 'Быстрый бой за город завершён.' : 'Быстрый бой завершён.');
       } else {

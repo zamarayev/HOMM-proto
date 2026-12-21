@@ -227,6 +227,24 @@ test('AI pauses its turn for a player town garrison tactical defense and resumes
   assert.deepEqual(aiHero.army, Array(7).fill(null));
 });
 
+test('AI-versus-AI town garrison encounters remain quick battles', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.heroes[0].x = 7;
+  state.heroes[0].y = 3;
+  state.players.push({ id: 2, isAI: true, resources: createResourcePool({ gold: 100 }) });
+  const rivalTown = createTown({ id: 'rival-town', owner: 2, name: 'Rival AI Castle', x: 2, y: 2 });
+  rivalTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns.push(rivalTown);
+
+  const steps = [];
+  await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);
+  assert.equal(steps.includes('ai_town_battle'), false);
+  assert.ok(steps.includes('ai_battle_result'));
+  assert.equal(rivalTown.owner, 1);
+});
+
 test('animated AI encounters resolve as quick battles without exposing a tactical battle step', async () => {
   const state = fixture();
   state.towns[0].x = 7;

@@ -210,6 +210,12 @@ function hud() {
   const c = calendar(state.day), h = hero(), r = player0().resources;
   $('cal').textContent = `День ${c.dayOfWeek} · нед. ${c.week} · мес. ${c.month}`;
   $('mp').textContent = h ? `Ходы: ${h.movementPoints}/${h.movementMax}` : 'Герои игрока: нет';
+  btnHero.disabled = !h;
+  if (selectedContext.type === 'hero') {
+    selectedHeroId = h?.id ?? '';
+    selectedContext = { type: 'hero', id: selectedHeroId };
+    view.setSelection(selectedContext);
+  }
   const resEl = $('res');
   resEl.replaceChildren(...RESOURCE_IDS.map((id) => {
     const item = document.createElement('span');

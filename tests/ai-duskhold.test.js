@@ -46,7 +46,7 @@ test('Duskhold faction dwelling build grants its own weekly recruitment stock', 
   assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
 });
 
-test('animated AI turn yields a tactical battle event and accepts the displayed outcome', async () => {
+test('animated AI turn resolves its battle automatically without a tactical screen event', async () => {
   const town = createTown({ id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 4, y: 4, buildings: { village_hall: true, dwelling_duskguard: true }, dwellings: { duskguard: 0 } });
   const hero = createHero({ id: 'v', name: 'Варгард', owner: 1, x: 1, y: 2 });
   hero.army[0] = createCreatureStack('duskguard', 20, CREATURES.duskguard.hp);
@@ -57,13 +57,12 @@ test('animated AI turn yields a tactical battle event and accepts the displayed 
     heroes: [hero], towns: [town],
     map: { width: 6, height: 6, terrain: Array(36).fill(0), roads: Array(36).fill(false), objects: [monster, { type: 'resource', id: 'gold', x: 3, y: 2, resource: 'gold', amount: 100 }] }
   };
-  let battleEvent = null;
-  const result = await runAiTurnAnimated(state, 1, async event => {
-    if (event.type !== 'ai_battle') return;
-    battleEvent = event;
-    return { winner: 'attacker', survivors: hero.army.map(stack => stack ? { ...stack } : null), losses: { attacker: [], defender: [] }, rounds: 1 };
+  let battleResult = null;
+  const result = await runAiTurnAnimated(state, 1, event => {
+    if (event.type === 'ai_battle_result') battleResult = event.outcome;
   }, 0);
-  assert.ok(battleEvent?.battle);
+  assert.ok(battleResult?.winner);
+  assert.ok(Array.isArray(battleResult.survivors));
   assert.equal(result.battles, 1);
   assert.equal(state.map.objects.some(o => o.id === 'guard'), false);
 });

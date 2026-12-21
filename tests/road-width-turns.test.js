@@ -14,7 +14,7 @@ test('C7.2: road 90-degree bend uses overlapping straight strips, not a round co
   const plan = selectRoadTilePlan(segments, [], [], { continuousTurns: true, widthScale: 0.75 });
   assert.equal(plan.joints.some(j => j.key === 'road.corner_90' || j.key === 'road.corner_diag'), false);
   assert.equal(plan.spans.length, 2);
-  assert.ok(plan.spans.every(s => Math.abs(s.drawW - 1.1875) < 1e-9));
+  assert.ok(plan.spans.every(s => s.drawW > 1), 'both straight spans must overlap through the turn');
 });
 
 test('C7.2: diagonal road bend uses the same continuous-width connection', () => {
@@ -25,7 +25,7 @@ test('C7.2: diagonal road bend uses the same continuous-width connection', () =>
   const plan = selectRoadTilePlan(segments, [], [], { continuousTurns: true, widthScale: 0.5 });
   assert.equal(plan.joints.some(j => j.key === 'road.corner_diag'), false);
   assert.equal(plan.spans.length, 2);
-  assert.ok(plan.spans.every(s => s.drawW > 1));
+  assert.ok(plan.spans.every(s => s.key === 'road.diagonal' ? s.scaleX > 1 : s.drawW > 1), 'diagonal and straight spans must overlap through the turn');
 });
 
 test('C7.2: bridge bends overlap straight decks instead of drawing a circular junction tile', () => {

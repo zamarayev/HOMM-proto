@@ -1076,6 +1076,45 @@ export function computeWaterWaveStrokes(x, y, shoreState, waterDrawn, animTime =
   return strokes;
 }
 
+/**
+ * Детерминированная короткая пена на водной стороне берега.
+ * Кривые ориентированы так, что суша справа; смещение выполняется влево, к воде.
+ * Возвращает null для редких пропусков, чтобы берег не превращался в сплошную белую линию.
+ * @param {number} vx @param {number} vy @param {number} curveIndex @param {any} curve
+ */
+export function computeShoreFoamMark(vx, vy, curveIndex, curve) {
+  if (!curve || !Array.isArray(curve.p0)) return null;
+  const h = tileHash(vx * 61 + curveIndex * 17 + 13, vy * 43 + curveIndex * 29 + 7) >>> 0;
+  if ((h % 5) === 0) return null;
+  const t = 0.24 + (((h >>> 5) & 255) / 255) * 0.52;
+  const u = 1 - t;
+  const p0 = curve.p0;
+  const p1 = curve.p1;
+  const p2 = curve.p2;
+  const p3 = curve.p3;
+  let x, y, dx, dy;
+  if (curve.kind === 'Q') {
+    x = u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0];
+    y = u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1];
+    dx = 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+    dy = 2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+  } else {
+    if (!Array.isArray(p3)) return null;
+    x = u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0];
+    y = u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1];
+    dx = 3*u*u*(p1[0]-p0[0]) + 6*u*t*(p2[0]-p1[0]) + 3*t*t*(p3[0]-p2[0]);
+    dy = 3*u*u*(p1[1]-p0[1]) + 6*u*t*(p2[1]-p1[1]) + 3*t*t*(p3[1]-p2[1]);
+  }
+  const mag = Math.hypot(dx, dy);
+  if (!(mag > 1e-6)) return null;
+  const nx = dy / mag, ny = -dx / mag;
+  const offset = 0.035 + (((h >>> 14) & 7) * 0.004);
+  const half = 0.022 + (((h >>> 18) & 7) * 0.003);
+  const cx = x + nx * offset, cy = y + ny * offset;
+  const tx = dx / mag * half, ty = dy / mag * half;
+  return { x0: cx - tx, y0: cy - ty, x1: cx + tx, y1: cy + ty, alpha: 0.12 + (((h >>> 22) & 7) * 0.012) };
+}
+
 const FEATHER_OFFSET = 0.055;
 const FRINGE_OFFSET = 0.085;
 
@@ -3625,6 +3664,25 @@ export class AdventureView {
     c.strokeStyle = 'rgba(214, 242, 252, 0.24)';
     c.lineWidth = Math.max(0.8, 0.036 * T);
     c.stroke();
+    // Все редкие блики собираются в один Canvas path: число stroke не зависит
+    // от количества видимых береговых вершин и не создаёт десятки отдельных проходов.
+    c.lineCap = 'round';
+    c.lineWidth = Math.max(0.65, 0.018 * T);
+    c.strokeStyle = 'rgba(224, 246, 250, 0.16)';
+    c.beginPath();
+    let hasFoamMarks = false;
+    for (let i = 0; i < activeVertices.length; i++) {
+      const av = activeVertices[i];
+      const bx = av.vx * T - cam.x, by = av.vy * T - cam.y;
+      for (let k = 0; k < av.curves.length; k++) {
+        const mark = computeShoreFoamMark(av.vx, av.vy, k, av.curves[k]);
+        if (!mark) continue;
+        c.moveTo(bx + mark.x0 * T, by + mark.y0 * T);
+        c.lineTo(bx + mark.x1 * T, by + mark.y1 * T);
+        hasFoamMarks = true;
+      }
+    }
+    if (hasFoamMarks) c.stroke();
     c.restore();
   }
 

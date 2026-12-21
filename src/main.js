@@ -893,9 +893,9 @@ $('end').onclick = async () => {
   sfx.play('click');
   processingDay = true;
   try {
+    const aiBattleNotes = [];
     const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
       if (!player?.isAI) return [];
-      const aiBattleNotes = [];
       const result = await runAiTurnAnimated(
         turnState,
         player.id ?? playerIndex,

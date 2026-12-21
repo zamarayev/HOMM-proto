@@ -718,7 +718,7 @@ machine
       const quick = payload?.quick;
       const aiBattle = payload?.aiBattle ?? null;
       const aiTownDefense = payload?.aiTownDefense === true;
-      const aiHeroDefense = payload?.aiBattleKind === 'hero';
+      const aiHeroDefense = payload?.aiHeroDefense === true;
       const heroEncounter = payload?.heroBattle ? activeHeroEncounter : null;
       const townEncounter = payload?.townBattle ? activeTownEncounter : null;
       resetNavTap();
@@ -1007,8 +1007,10 @@ $('end').onclick = async () => {
         async (step) => {
           if (step.type === 'ai_battle') {
             return await new Promise(resolve => {
-              activeAiEncounter = { kind: step.battleKind === 'hero' ? 'hero_defense' : 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
-              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiBattleKind: step.battleKind, aiTownDefense: false });
+              const defendingHero = step.enemyHeroId ? state.heroes.find(candidate => candidate.id === step.enemyHeroId) : null;
+              const aiHeroDefense = step.battleKind === 'hero' && defendingHero?.owner === 0;
+              activeAiEncounter = { kind: aiHeroDefense ? 'hero_defense' : 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiBattleKind: step.battleKind, aiHeroDefense, aiTownDefense: false });
               say('Автоматический тактический бой ИИ: ' + step.name + ' против ' + (step.opponentName ?? 'нейтрального отряда') + '.');
             });
           }

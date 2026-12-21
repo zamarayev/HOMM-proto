@@ -814,7 +814,20 @@ function go() {
     const hostileHero = nextTile && state.heroes.find(other =>
       other.id !== h.id && other.owner !== h.owner && other.x === nextTile.x && other.y === nextTile.y
     );
-    if (i < steps && hostileHero) {
+    if (i < steps && hostileHero && !(hostileHero.army ?? []).some(stack => stack && stack.count > 0)) {
+      // Совместимость со старыми сохранениями: пустой вражеский герой
+      // считается уже разбитым и не должен открывать пустой тактический бой.
+      state.heroes = state.heroes.filter(other => other.id !== hostileHero.id);
+    }
+    if (i < steps && hostileHero && state.heroes.some(other => other.id === hostileHero.id)) {
+      if (!(h.army ?? []).some(stack => stack && stack.count > 0)) {
+        moving = false;
+        view.setHeroMoving(false);
+        setPending(null);
+        save(state);
+        say('У героя нет войск для нападения. Сначала наймите или передайте армию.');
+        return;
+      }
       moving = false;
       view.setHeroMoving(false);
       setPending(null);

@@ -296,3 +296,33 @@ test('AI defeats every hero stationed in a guarded town before fighting its garr
   assert.equal(humanTown.owner, 1);
   assert.deepEqual(humanTown.garrison, Array(7).fill(null));
 });
+
+test('AI attacks a hero stationed in a guarded town and then opens the garrison battle', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  const stationedHero = state.heroes[0];
+  stationedHero.x = 2;
+  stationedHero.y = 2;
+
+  const humanTown = createTown({ id: 'human-town', owner: 0, name: 'Human Castle', x: 2, y: 2 });
+  humanTown.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.towns.push(humanTown);
+
+  let townBattleSeen = false;
+  await runAiTurnAnimated(state, 1, step => {
+    if (step.type !== 'ai_town_battle') return;
+    townBattleSeen = true;
+    assert.equal(step.townId, humanTown.id);
+    return {
+      winner: 'attacker',
+      survivors: getSurvivingAttackerStacks(step.battle),
+      defenderSurvivors: getSurvivingDefenderStacks(step.battle)
+    };
+  }, 0);
+
+  assert.equal(state.heroes.some(hero => hero.id === stationedHero.id), false);
+  assert.equal(townBattleSeen, true);
+  assert.equal(humanTown.owner, 0);
+  assert.equal(humanTown.garrison[0].count, 20);
+});

@@ -43,6 +43,8 @@ export class CombatView {
     this.battle = null;
     this.autoMode = false;
     this.isQuick = false;
+    /** @type {'town-defense' | null} */
+    this.outcomeContext = null;
     /** @type {number | null} */
     this.timer = null;
     this.w = 0;
@@ -213,6 +215,7 @@ export class CombatView {
     this.resultEl.hidden = false;
 
     const won = result.winner === 'attacker';
+    const townDefense = this.outcomeContext === 'town-defense';
     sfx.play(won ? 'victory' : 'defeat');
     const badge = isQuick ? '<span class="result-badge">Быстрый бой</span>' : '';
     let note = `Раундов: ${result.rounds}`;
@@ -229,17 +232,17 @@ export class CombatView {
     this.resultEl.innerHTML = `
       <div class="result-card">
         <div class="result-head">
-          <h2>${won ? 'Победа!' : 'Поражение'}</h2>
+          <h2>${townDefense ? (won ? 'Гарнизон удержал город!' : 'Город захвачен ИИ!') : (won ? 'Победа!' : 'Поражение')}</h2>
           ${badge}
         </div>
         <div class="result-meta">${note}</div>
         <div class="result-cols">
           <div class="result-box">
-            <h3>Потери героя</h3>
+            <h3>${townDefense ? 'Потери гарнизона' : 'Потери героя'}</h3>
             <ul>${renderList(result.losses.attacker, 'attacker')}</ul>
           </div>
           <div class="result-box">
-            <h3>Потери противника</h3>
+            <h3>${townDefense ? 'Потери армии ИИ' : 'Потери противника'}</h3>
             <ul>${renderList(result.losses.defender, 'defender')}</ul>
           </div>
         </div>

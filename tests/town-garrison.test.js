@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createTown, createResourcePool, createCreatureStack, createHero } from '../src/data/types.js';
 import { visitTile, applyTownBattleResult } from '../src/core/adventure.js';
 import { CREATURES } from '../src/data/creatures.js';
+import { createBattle, getSurvivingDefenderStacks } from '../src/core/combat.js';
 import { canRecruit, recruitCreature, transferArmyStack, ensureTownGarrisons } from '../src/core/town.js';
 
 const player = () => ({ resources: createResourcePool({ gold: 100000, wood: 100, ore: 100, mercury: 100, sulfur: 100, crystal: 100, gems: 100 }) });
@@ -132,4 +133,16 @@ test('defender victory preserves town owner and surviving garrison', () => {
   assert.deepEqual(town.garrison, defenders);
   assert.deepEqual(hero.army, Array(7).fill(null));
   assert.deepEqual({ x: hero.x, y: hero.y }, { x: 2, y: 3 });
+});
+
+
+test('town battle returns surviving defender stacks in their original garrison slots', () => {
+  const attackers = Array(7).fill(null);
+  const defenders = Array(7).fill(null);
+  attackers[1] = createCreatureStack('archer', 4, CREATURES.archer.hp);
+  defenders[4] = createCreatureStack('spearman', 6, CREATURES.spearman.hp - 3);
+  const battle = createBattle(attackers, defenders, () => 0.5);
+  const survivors = getSurvivingDefenderStacks(battle);
+  assert.deepEqual(survivors[4], defenders[4]);
+  assert.equal(survivors.filter(Boolean).length, 1);
 });

@@ -5,6 +5,7 @@ import { RESOURCES } from './data/resources.js';
 import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
 import { runAiTurnAnimated } from './core/ai-player.js';
+import { findOwnedHero } from './core/hero-selection.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
 import {
   applyBattleResult,
@@ -141,8 +142,8 @@ function resetNavTap(type) {
 
 const playerHeroes = () => state.heroes.filter(h => h.owner === 0);
 const playerTowns = () => state.towns.filter(t => t.owner === 0);
-const hero = () => playerHeroes().find(h => h.id === selectedHeroId) ?? playerHeroes()[0] ?? null;
-const activeTown = () => playerTowns().find(t => t.id === selectedTownId) ?? playerTowns()[0] ?? state.towns[0];
+const hero = () => findOwnedHero(state.heroes, selectedHeroId, 0);
+const activeTown = () => playerTowns().find(t => t.id === selectedTownId) ?? playerTowns()[0] ?? null;
 const player0 = () => state.players[0];
 function say(t) { $('msg').textContent = t; }
 

@@ -152,7 +152,7 @@ export function applyHeroBattleResult(state, attacker, defender, result, attacke
   }
   attacker.army = Array(7).fill(null);
   defender.army = copyArmy(defenderSurvivors);
-  if (fallbackPos) { attacker.x = fallbackPos.x; attacker.y = fallbackPos.y; }
+  state.heroes = (state.heroes ?? []).filter(hero => hero.id !== attacker.id);
   return { winner: 'defender', victor: defender, defeated: attacker };
 }
 

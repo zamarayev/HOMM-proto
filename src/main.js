@@ -895,6 +895,7 @@ $('end').onclick = async () => {
   try {
     const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
       if (!player?.isAI) return [];
+      const aiBattleNotes = [];
       const result = await runAiTurnAnimated(
         turnState,
         player.id ?? playerIndex,
@@ -904,7 +905,9 @@ $('end').onclick = async () => {
             const won = outcome?.winner === 'attacker';
             const survivors = outcome?.survivors ?? [];
             const survivingCount = survivors.reduce((sum, stack) => sum + (stack?.count ?? 0), 0);
-            say(step.name + ': ' + (won ? 'победа' : 'поражение') + ' в автоматическом бою' + (won ? ' · осталось существ: ' + survivingCount : '') + '.');
+            const note = step.name + ': ' + (won ? 'победа' : 'поражение') + ' в автоматическом бою' + (won ? ' · осталось существ: ' + survivingCount : '') + '.';
+            aiBattleNotes.push(note);
+            say(note);
             return;
           }
           // Follow the AI hero so each movement is visible on the same adventure map.
@@ -926,7 +929,8 @@ $('end').onclick = async () => {
     const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
     const aiEvent = ev.find(e => e.type === 'ai_turn');
     const aiText = aiEvent
-      ? ` ИИ: перемещений ${aiEvent.summary.moved}, боёв ${aiEvent.summary.battles}, захватов ${aiEvent.summary.captured}.`
+      ? ' ИИ: перемещений ' + aiEvent.summary.moved + ', боёв ' + aiEvent.summary.battles + ', захватов ' + aiEvent.summary.captured + '.'
+        + (aiBattleNotes.length ? ' ' + aiBattleNotes.join(' ') : '')
       : '';
     const humanHero = hero();
     if (humanHero) view.centerOn(humanHero.x, humanHero.y);

@@ -159,7 +159,7 @@ test('hostile hero on a town tile triggers hero battle before capture or town en
   assert.equal(town.owner, 1);
 });
 
-test('hero battle victory preserves winner survivors and retreats defeated hero', () => {
+test('hero battle victory preserves winner survivors and removes defeated hero', () => {
   const attacker = createHero({ id: 'attacker', owner: 0, x: 2, y: 3 });
   const defender = createHero({ id: 'defender', owner: 1, x: 2, y: 3 });
   const attackers = Array(7).fill(null);

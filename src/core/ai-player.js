@@ -116,7 +116,14 @@ export async function runAiTurnAnimated(state, playerId, onStep, delayMs = 220) 
   const iterator = runAiTurnSteps(state, playerId);
   let step = iterator.next();
   while (!step.done) {
-    const callbackResult = await onStep?.(step.value);
+    let callbackResult;
+    if (step.value?.type === 'ai_battle') {
+      const outcome = runToEnd(step.value.battle);
+      callbackResult = { ...outcome, survivors: getSurvivingAttackerStacks(step.value.battle) };
+      await onStep?.({ ...step.value, type: 'ai_battle_result', outcome: callbackResult });
+    } else {
+      callbackResult = await onStep?.(step.value);
+    }
     if (delayMs > 0 && step.value?.type !== 'ai_battle') await new Promise(resolve => setTimeout(resolve, delayMs));
     step = iterator.next(callbackResult);
   }

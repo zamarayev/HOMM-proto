@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTown, createResourcePool, createCreatureStack, createHero } from '../src/data/types.js';
-import { visitTile, applyTownBattleResult } from '../src/core/adventure.js';
+import { visitTile, applyHeroBattleResult, applyTownBattleResult } from '../src/core/adventure.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { createBattle, getSurvivingDefenderStacks } from '../src/core/combat.js';
 import { canRecruit, recruitCreature, transferArmyStack, ensureTownGarrisons } from '../src/core/town.js';
@@ -145,4 +145,43 @@ test('town battle returns surviving defender stacks in their original garrison s
   const survivors = getSurvivingDefenderStacks(battle);
   assert.deepEqual(survivors[4], defenders[4]);
   assert.equal(survivors.filter(Boolean).length, 1);
+});
+
+
+test('hostile hero on a town tile triggers hero battle before capture or town entry', () => {
+  const town = createTown({ id: 'enemy-town', name: 'Enemy Castle', owner: 1, x: 2, y: 3 });
+  const attacker = createHero({ id: 'attacker', name: 'Attacker', owner: 0, x: 2, y: 3 });
+  const defender = createHero({ id: 'defender', name: 'Defender', owner: 1, x: 2, y: 3 });
+  const state = { players: [{ id: 0 }, { id: 1 }], towns: [town], heroes: [attacker, defender], map: { objects: [] } };
+  const events = visitTile(state, attacker);
+  assert.deepEqual(events.map(event => event.type), ['hero_encounter']);
+  assert.equal(events[0].enemyHeroId, defender.id);
+  assert.equal(town.owner, 1);
+});
+
+test('hero battle victory preserves winner survivors and retreats defeated hero', () => {
+  const attacker = createHero({ id: 'attacker', owner: 0, x: 2, y: 3 });
+  const defender = createHero({ id: 'defender', owner: 1, x: 2, y: 3 });
+  const attackers = Array(7).fill(null);
+  const defenders = Array(7).fill(null);
+  attackers[0] = createCreatureStack('archer', 3, CREATURES.archer.hp - 1);
+  defenders[1] = createCreatureStack('spearman', 2, CREATURES.spearman.hp - 2);
+  const result = applyHeroBattleResult(attacker, defender, { winner: 'attacker' }, attackers, defenders, { x: 1, y: 3 });
+  assert.equal(result.winner, 'attacker');
+  assert.deepEqual(attacker.army[0], attackers[0]);
+  assert.deepEqual(defender.army, Array(7).fill(null));
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: 1, y: 3 });
+});
+
+test('hero battle defender victory defeats and retreats the attacking hero', () => {
+  const attacker = createHero({ id: 'attacker', owner: 0, x: 2, y: 3 });
+  const defender = createHero({ id: 'defender', owner: 1, x: 2, y: 3 });
+  const attackers = Array(7).fill(null);
+  const defenders = Array(7).fill(null);
+  defenders[2] = createCreatureStack('spearman', 4, CREATURES.spearman.hp - 3);
+  const result = applyHeroBattleResult(attacker, defender, { winner: 'defender' }, attackers, defenders, { x: 1, y: 3 });
+  assert.equal(result.winner, 'defender');
+  assert.deepEqual(attacker.army, Array(7).fill(null));
+  assert.deepEqual(defender.army[2], defenders[2]);
+  assert.deepEqual({ x: attacker.x, y: attacker.y }, { x: 1, y: 3 });
 });

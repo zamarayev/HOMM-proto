@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runAiTurn } from '../src/core/ai-player.js';
+import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 
@@ -160,4 +160,19 @@ test('new demo factions have distinct player and AI hero identities', () => {
   assert.equal(v.name, 'Варгард');
   assert.equal(v.owner, 1);
   assert.notDeepEqual({ x: n.x, y: n.y }, { x: v.x, y: v.y });
+});
+
+
+test('animated AI encounters resolve as quick battles without exposing a tactical battle step', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'monster', id: 'auto-guard', x: 2, y: 2, creatureId: 'spearman', count: 1 });
+  const steps = [];
+  const result = await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);
+  assert.equal(result.battles, 1);
+  assert.ok(steps.includes('ai_battle_result'));
+  assert.equal(steps.includes('ai_battle'), false);
+  assert.equal(state.map.objects.some(o => o.id === 'auto-guard'), false);
+  assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
 });

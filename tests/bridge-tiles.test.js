@@ -53,6 +53,7 @@ function makeRecordingCtx({ throwOnDrawFrame = false } = {}) {
     rotate(a) { transforms++; ops.push(['rotate', a]); },
     scale(sx, sy) { transforms++; ops.push(['scale', sx, sy]); },
     beginPath() { path = []; },
+    closePath() {},
     moveTo(x, y) { path.push(['M', x, y]); },
     lineTo(x, y) { path.push(['L', x, y]); },
     arc(x, y, r) { path.push(['A', x, y, r]); },

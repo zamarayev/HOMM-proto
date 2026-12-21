@@ -285,7 +285,8 @@ test('3.3C4-6. Баланс save/restore при ошибке внутри Canvas
     lineCap: '', lineJoin: '', strokeStyle: '', fillStyle: '', lineWidth: 0,
     save() { depth++; }, restore() { depth--; },
     translate() {}, rotate() {},
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, strokeRect() {},
+    beginPath() {},
+    closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, strokeRect() {},
     arc() {}, fill() {}
   };
   AdventureView.prototype.drawRoads.call(null, ctxOk, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });

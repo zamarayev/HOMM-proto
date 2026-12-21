@@ -39,6 +39,7 @@ function makeRecordingCtx() {
     translate() { transforms++; },
     rotate() { transforms++; },
     beginPath() { path = []; },
+    closePath() {},
     moveTo(x, y) { path.push({ op: 'moveTo', x, y }); },
     lineTo(x, y) { path.push({ op: 'lineTo', x, y }); },
     arc(x, y, r, a0, a1) {

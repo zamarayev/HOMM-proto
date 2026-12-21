@@ -37,6 +37,7 @@ function makeRecordingCtx() {
     rotate() {},
     scale() {},
     beginPath() {},
+    closePath() {},
     moveTo() {},
     lineTo() {},
     arc(x, y, r) { arcs.push({ x, y, r, fillStyle: ctx.fillStyle }); },

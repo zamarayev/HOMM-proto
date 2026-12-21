@@ -264,12 +264,12 @@ test('AI-versus-AI town garrison encounters remain quick battles', async () => {
     if (step.type === 'ai_battle') return resolveAiBattle(step);
   }, 0);
   assert.equal(steps.includes('ai_town_battle'), false);
-  assert.ok(steps.includes('ai_battle'));
-  assert.ok(steps.includes('ai_battle_result'));
+  assert.equal(steps.includes('ai_battle'), false, 'AI-vs-AI town combat must not open a tactical screen');
+  assert.ok(steps.includes('ai_battle_result'), 'the automatic battle result is still recorded');
   assert.equal(rivalTown.owner, 1);
 });
 
-test('animated AI neutral encounters expose a tactical battle step', async () => {
+test('animated AI neutral encounters resolve automatically without a tactical battle step', async () => {
   const state = fixture();
   state.towns[0].x = 7;
   state.towns[0].y = 4;
@@ -281,9 +281,45 @@ test('animated AI neutral encounters expose a tactical battle step', async () =>
   }, 0);
   assert.equal(result.battles, 1);
   assert.ok(steps.includes('ai_battle_result'));
-  assert.ok(steps.includes('ai_battle'));
+  assert.equal(steps.includes('ai_battle'), false, 'neutral combat must not open a tactical screen');
   assert.equal(state.map.objects.some(o => o.id === 'auto-guard'), false);
   assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
+});
+
+test('animated AI hero encounter against a player hero yields a tactical battle for player control', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  const humanHero = state.heroes[0];
+  humanHero.x = 2;
+  humanHero.y = 2;
+  humanHero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+
+  const steps = [];
+  await runAiTurnAnimated(state, 1, step => {
+    steps.push(step.type);
+    if (step.type === 'ai_battle' && step.battleKind === 'hero') {
+      assert.equal(step.enemyHeroId, humanHero.id);
+      return resolveAiBattle(step);
+    }
+  }, 0);
+  assert.ok(steps.includes('ai_battle'), 'player-owned hero defense must be tactical');
+});
+
+test('animated AI hero encounter against another AI hero resolves automatically', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.players.push({ id: 2, isAI: true, resources: createResourcePool({ gold: 100 }) });
+  const rivalHero = createHero({ id: 'rival-ai-hero', owner: 2, name: 'Rival AI', x: 2, y: 2, attack: 1, defense: 1 });
+  rivalHero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(rivalHero);
+
+  const steps = [];
+  await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);
+  assert.equal(steps.includes('ai_battle'), false, 'AI-vs-AI hero combat must not open a tactical screen');
+  assert.ok(steps.includes('ai_battle_result'));
+  assert.equal(state.heroes.some(hero => hero.id === rivalHero.id), false);
 });
 
 test('AI defeats every hero stationed in a guarded town before fighting its garrison', async () => {

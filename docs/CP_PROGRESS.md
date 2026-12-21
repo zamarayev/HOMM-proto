@@ -903,3 +903,13 @@
 - Updated the guarded-town AI regression to supply an explicit tactical result; AI-vs-AI town battles remain quick.
 - Added a regression proving that a missing tactical result rejects the AI turn while preserving player town ownership and all garrison troops.
 - Validation: pending GitHub Actions. No merge, deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic experiment — tactical AI battles
+
+- **Status:** `IN_PROGRESS` — temporary diagnostic change on `fix/p0-6-5-hero-town-lifecycle`.
+- Animated AI turns now yield AI-vs-AI, AI-vs-neutral and AI hero encounters to the existing tactical combat screen instead of resolving them immediately with `runToEnd()`.
+- AI-vs-AI and AI-vs-neutral tactical screens run in automatic mode; player-owned town garrison defense remains player-controlled.
+- The synchronous compatibility wrapper retains quick resolution for isolated deterministic tests; the live end-day flow uses the animated tactical path.
+- Purpose: determine whether the reported town capture defect depends on quick battle resolution. This is a temporary diagnostic experiment, not a final combat-design decision.
+- Validation and browser/mobile acceptance: pending. No merge, production deployment, save-format, map-generation or protected movement changes.

@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
-import { getSurvivingAttackerStacks, getSurvivingDefenderStacks } from '../src/core/combat.js';
+import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
+
+function resolveAiBattle(step) {
+  const outcome = runToEnd(step.battle);
+  return {
+    ...outcome,
+    survivors: getSurvivingAttackerStacks(step.battle),
+    defenderSurvivors: getSurvivingDefenderStacks(step.battle)
+  };
+}
 
 function fixture() {
   const map = createTileMap(8, 5, 0);
@@ -189,6 +198,7 @@ test('AI attacks a guarded enemy town and captures it after winning the tactical
   const seen = [];
   const result = await runAiTurnAnimated(state, 1, step => {
     seen.push(step.type);
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type !== 'ai_town_battle') return;
     return {
       winner: 'defender',
@@ -249,22 +259,29 @@ test('AI-versus-AI town garrison encounters remain quick battles', async () => {
   state.towns.push(rivalTown);
 
   const steps = [];
-  await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);
+  await runAiTurnAnimated(state, 1, step => {
+    steps.push(step.type);
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
+  }, 0);
   assert.equal(steps.includes('ai_town_battle'), false);
+  assert.ok(steps.includes('ai_battle'));
   assert.ok(steps.includes('ai_battle_result'));
   assert.equal(rivalTown.owner, 1);
 });
 
-test('animated AI encounters resolve as quick battles without exposing a tactical battle step', async () => {
+test('animated AI neutral encounters expose a tactical battle step', async () => {
   const state = fixture();
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   state.map.objects.push({ type: 'monster', id: 'auto-guard', x: 2, y: 2, creatureId: 'spearman', count: 1 });
   const steps = [];
-  const result = await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);
+  const result = await runAiTurnAnimated(state, 1, step => {
+    steps.push(step.type);
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
+  }, 0);
   assert.equal(result.battles, 1);
   assert.ok(steps.includes('ai_battle_result'));
-  assert.equal(steps.includes('ai_battle'), false);
+  assert.ok(steps.includes('ai_battle'));
   assert.equal(state.map.objects.some(o => o.id === 'auto-guard'), false);
   assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
 });
@@ -288,6 +305,7 @@ test('AI defeats every hero stationed in a guarded town before fighting its garr
   const seen = [];
   await runAiTurnAnimated(state, 1, step => {
     seen.push(step.type + (step.battleKind ? ':' + step.battleKind : ''));
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, humanTown.id);
       // The garrison is the tactical attacker; the AI hero is the defender.
@@ -332,6 +350,7 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   const seen = [];
   await runAiTurnAnimated(state, 1, step => {
     seen.push(step.type + (step.battleKind ? ':' + step.battleKind : ''));
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, capturedTown.id);
       // The garrison is the tactical attacker; it defeats the invading AI hero.
@@ -364,6 +383,7 @@ test('AI attacks a hero stationed in a guarded town and then opens the garrison 
 
   let townBattleSeen = false;
   await runAiTurnAnimated(state, 1, step => {
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type !== 'ai_town_battle') return;
     townBattleSeen = true;
     assert.equal(step.townId, humanTown.id);

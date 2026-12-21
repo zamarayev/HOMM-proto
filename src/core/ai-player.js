@@ -17,7 +17,7 @@ import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } f
  * @param {number} playerId
  * @returns {{playerId:number, built:string[], recruited:string[], moved:number, captured:number, battles:number, losses:number}}
  */
-function* runAiTurnSteps(state, playerId) {
+function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
   if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
@@ -96,9 +96,15 @@ function* runAiTurnSteps(state, playerId) {
             attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
             defenderAttack: enemyHero.attack ?? 0, defenderDefense: enemyHero.defense ?? 0
           });
-          const outcome = runToEnd(battle);
-          const attackers = getSurvivingAttackerStacks(battle);
-          const defenders = getSurvivingDefenderStacks(battle);
+          let outcome;
+          if (tacticalBattles) {
+            outcome = yield { type: 'ai_battle', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, battle, prevPos: prev };
+            if (!outcome?.winner) throw new Error('AI hero battle requires a tactical result.');
+          } else {
+            outcome = runToEnd(battle);
+          }
+          const attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
+          const defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           summary.losses += countLosses(h.army, attackers);
           applyHeroBattleResult(state, h, enemyHero, outcome, attackers, defenders, prev);
           yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
@@ -118,9 +124,18 @@ function* runAiTurnSteps(state, playerId) {
               attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
               defenderAttack: nextEnemyHero.attack ?? 0, defenderDefense: nextEnemyHero.defense ?? 0
             });
-            const followUpOutcome = runToEnd(followUpBattle);
-            const followUpAttackers = getSurvivingAttackerStacks(followUpBattle);
-            const followUpDefenders = getSurvivingDefenderStacks(followUpBattle);
+            let followUpOutcome;
+            if (tacticalBattles) {
+              followUpOutcome = yield {
+                type: 'ai_battle', battleKind: 'hero', heroId: h.id, name: h.name,
+                opponentName: nextEnemyHero.name, battle: followUpBattle, prevPos: prev
+              };
+              if (!followUpOutcome?.winner) throw new Error('AI follow-up hero battle requires a tactical result.');
+            } else {
+              followUpOutcome = runToEnd(followUpBattle);
+            }
+            const followUpAttackers = followUpOutcome.survivors ?? getSurvivingAttackerStacks(followUpBattle);
+            const followUpDefenders = followUpOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(followUpBattle);
             summary.losses += countLosses(h.army, followUpAttackers);
             applyHeroBattleResult(state, h, nextEnemyHero, followUpOutcome, followUpAttackers, followUpDefenders, prev);
             yield {
@@ -169,6 +184,14 @@ function* runAiTurnSteps(state, playerId) {
                   survivors: townAttackers,
                   defenderSurvivors: townDefenders
                 };
+              } else if (tacticalBattles) {
+                townOutcome = yield {
+                  type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,
+                  name: h.name, opponentName: town.name, battle: townBattle, prevPos: prev
+                };
+                if (!townOutcome?.winner) throw new Error('AI town battle requires a tactical result.');
+                townAttackers = townOutcome.survivors ?? getSurvivingAttackerStacks(townBattle);
+                townDefenders = townOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
               } else {
                 townOutcome = runToEnd(townBattle);
                 townAttackers = getSurvivingAttackerStacks(townBattle);
@@ -221,6 +244,14 @@ function* runAiTurnSteps(state, playerId) {
               survivors: attackers,
               defenderSurvivors: defenders
             };
+          } else if (tacticalBattles) {
+            outcome = yield {
+              type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,
+              name: h.name, opponentName: town.name, battle, prevPos: prev
+            };
+            if (!outcome?.winner) throw new Error('AI town battle requires a tactical result.');
+            attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
+            defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           } else {
             outcome = runToEnd(battle);
             attackers = getSurvivingAttackerStacks(battle);
@@ -260,18 +291,13 @@ export function runAiTurn(state, playerId) {
  * @returns {Promise<any>}
  */
 export async function runAiTurnAnimated(state, playerId, onStep, delayMs = 220) {
-  const iterator = runAiTurnSteps(state, playerId);
+  const iterator = runAiTurnSteps(state, playerId, true);
   let step = iterator.next();
   while (!step.done) {
-    let callbackResult;
-    if (step.value?.type === 'ai_battle') {
-      const outcome = runToEnd(step.value.battle);
-      callbackResult = { ...outcome, survivors: getSurvivingAttackerStacks(step.value.battle) };
-      await onStep?.({ ...step.value, type: 'ai_battle_result', outcome: callbackResult });
-    } else {
-      callbackResult = await onStep?.(step.value);
+    const callbackResult = await onStep?.(step.value);
+    if (delayMs > 0 && step.value?.type !== 'ai_battle' && step.value?.type !== 'ai_town_battle') {
+      await new Promise(resolve => setTimeout(resolve, delayMs));
     }
-    if (delayMs > 0 && step.value?.type !== 'ai_battle') await new Promise(resolve => setTimeout(resolve, delayMs));
     step = iterator.next(callbackResult);
   }
   return step.value;

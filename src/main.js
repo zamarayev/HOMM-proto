@@ -997,6 +997,13 @@ $('end').onclick = async () => {
         turnState,
         player.id ?? playerIndex,
         async (step) => {
+          if (step.type === 'ai_battle') {
+            return await new Promise(resolve => {
+              activeAiEncounter = { kind: 'auto_battle', heroId: step.heroId, townId: step.townId, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle, aiTownDefense: false });
+              say('Автоматический тактический бой ИИ: ' + step.name + ' против ' + (step.opponentName ?? 'нейтрального отряда') + '.');
+            });
+          }
           if (step.type === 'ai_town_battle') {
             return await new Promise(resolve => {
               activeAiEncounter = { kind: 'town_defense', heroId: step.heroId, townId: step.townId, resolve };

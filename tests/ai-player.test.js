@@ -179,14 +179,24 @@ test('AI attacks an enemy hero and resolves the encounter as a quick battle', ()
   assert.ok(survivingAiHero?.army.some(stack => stack && stack.count > 0));
 });
 
-test('AI attacks a guarded enemy town and captures it after winning', () => {
+test('AI attacks a guarded enemy town and captures it after winning the tactical battle', async () => {
   const state = fixture();
   state.towns[0].x = 7; state.towns[0].y = 4;
   state.heroes[0].x = 6; state.heroes[0].y = 4;
   const enemyTown = createTown({ id: 'human-town', owner: 0, name: 'Human Castle', x: 2, y: 2 });
   enemyTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.towns.push(enemyTown);
-  const result = runAiTurn(state, 1);
+  const seen = [];
+  const result = await runAiTurnAnimated(state, 1, step => {
+    seen.push(step.type);
+    if (step.type !== 'ai_town_battle') return;
+    return {
+      winner: 'defender',
+      survivors: getSurvivingAttackerStacks(step.battle),
+      defenderSurvivors: getSurvivingDefenderStacks(step.battle)
+    };
+  }, 0);
+  assert.ok(seen.includes('ai_town_battle'));
   assert.ok(result.battles >= 1);
   assert.equal(enemyTown.owner, 1);
   assert.deepEqual(enemyTown.garrison, Array(7).fill(null));
@@ -368,4 +378,23 @@ test('AI attacks a hero stationed in a guarded town and then opens the garrison 
   assert.equal(townBattleSeen, true);
   assert.equal(humanTown.owner, 0);
   assert.equal(humanTown.garrison[0].count, 20);
+});
+
+
+test('AI refuses to auto-resolve a player-owned town battle when the tactical handler returns no result', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.heroes[0].x = 7;
+  state.heroes[0].y = 3;
+  const humanTown = createTown({ id: 'human-town-no-result', owner: 0, name: 'Protected Castle', x: 2, y: 2 });
+  humanTown.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.towns.push(humanTown);
+
+  await assert.rejects(
+    runAiTurnAnimated(state, 1, () => undefined, 0),
+    /requires a tactical garrison battle result; refusing automatic resolution/
+  );
+  assert.equal(humanTown.owner, 0, 'missing UI result must never transfer town ownership');
+  assert.equal(humanTown.garrison[0].count, 20, 'missing UI result must preserve the garrison');
 });

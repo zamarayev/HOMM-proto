@@ -821,3 +821,14 @@
 - No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` changes. Enemy-hero combat remains outside this package.
 - Added route regression test; full CI pending. Browser/mobile acceptance pending.
 - `main` unchanged; PR #20 Draft; no Vercel deployment.
+
+## Package P0.6 — AI Quick Battles & Hostile Hero Encounters
+- Status: `IN_PROGRESS` — implementation committed locally to `release/2026-12-21-mainline`; automated validation and browser review pending.
+- AI neutral battles are resolved through the existing deterministic quick-combat engine. No tactical combat screen is opened during the AI turn; a concise result and surviving army count are retained in the end-turn summary.
+- Entering a tile occupied by an enemy hero now emits a dedicated `hero_encounter` event before resource pickup, town capture, or town entry.
+- Player-versus-AI hero encounters use the existing tactical combat screen. Winner survivors are preserved; the defeated hero loses the army and retreats to the attacker's previous tile.
+- If the player defeats a hero occupying a town, normal town-garrison encounter/capture processing continues immediately after the hero battle.
+- Town management and garrison transfer callbacks reject non-player towns and block transfers while an enemy hero occupies the town. The town screen hides the friendly hero army panel while a hostile hero is present.
+- Regression tests added for AI quick battle flow, hostile hero detection before capture, and both hero battle outcomes.
+- `SAVE_VERSION`, map generation, movement costs, and town garrison format remain unchanged.
+- Production deployment is not authorized by this package. Full CI and owner browser/mobile acceptance remain required.

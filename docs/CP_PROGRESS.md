@@ -887,3 +887,10 @@
 - **Validation:** GitHub Actions run `50864017247` on HEAD `f7c16e0bb0d0f4a0a6cdfc297457730587189cb3`: **223/223 tests PASS, lint PASS, build PASS**. Browser/mobile acceptance pending.
 - **Protected scope:** no changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat engine, Vercel settings or production deployment.
 - **Publication:** `main` unchanged; no PR, merge or Vercel deployment.
+
+### P0.6.5 follow-up — exact split-army town-defense regression
+
+- Added a focused regression test for the reported sequence: the player captures a town, splits 20 spearmen into 10 with the hero and 10 in the town garrison, the AI defeats the stationed hero, and the surviving garrison must receive a separate tactical town battle.
+- The test verifies that the town remains player-owned and surviving garrison troops remain in place when the garrison wins.
+- Validation: pending GitHub Actions. No gameplay implementation changed in this follow-up yet.
+- Publication/deployment: unchanged; no merge and no Vercel deployment.

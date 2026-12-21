@@ -302,7 +302,7 @@ const combatView = new CombatView(combatEl, {
       save(state);
       machine.transition(MODES.ADVENTURE_MAP);
       if (encounter.kind === 'town_defense') {
-        say(outcome.winner === 'attacker'
+        say(outcome.winner === 'defender'
           ? 'Гарнизон удержал город. Вражеский герой отступил.'
           : 'Гарнизон разбит. Вражеский герой захватил город.');
       } else {
@@ -741,7 +741,7 @@ machine
           : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
       if (aiBattle) {
         combatView.outcomeContext = aiTownDefense ? 'town-defense' : null;
-        combatView.startManual(battle);
+        combatView.startManual(battle, { playerSide: aiTownDefense ? 'defender' : 'attacker' });
         combatView.autoMode = !aiTownDefense;
         combatView.updateControls();
         if (aiTownDefense) {

@@ -183,13 +183,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               summary.battles++;
               const townSeed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
               const playerOwnedTown = town.owner === 0;
-              const townBattle = playerOwnedTown
-                ? createBattle(town.garrison ?? [], h.army, createSeededRng(townSeed), {
-                  defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
-                })
-                : createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
-                  attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-                });
+              // The invading AI hero is the attacker; the town garrison is the defender.
+              const townBattle = createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
+                attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+              });
               let townOutcome;
               let townAttackers;
               let townDefenders;
@@ -201,15 +198,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
                 if (!tacticalOutcome?.winner) {
                   throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
                 }
-                const raw = tacticalOutcome;
-                townAttackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
-                townDefenders = raw.survivors ?? getSurvivingAttackerStacks(townBattle);
-                townOutcome = {
-                  ...raw,
-                  winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
-                  survivors: townAttackers,
-                  defenderSurvivors: townDefenders
-                };
+                townOutcome = tacticalOutcome;
+                townAttackers = townOutcome.survivors ?? getSurvivingAttackerStacks(townBattle);
+                townDefenders = townOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
               } else if (tacticalBattles) {
                 townOutcome = yield {
                   type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,
@@ -254,15 +245,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           summary.battles++;
           const seed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
           const playerOwnedTown = town.owner === 0;
-          const battle = playerOwnedTown
-            // The town garrison is the player-controlled side (attacker in the
-            // tactical UI); the AI hero is the automatically controlled defender.
-            ? createBattle(town.garrison ?? [], h.army, createSeededRng(seed), {
-              defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
-            })
-            : createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
-              attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-            });
+          // The AI hero always attacks; the town garrison always defends.
+          // CombatView explicitly gives the defender side to the human player.
+          const battle = createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
+            attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+          });
           let outcome;
           let attackers;
           let defenders;
@@ -274,17 +261,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             if (!tacticalOutcome?.winner) {
               throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
             }
-            const raw = tacticalOutcome;
-            // Convert the inverted tactical sides back to game semantics:
-            // attacker = AI hero, defender = town garrison.
-            attackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
-            defenders = raw.survivors ?? getSurvivingAttackerStacks(battle);
-            outcome = {
-              ...raw,
-              winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
-              survivors: attackers,
-              defenderSurvivors: defenders
-            };
+            outcome = tacticalOutcome;
+            attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
+            defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           } else if (tacticalBattles) {
             outcome = yield {
               type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,

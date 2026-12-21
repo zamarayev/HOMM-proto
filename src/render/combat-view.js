@@ -217,7 +217,7 @@ export class CombatView {
     this.barEl.hidden = true;
     this.resultEl.hidden = false;
 
-    const won = result.winner === this.playerSide;
+    const won = result.winner === (isQuick ? 'attacker' : this.playerSide);
     const townDefense = this.outcomeContext === 'town-defense';
     sfx.play(won ? 'victory' : 'defeat');
     const badge = isQuick ? '<span class="result-badge">Быстрый бой</span>' : '';

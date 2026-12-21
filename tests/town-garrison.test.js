@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTown, createResourcePool, createCreatureStack } from '../src/data/types.js';
+import { createTown, createResourcePool, createCreatureStack, createHero } from '../src/data/types.js';
+import { visitTile, applyTownBattleResult } from '../src/core/adventure.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { canRecruit, recruitCreature, transferArmyStack, ensureTownGarrisons } from '../src/core/town.js';
 
@@ -82,4 +83,53 @@ test('transfer refuses an eighth different stack when all seven slots are occupi
   const result = transferArmyStack(source, target, 0, 3);
   assert.equal(result.ok, false);
   assert.equal(source[0].count, 3);
+});
+
+
+test('hostile town with a living garrison triggers battle and keeps its owner', () => {
+  const town = createTown({ id: 'enemy', name: 'Enemy Castle', owner: 1, x: 2, y: 3 });
+  town.garrison[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  const hero = createHero({ id: 'attacker', name: 'Attacker', owner: 0, x: 2, y: 3 });
+  const state = { players: [{ id: 0 }, { id: 1 }], towns: [town], map: { objects: [] } };
+  const events = visitTile(state, hero);
+  assert.ok(events.some(e => e.type === 'town_encounter' && e.townId === town.id));
+  assert.equal(events.some(e => e.type === 'enter_town'), false);
+  assert.equal(town.owner, 1);
+});
+
+test('hostile town with an empty garrison is captured immediately', () => {
+  const town = createTown({ id: 'empty', name: 'Empty Castle', owner: 1, x: 2, y: 3 });
+  const hero = createHero({ id: 'attacker', name: 'Attacker', owner: 0, x: 2, y: 3 });
+  const state = { players: [{ id: 0 }, { id: 1 }], towns: [town], map: { objects: [] } };
+  const events = visitTile(state, hero);
+  assert.equal(town.owner, 0);
+  assert.ok(events.some(e => e.type === 'capture_town'));
+  assert.ok(events.some(e => e.type === 'enter_town'));
+});
+
+test('attacker victory captures town and clears defeated garrison', () => {
+  const town = createTown({ id: 'enemy', name: 'Enemy Castle', owner: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 4, CREATURES.spearman.hp);
+  const hero = createHero({ id: 'attacker', name: 'Attacker', owner: 0 });
+  const survivors = Array(7).fill(null);
+  survivors[0] = createCreatureStack('archer', 2, CREATURES.archer.hp - 1);
+  const result = applyTownBattleResult({}, hero, town, { winner: 'attacker' }, survivors, Array(7).fill(null), { x: 1, y: 1 });
+  assert.equal(result.captured, true);
+  assert.equal(town.owner, 0);
+  assert.deepEqual(town.garrison, Array(7).fill(null));
+  assert.deepEqual(hero.army, survivors);
+});
+
+test('defender victory preserves town owner and surviving garrison', () => {
+  const town = createTown({ id: 'enemy', name: 'Enemy Castle', owner: 1 });
+  const hero = createHero({ id: 'attacker', name: 'Attacker', owner: 0, x: 3, y: 3 });
+  hero.army[0] = createCreatureStack('archer', 2, CREATURES.archer.hp);
+  const defenders = Array(7).fill(null);
+  defenders[2] = createCreatureStack('spearman', 3, CREATURES.spearman.hp - 2);
+  const result = applyTownBattleResult({}, hero, town, { winner: 'defender' }, Array(7).fill(null), defenders, { x: 2, y: 3 });
+  assert.equal(result.captured, false);
+  assert.equal(town.owner, 1);
+  assert.deepEqual(town.garrison, defenders);
+  assert.deepEqual(hero.army, Array(7).fill(null));
+  assert.deepEqual({ x: hero.x, y: hero.y }, { x: 2, y: 3 });
 });

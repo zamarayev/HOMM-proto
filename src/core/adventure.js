@@ -93,11 +93,18 @@ export function visitTile(state, hero) {
 
   const town = findTownAt(state, hero.x, hero.y);
   if (town) {
-    if (town.owner !== hero.owner) {
-      town.owner = hero.owner;
-      events.push({ type: 'capture_town', townId: town.id, owner: hero.owner, x: hero.x, y: hero.y });
+    const guarded = town.owner !== hero.owner
+      && Array.isArray(town.garrison)
+      && town.garrison.some(stack => stack && stack.count > 0);
+    if (guarded) {
+      events.push({ type: 'town_encounter', townId: town.id, x: hero.x, y: hero.y });
+    } else {
+      if (town.owner !== hero.owner) {
+        town.owner = hero.owner;
+        events.push({ type: 'capture_town', townId: town.id, owner: hero.owner, x: hero.x, y: hero.y });
+      }
+      events.push({ type: 'enter_town', townId: town.id, x: hero.x, y: hero.y });
     }
-    events.push({ type: 'enter_town', townId: town.id, x: hero.x, y: hero.y });
   }
 
   return events;
@@ -188,4 +195,30 @@ export async function endDayCycleAnimated(state, endTurn, processPlayerTurn = nu
     }
   }
   throw new Error('endDayCycleAnimated: turn cycle did not return to player 0 within the player limit');
+}
+
+
+/**
+ * Применяет исход боя за город. Победа атакующего захватывает город;
+ * победа защитника сохраняет владельца и выживший гарнизон.
+ * @param {any} state
+ * @param {import('../data/types.js').Hero} hero
+ * @param {import('../data/types.js').Town} town
+ * @param {{winner:'attacker'|'defender'}} result
+ * @param {(import('../data/types.js').CreatureStack|null)[]} attackerSurvivors
+ * @param {(import('../data/types.js').CreatureStack|null)[]} defenderSurvivors
+ * @param {{x:number,y:number}} fallbackPos
+ */
+export function applyTownBattleResult(state, hero, town, result, attackerSurvivors, defenderSurvivors, fallbackPos) {
+  if (result.winner === 'attacker') {
+    hero.army = Array.from({ length: 7 }, (_, i) => attackerSurvivors?.[i] ?? null);
+    town.owner = hero.owner;
+    town.garrison = Array(7).fill(null);
+    return { captured: true, owner: town.owner };
+  }
+  hero.army = Array(7).fill(null);
+  hero.x = fallbackPos.x;
+  hero.y = fallbackPos.y;
+  town.garrison = Array.from({ length: 7 }, (_, i) => defenderSurvivors?.[i] ?? null);
+  return { captured: false, owner: town.owner };
 }

@@ -338,6 +338,18 @@ export function getSurvivingAttackerStacks(battle) {
   return army;
 }
 
+/** Возвращает выжившие стеки стороны защитника, сохраняя исходные слоты гарнизона. */
+export function getSurvivingDefenderStacks(battle) {
+  /** @type {(import('../data/types.js').CreatureStack | null)[]} */
+  const army = Array(7).fill(null);
+  for (const u of battle.units) {
+    if (u.side === 'defender' && u.count > 0 && u.slot >= 0 && u.slot < 7) {
+      army[u.slot] = { creatureId: u.creatureId, count: u.count, topHp: u.topHp };
+    }
+  }
+  return army;
+}
+
 /**
  * Выполняет одно действие активного стека и продвигает очередь ходов.
  * @param {ReturnType<typeof createBattle>} battle

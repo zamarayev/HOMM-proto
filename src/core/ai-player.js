@@ -72,9 +72,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           defenderAttack: def.attack,
           defenderDefense: def.defense
         });
-        const animatedOutcome = yield { type: 'ai_battle', heroId: h.id, name: h.name, monster, battle, prevPos: prev };
-        const result = animatedOutcome?.winner ? animatedOutcome : runToEnd(battle);
-        const survivors = animatedOutcome?.survivors ?? getSurvivingAttackerStacks(battle);
+        // Neutral encounters remain deterministic quick battles during animated AI turns.
+        const result = runToEnd(battle);
+        const survivors = getSurvivingAttackerStacks(battle);
         summary.losses += countLosses(h.army, survivors);
         applyBattleResult(state, h, monster, result, survivors, prev);
         yield { type: 'ai_battle_result', battleKind: 'neutral', heroId: h.id, name: h.name, opponentName: monster.creatureId, outcome: result, survivors };
@@ -98,9 +98,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             defenderAttack: enemyHero.attack ?? 0, defenderDefense: enemyHero.defense ?? 0
           });
           let outcome;
-          if (tacticalBattles) {
+          if (tacticalBattles && enemyHero.owner === 0) {
             outcome = yield { type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: enemyHero.id, name: h.name, opponentName: enemyHero.name, battle, prevPos: prev };
-            if (!outcome?.winner) throw new Error('AI hero battle requires a tactical result.');
+            if (!outcome?.winner) throw new Error('Player-owned hero defense requires a tactical result.');
           } else {
             outcome = runToEnd(battle);
           }
@@ -151,12 +151,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               defenderAttack: nextEnemyHero.attack ?? 0, defenderDefense: nextEnemyHero.defense ?? 0
             });
             let followUpOutcome;
-            if (tacticalBattles) {
+            if (tacticalBattles && nextEnemyHero.owner === 0) {
               followUpOutcome = yield {
                 type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: nextEnemyHero.id, name: h.name,
                 opponentName: nextEnemyHero.name, battle: followUpBattle, prevPos: prev
               };
-              if (!followUpOutcome?.winner) throw new Error('AI follow-up hero battle requires a tactical result.');
+              if (!followUpOutcome?.winner) throw new Error('Player-owned follow-up hero defense requires a tactical result.');
             } else {
               followUpOutcome = runToEnd(followUpBattle);
             }
@@ -199,14 +199,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
                   throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
                 }
                 townOutcome = tacticalOutcome;
-                townAttackers = townOutcome.survivors ?? getSurvivingAttackerStacks(townBattle);
-                townDefenders = townOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
-              } else if (tacticalBattles) {
-                townOutcome = yield {
-                  type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,
-                  name: h.name, opponentName: town.name, battle: townBattle, prevPos: prev
-                };
-                if (!townOutcome?.winner) throw new Error('AI town battle requires a tactical result.');
                 townAttackers = townOutcome.survivors ?? getSurvivingAttackerStacks(townBattle);
                 townDefenders = townOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
               } else {
@@ -262,14 +254,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
             }
             outcome = tacticalOutcome;
-            attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
-            defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
-          } else if (tacticalBattles) {
-            outcome = yield {
-              type: 'ai_battle', battleKind: 'town', heroId: h.id, townId: town.id,
-              name: h.name, opponentName: town.name, battle, prevPos: prev
-            };
-            if (!outcome?.winner) throw new Error('AI town battle requires a tactical result.');
             attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
             defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           } else {

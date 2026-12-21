@@ -201,7 +201,7 @@ test('AI attacks a guarded enemy town and captures it after winning the tactical
     if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type !== 'ai_town_battle') return;
     return {
-      winner: 'defender',
+      winner: 'attacker',
       survivors: getSurvivingAttackerStacks(step.battle),
       defenderSurvivors: getSurvivingDefenderStacks(step.battle)
     };
@@ -227,11 +227,11 @@ test('AI pauses its turn for a player town garrison tactical defense and resumes
     seen.push(step.type);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, humanTown.id);
-      // The garrison is the player-controlled side; the AI hero is automated.
-      assert.equal(step.battle.units.some(unit => unit.side === 'attacker'), true);
-      assert.equal(step.battle.units.some(unit => unit.side === 'defender'), true);
+      // The AI hero attacks; the player-controlled garrison defends.
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
       return {
-        winner: 'attacker',
+        winner: 'defender',
         survivors: getSurvivingAttackerStacks(step.battle),
         defenderSurvivors: getSurvivingDefenderStacks(step.battle)
       };
@@ -308,9 +308,11 @@ test('AI defeats every hero stationed in a guarded town before fighting its garr
     if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, humanTown.id);
-      // The garrison is the tactical attacker; the AI hero is the defender.
+      // The AI hero is the attacker; the garrison is the defender.
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
       return {
-        winner: 'defender',
+        winner: 'attacker',
         survivors: getSurvivingAttackerStacks(step.battle),
         defenderSurvivors: getSurvivingDefenderStacks(step.battle)
       };
@@ -355,9 +357,11 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
     if (step.type === 'ai_battle') return resolveAiBattle(step);
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, capturedTown.id);
-      // The garrison is the tactical attacker; it defeats the invading AI hero.
+      // The invading AI hero attacks; the garrison is the player-controlled defender.
+      assert.equal(step.battle.units.some(unit => unit.side === 'attacker' && unit.creatureId !== 'spearman'), true);
+      assert.equal(step.battle.units.some(unit => unit.side === 'defender' && unit.creatureId === 'spearman'), true);
       return {
-        winner: 'attacker',
+        winner: 'defender',
         survivors: getSurvivingAttackerStacks(step.battle),
         defenderSurvivors: getSurvivingDefenderStacks(step.battle)
       };
@@ -395,7 +399,7 @@ test('AI attacks a hero stationed in a guarded town and then opens the garrison 
     townBattleSeen = true;
     assert.equal(step.townId, humanTown.id);
     return {
-      winner: 'attacker',
+      winner: 'defender',
       survivors: getSurvivingAttackerStacks(step.battle),
       defenderSurvivors: getSurvivingDefenderStacks(step.battle)
     };

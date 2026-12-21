@@ -133,44 +133,41 @@ test('строительство: проверка пререквизитов, �
   assert.match(poor.reason, /ресурсов/);
 });
 
-test('найм существ в 7 слотов армии с объединением одинаковых стеков', () => {
+test('найм существ идёт в 7 независимых слотов гарнизона без обязательного героя', () => {
   const state = makeBaseState();
   const town = state.towns[0];
   const hero = state.heroes[0];
   const player = state.players[0];
 
-  // Герой должен быть в городе
+  // Герой может находиться где угодно: гарнизон города существует независимо.
   const away = canRecruit(town, hero, player.resources, 'spearman', 5);
-  assert.equal(away.ok, false);
+  assert.equal(away.ok, true);
 
-  // Перемещаем героя в город
-  hero.x = town.x; hero.y = town.y;
   hero.army[0] = createCreatureStack('spearman', 10, 10);
+  for (let i = 1; i < 7; i++) town.garrison[i] = createCreatureStack('archer', 1, 10);
 
-  // Объединение в существующий слот 0 даже если остальные 6 слотов заняты
-  for (let i = 1; i < 7; i++) {
-    hero.army[i] = createCreatureStack('archer', 1, 10);
-  }
+  // Найм объединяет одинаковые отряды в гарнизоне, не затрагивая армию героя.
   const mergeRes = recruitCreature(town, hero, player, 'spearman', 5);
   assert.equal(mergeRes.ok, true);
   assert.equal(mergeRes.slot, 0);
-  assert.equal(hero.army[0].count, 15);
+  assert.equal(town.garrison[0].count, 5);
+  assert.equal(hero.army[0].count, 10);
   assert.equal(town.dwellings.spearman, 9);
   assert.equal(player.resources.gold, 4700); // 5000 - 5 * 60
 
-  // Если все 7 слотов заняты, новый тип существа нанять нельзя
+  // Если все 7 слотов заняты, новый тип существа нанять нельзя.
   town.dwellings.griffin = 3;
   const fullFail = recruitCreature(town, hero, player, 'griffin', 1);
   assert.equal(fullFail.ok, false);
   assert.match(fullFail.reason, /слотов/);
 
-  // Освобождаем слот 6 — нанимается грифон
-  hero.army[6] = null;
+  // Освобождаем слот 6 — нанимается грифон именно в гарнизон.
+  town.garrison[6] = null;
   const newSlotRes = recruitCreature(town, hero, player, 'griffin', 2);
   assert.equal(newSlotRes.ok, true);
   assert.equal(newSlotRes.slot, 6);
-  assert.equal(hero.army[6].creatureId, 'griffin');
-  assert.equal(hero.army[6].count, 2);
+  assert.equal(town.garrison[6].creatureId, 'griffin');
+  assert.equal(town.garrison[6].count, 2);
 });
 
 test('переходы ADVENTURE_MAP <-> TOWN_SCREEN через GameModeMachine', () => {

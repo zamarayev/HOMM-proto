@@ -1018,9 +1018,14 @@ $('end').onclick = async () => {
             const garrisonText = step.garrison?.length
               ? step.garrison.map(stack => (stack.creatureId ?? 'unknown') + 'x' + stack.count + '@' + stack.slot).join(',')
               : 'empty';
+            const heroArmyText = step.heroArmy?.length
+              ? step.heroArmy.map(stack => (stack.creatureId ?? 'unknown') + 'x' + stack.count + '@' + stack.slot).join(',')
+              : 'empty';
             const note = '[DIAG ' + step.phase + '] town=' + (step.townId ?? 'none')
               + ' owner=' + (step.townOwner ?? 'none')
               + ' heroOwner=' + step.heroOwner
+              + (step.battleWinner ? ' result=' + step.battleWinner + ' captured=' + step.captured : '')
+              + (step.heroArmy ? ' heroArmy=' + heroArmyText : '')
               + ' garrison=' + garrisonText
               + (step.events ? ' events=' + step.events.join(',') : '');
             diagEl.textContent += (diagEl.textContent ? '\n' : '') + note;

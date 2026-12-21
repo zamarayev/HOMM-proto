@@ -870,3 +870,20 @@
 - **Quick battles:** neutral encounters and AI-vs-AI town encounters retain deterministic `runToEnd()` resolution.
 - **Scope:** no save schema, `SAVE_VERSION`, map generation, movement cost or Vercel deployment changes.
 - **Validation:** pending local test suite, lint/build, GitHub Actions and owner browser verification.
+
+## Package P0.6.5 — Hero defeat, town garrison follow-up and owner-safe selection
+
+- **Status:** `IN_PROGRESS` — isolated correction branch; CI and owner browser acceptance pending.
+- **Base:** `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
+- **Branch:** `fix/p0-6-5-hero-town-lifecycle`.
+- **Audit findings:**
+  - AI hero-vs-hero resolution checked the town garrison immediately after the first hero defeat. However, `visitTile()` reports another hostile hero on the same tile before it reports the town. The follow-up handled only `town_encounter`, so a second defender could prevent the garrison stage from being reached.
+  - Active player hero lookup fell back to `state.heroes[0]` when the selected player hero no longer existed. This could return an AI hero after the player's last hero was defeated.
+- **Implementation in progress:**
+  - AI now resolves consecutive hostile heroes on a town tile before checking the surviving town garrison.
+  - Added owner-safe hero lookup: stale selection falls back only to another player-owned hero; no player heroes returns `null`.
+  - UI handles the no-player-hero state without exposing or controlling an enemy hero; stale hero selection is reconciled after AI turns.
+- **Regression coverage added:** multiple player heroes guarding a town; selected/stale/missing player hero selection, including enemy-only and empty collections.
+- **Validation:** GitHub Actions pending. No local test, lint or build result is claimed until observed. Browser/mobile acceptance pending.
+- **Protected scope:** no changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat engine, Vercel settings or production deployment.
+- **Publication:** `main` unchanged; no PR, merge or Vercel deployment.

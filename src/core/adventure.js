@@ -130,8 +130,8 @@ export function visitTile(state, hero) {
 }
 
 /**
- * Применяет исход столкновения двух героев. Побеждённый герой теряет армию
- * и отступает на клетку, с которой атакующий вошёл в бой.
+ * Применяет исход столкновения двух героев. Побеждённый герой удаляется
+ * из активного списка; армия и позиция победителя сохраняются.
  */
 export function applyHeroBattleResult(state, attacker, defender, result, attackerSurvivors, defenderSurvivors, fallbackPos, targetPos = null, moveCost = 0) {
   const copyArmy = stacks => Array.from({ length: 7 }, (_, i) => {

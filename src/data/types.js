@@ -28,6 +28,7 @@ import { TERRAIN } from './terrain.js';
  * @property {Record<string, boolean>} buildings  Построенные здания
  * @property {boolean} builtToday  Лимит: 1 постройка в день
  * @property {Record<string, number>} dwellings  creatureId -> доступно для найма
+ * @property {(CreatureStack|null)[]} garrison 7 независимых слотов гарнизона города
  */
 
 export const RESOURCE_IDS = /** @type {ResourceId[]} */ (['wood', 'ore', 'mercury', 'sulfur', 'crystal', 'gems', 'gold']);
@@ -72,7 +73,7 @@ export const isPassable = (/** @type {TileMap} */ m, /** @type {number} */ x, /*
 
 /** @param {Partial<Town> & {id: string, name: string}} o @returns {Town} */
 export const createTown = o => ({
-  owner: 0, faction: 'castle', x: 0, y: 0, buildings: {}, builtToday: false, dwellings: {}, ...o
+  owner: 0, faction: 'castle', x: 0, y: 0, buildings: {}, builtToday: false, dwellings: {}, garrison: Array(7).fill(null), ...o
 });
 
 /**

@@ -43,6 +43,10 @@ export class CombatView {
     this.battle = null;
     this.autoMode = false;
     this.isQuick = false;
+    /** @type {'town-defense' | 'hero-defense' | null} */
+    this.outcomeContext = null;
+    /** @type {'attacker' | 'defender'} */
+    this.playerSide = 'attacker';
     /** @type {number | null} */
     this.timer = null;
     this.w = 0;
@@ -123,7 +127,7 @@ export class CombatView {
     this.cv.addEventListener('pointerup', e => {
       if (!this.battle || this.battle.finished || this.autoMode) return;
       const active = getActiveUnit(this.battle);
-      if (!active || active.side !== 'attacker') return;
+      if (!active || active.side !== this.playerSide) return;
       const r = this.cv.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
       const px = (e.clientX - r.left) * (this.w / r.width);
@@ -178,9 +182,10 @@ export class CombatView {
   }
 
   /** @param {any} battle */
-  startManual(battle) {
+  startManual(battle, options = {}) {
     this.clearTimer();
     this.battle = battle;
+    this.playerSide = options.playerSide === 'defender' ? 'defender' : 'attacker';
     this.autoMode = false;
     this.isQuick = false;
     this.moveAnims.clear();
@@ -212,7 +217,9 @@ export class CombatView {
     this.barEl.hidden = true;
     this.resultEl.hidden = false;
 
-    const won = result.winner === 'attacker';
+    const won = result.winner === (isQuick ? 'attacker' : this.playerSide);
+    const townDefense = this.outcomeContext === 'town-defense';
+    const heroDefense = this.outcomeContext === 'hero-defense';
     sfx.play(won ? 'victory' : 'defeat');
     const badge = isQuick ? '<span class="result-badge">Быстрый бой</span>' : '';
     let note = `Раундов: ${result.rounds}`;
@@ -229,17 +236,17 @@ export class CombatView {
     this.resultEl.innerHTML = `
       <div class="result-card">
         <div class="result-head">
-          <h2>${won ? 'Победа!' : 'Поражение'}</h2>
+          <h2>${townDefense ? (won ? 'Гарнизон удержал город!' : 'Город захвачен ИИ!') : (won ? 'Победа!' : 'Поражение')}</h2>
           ${badge}
         </div>
         <div class="result-meta">${note}</div>
         <div class="result-cols">
           <div class="result-box">
-            <h3>Потери героя</h3>
+            <h3>${townDefense ? 'Потери армии ИИ' : heroDefense ? 'Потери героя ИИ' : 'Потери героя'}</h3>
             <ul>${renderList(result.losses.attacker, 'attacker')}</ul>
           </div>
           <div class="result-box">
-            <h3>Потери противника</h3>
+            <h3>${townDefense ? 'Потери гарнизона' : heroDefense ? 'Потери твоего героя' : 'Потери противника'}</h3>
             <ul>${renderList(result.losses.defender, 'defender')}</ul>
           </div>
         </div>
@@ -340,11 +347,11 @@ export class CombatView {
 
   handleHexTap(hx, hy) {
     const active = getActiveUnit(this.battle);
-    if (!active || active.side !== 'attacker') return;
+    if (!active || active.side !== this.playerSide) return;
     const prev = this.snapshotPositions();
 
     const enemyAtTap = this.battle.units.find(u =>
-      u.side === 'defender' && u.count > 0 && unitHexes(u).some(uh => uh.x === hx && uh.y === hy)
+      u.side !== this.playerSide && u.count > 0 && unitHexes(u).some(uh => uh.x === hx && uh.y === hy)
     );
 
     if (enemyAtTap) {
@@ -380,7 +387,7 @@ export class CombatView {
     if (!this.battle || this.battle.finished) return;
     if (this.autoMode && action.type !== 'flee') return;
     const active = getActiveUnit(this.battle);
-    if (!active || active.side !== 'attacker') return;
+    if (!active || active.side !== this.playerSide) return;
     const prev = this.snapshotPositions();
     const res = step(this.battle, action);
     if (!res.ok) return this.hooks.onSay(res.reason ?? 'Действие недоступно.');
@@ -458,7 +465,7 @@ export class CombatView {
     if (!this.battle || this.battle.finished) return;
     const active = getActiveUnit(this.battle);
     if (!active) return;
-    const shouldAiAct = active.side === 'defender' || (this.autoMode && active.side === 'attacker');
+    const shouldAiAct = active.side !== this.playerSide || (this.autoMode && active.side === this.playerSide);
     if (!shouldAiAct) return;
     this.timer = setTimeout(() => {
       if (!this.battle || this.battle.finished) return;
@@ -518,7 +525,7 @@ export class CombatView {
       this.unitInfoEl.textContent = 'Бой завершён';
       return;
     }
-    const sideLabel = active.side === 'attacker' ? 'Ваш ход' : 'Противник';
+    const sideLabel = active.side === this.playerSide ? 'Ваш ход' : 'Противник';
     const engaged = active.ranged && hasAdjacentEnemy(this.battle, active);
     const retNote = active.retaliationsLeft > 0 ? 'Ответ готов' : 'Ответ потрачен';
     const rangedNote = engaged ? ' · Ближний бой (−50%)' : (active.ranged ? ' · Стрелок' : '');
@@ -529,7 +536,7 @@ export class CombatView {
 
   updateControls() {
     const active = getActiveUnit(this.battle);
-    const playerTurn = !!active && active.side === 'attacker' && !this.battle.finished && !this.autoMode;
+    const playerTurn = !!active && active.side === this.playerSide && !this.battle.finished && !this.autoMode;
     this.waitBtn.disabled = !playerTurn || !!active?.waited || !!this.battle?.inWaitPhase;
     this.defendBtn.disabled = !playerTurn;
     this.fleeBtn.disabled = !playerTurn;
@@ -563,7 +570,8 @@ export class CombatView {
     c.fillRect(0, 0, this.w, this.h);
 
     const active = getActiveUnit(this.battle);
-    const isPlayerManual = !!active && active.side === 'attacker' && !this.autoMode && !this.battle.finished;
+    const isPlayerManual = !!active && active.side === this.playerSide && !this.autoMode && !this.battle.finished;
+    const enemySide = this.playerSide === 'attacker' ? 'defender' : 'attacker';
     const reach = isPlayerManual ? reachableHexes(this.battle, active) : new Map();
 
     // Подсветка достижимых и атакуемых целей
@@ -574,13 +582,13 @@ export class CombatView {
       if (active.ranged) {
         engaged = hasAdjacentEnemy(this.battle, active);
         for (const u of this.battle.units) {
-          if (u.side === 'defender' && u.count > 0) {
+          if (u.side === enemySide && u.count > 0) {
             if (!engaged || unitsAdjacent(active, u)) rangedTargetSet.add(u.id);
           }
         }
       } else {
         for (const u of this.battle.units) {
-          if (u.side === 'defender' && u.count > 0 && attackPositionsForTarget(this.battle, active, u, reach).length > 0) {
+          if (u.side === enemySide && u.count > 0 && attackPositionsForTarget(this.battle, active, u, reach).length > 0) {
             meleeTargetSet.add(u.id);
           }
         }
@@ -639,7 +647,7 @@ export class CombatView {
           c.lineWidth = 2.4;
           c.stroke();
         } else if (isTargetable) {
-          const penalized = engaged && u.side === 'defender';
+          const penalized = engaged && u.side === enemySide;
           c.fillStyle = penalized ? 'rgba(249, 115, 22, 0.24)' : 'rgba(239, 68, 68, 0.24)';
           c.fill();
           c.strokeStyle = penalized ? '#fb923c' : '#ef4444';
@@ -670,7 +678,7 @@ export class CombatView {
       });
 
       // Иконка штрафа −50% в углу доступной вплотную цели
-      if (isTargetable && engaged && u.side === 'defender') {
+      if (isTargetable && engaged && u.side === enemySide) {
         c.save();
         c.fillStyle = '#7c2d12';
         c.strokeStyle = '#fb923c';

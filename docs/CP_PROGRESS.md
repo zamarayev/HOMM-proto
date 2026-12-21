@@ -870,3 +870,131 @@
 - **Quick battles:** neutral encounters and AI-vs-AI town encounters retain deterministic `runToEnd()` resolution.
 - **Scope:** no save schema, `SAVE_VERSION`, map generation, movement cost or Vercel deployment changes.
 - **Validation:** pending local test suite, lint/build, GitHub Actions and owner browser verification.
+
+## Package P0.6.5 — Hero defeat, town garrison follow-up and owner-safe selection
+
+- **Status:** `NEEDS_REVIEW` — implementation and automated validation complete; owner browser/mobile acceptance pending.
+- **Base:** `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
+- **Branch:** `fix/p0-6-5-hero-town-lifecycle`.
+- **Audit findings:**
+  - AI hero-vs-hero resolution checked the town garrison immediately after the first hero defeat. However, `visitTile()` reports another hostile hero on the same tile before it reports the town. The follow-up handled only `town_encounter`, so a second defender could prevent the garrison stage from being reached.
+  - Active player hero lookup fell back to `state.heroes[0]` when the selected player hero no longer existed. This could return an AI hero after the player's last hero was defeated.
+- **Implementation in progress:**
+  - AI now resolves consecutive hostile heroes on a town tile before checking the surviving town garrison.
+  - Added owner-safe hero lookup: stale selection falls back only to another player-owned hero; no player heroes returns `null`.
+  - UI handles the no-player-hero state without exposing or controlling an enemy hero; stale hero selection is reconciled after AI turns.
+- **Regression coverage added:** multiple player heroes guarding a town; selected/stale/missing player hero selection, including enemy-only and empty collections.
+- **Validation:** GitHub Actions run `50864017247` on HEAD `f7c16e0bb0d0f4a0a6cdfc297457730587189cb3`: **223/223 tests PASS, lint PASS, build PASS**. Browser/mobile acceptance pending.
+- **Protected scope:** no changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat engine, Vercel settings or production deployment.
+- **Publication:** `main` unchanged; no PR, merge or Vercel deployment.
+
+### P0.6.5 follow-up — exact split-army town-defense regression
+
+- Added a focused regression test for the reported sequence: the player captures a town, splits 20 spearmen into 10 with the hero and 10 in the town garrison, the AI defeats the stationed hero, and the surviving garrison must receive a separate tactical town battle.
+- The test verifies that the town remains player-owned and surviving garrison troops remain in place when the garrison wins.
+- Validation: pending GitHub Actions. No gameplay implementation changed in this follow-up yet.
+- Publication/deployment: unchanged; no merge and no Vercel deployment.
+
+
+### P0.6.5 follow-up — prevent silent quick resolution of player town defense
+
+- **Status:** `IN_PROGRESS` — targeted correction added on `fix/p0-6-5-hero-town-lifecycle`.
+- Removed the silent `runToEnd()` fallback from both player-owned town garrison battle paths. If the tactical combat handler fails to return a winner, the AI turn now throws a diagnostic error instead of silently resolving the town battle and potentially capturing the city.
+- Updated the guarded-town AI regression to supply an explicit tactical result; AI-vs-AI town battles remain quick.
+- Added a regression proving that a missing tactical result rejects the AI turn while preserving player town ownership and all garrison troops.
+- Validation: pending GitHub Actions. No merge, deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic experiment — tactical AI battles
+
+- **Status:** `IN_PROGRESS` — temporary diagnostic change on `fix/p0-6-5-hero-town-lifecycle`.
+- Animated AI turns now yield AI-vs-AI, AI-vs-neutral and AI hero encounters to the existing tactical combat screen instead of resolving them immediately with `runToEnd()`.
+- AI-vs-AI and AI-vs-neutral tactical screens run in automatic mode; player-owned town garrison defense remains player-controlled.
+- The synchronous compatibility wrapper retains quick resolution for isolated deterministic tests; the live end-day flow uses the animated tactical path.
+- Purpose: determine whether the reported town capture defect depends on quick battle resolution. This is a temporary diagnostic experiment, not a final combat-design decision.
+- Validation: GitHub Actions on diagnostic HEAD `2017bdf5bb01cf7b76822cda5f913887c754b6f9` — Quality Checks run `50910123183`: 225/225 tests PASS, lint PASS, build PASS; P0.1 run `50910123031`, P0.2 run `50910123126`, and P0.3 run `50910122985` all SUCCESS. Browser/mobile acceptance pending. No merge, production deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic instrumentation — town state after hero battle
+
+- **Status:** `NEEDS_REVIEW` — temporary runtime diagnostics added; root cause not yet confirmed.
+- After a successful AI hero battle on a town tile, the AI turn now emits the town ID, owner, hero owner, and all living garrison stacks before calling `visitTile()`.
+- A second diagnostic records the events returned by `visitTile()` and the town/garrison state immediately afterward. The live game journal displays both records with a `[DIAG ...]` prefix.
+- Purpose: distinguish whether the garrison is absent/empty, the town owner is unexpected, or `visitTile()` is capturing the town despite a living garrison.
+- Validation on HEAD `4032bd24230a0ff3ba426650586ca7ed5d52f337`: Quality Checks PASS (tests, lint, build); P0.1 and P0.2 GitHub Actions PASS. Browser reproduction and interpretation of diagnostic output pending.
+- No gameplay fix, merge, Vercel deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic visibility correction
+- The temporary hero/town lifecycle diagnostics are now rendered in a dedicated compact, scrollable panel above the status line instead of being appended to the single-line `#msg` element (which is explicitly clipped with `white-space: nowrap`, `overflow: hidden`, and ellipsis).
+- The panel is cleared at the start of each AI turn and remains visible afterward for mobile browser inspection. This is diagnostic UI only; it does not alter town ownership, combat resolution, saves, or game rules.
+- Validation: pending CI and owner browser retest. No merge or deployment.
+
+
+### P0.6.5 diagnostic — town state after the garrison battle
+
+- Added a post-resolution diagnostic immediately after `applyTownBattleResult()` in both AI town-battle paths.
+- The record includes semantic winner (`ai` / `garrison`), capture flag, final town owner, AI hero survivors and final garrison survivors.
+- The mobile diagnostic panel displays this separately from the earlier pre-battle checks, distinguishing battle handoff from result-application defects.
+- Added regression assertions that a garrison victory emits a post-result record, leaves the town player-owned and retains surviving defenders.
+- Validation: pending GitHub Actions and browser retest. No merge or deployment.
+
+
+### P0.6.5 — clarify player perspective in AI town-defense results
+
+- Tactical town-defense results now name the actual sides: a garrison win displays **“Гарнизон удержал город!”**, while an AI win displays **“Город захвачен ИИ!”**.
+- Loss columns are labeled **“Потери гарнизона”** and **“Потери армии ИИ”** for this encounter, avoiding the misleading generic hero/opponent wording.
+- The tactical winner remains interpreted from the player-controlled garrison side; AI-turn journal messages continue to report the AI's own result. Town ownership and survivor calculations are unchanged.
+- Validation: pending tests, lint, build, and browser retest. Branch only; no merge or deployment.
+
+
+### P0.6.5 — make the player the town-garrison defender
+
+- **Root cause confirmed in the combat-side contract:** the tactical screen treated only `attacker` as player-controlled. Town-defense setup had been compensating by swapping AI and garrison armies, then translating winners and survivor arrays back. This made the garrison's control depend on a hidden side inversion and left the UI/game-result semantics inconsistent.
+- **Correction:** town battles now keep game semantics: the invading AI hero is `attacker`, the town garrison is `defender`. The tactical combat view now accepts an explicit `playerSide` and uses it consistently for turn ownership, input, target selection, AI scheduling, and result perspective. Town defense explicitly assigns `defender` to the player.
+- **Result handling:** town-defense winner and survivor arrays now pass through without side inversion. A defender victory means the garrison holds the town; an attacker victory means the AI captures it. Result labels identify AI and garrison losses correctly.
+- **Regression tests:** updated both AI town-defense paths and added assertions that the AI army occupies the attacker side while the player garrison occupies the defender side. Tests also cover garrison victory, AI victory, and the hero-then-garrison sequence.
+- **Validation:** GitHub Actions Quality Checks passed on the corrected implementation: **225/225 tests, lint PASS, build PASS** (run `50923726815`). P0.1, P0.2 and P0.3 validation workflows also passed. Browser/mobile owner playtest remains pending. No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.
+
+
+### P0.6.5 follow-up — preserve player control in both hero defense and town defense
+
+- **Status:** `IN_PROGRESS` — correction after owner browser retest showed the AI-vs-player hero battle was still being run in automatic mode.
+- When the AI attacks a player-owned hero, the AI hero remains `attacker` and the player's hero remains `defender`. The player now controls the defender in this tactical battle; the AI controls its own attacker.
+- The subsequent AI town assault remains a separate battle with the same side contract: AI hero as attacker, player garrison as defender, player controlling the garrison.
+- The main screen distinguishes player-owned hero defense from AI-vs-AI and AI-vs-neutral battles. Non-player hero encounters remain automatic.
+- Hero-defense result columns now identify AI hero losses and player hero losses. Town-defense result columns remain AI army and garrison losses.
+- Regression coverage verifies the AI hero encounter carries the exact player defender ID. Automated CI and owner browser retest are pending.
+- No merge, deployment, save-format, map-generation, movement-rule, or protected rendering changes.
+
+
+### P0.6.5 release follow-up — restore automatic AI quick battles
+
+- **Status:** `IN_PROGRESS` — targeted release correction on `fix/p0-6-5-hero-town-lifecycle`.
+- Restored deterministic automatic resolution for AI-versus-neutral encounters; they no longer yield a tactical-screen event during animated AI turns.
+- Restored deterministic automatic resolution for AI-versus-AI hero encounters and AI-versus-AI town/garrison battles.
+- Preserved tactical handoff only when the AI attacks a player-owned hero or a player-owned town garrison. Both remain defender-controlled by the player.
+- Added animated-turn regression tests asserting no tactical event for neutral combat (including Duskhold), AI-versus-AI hero combat, and AI-versus-AI town combat, plus a positive assertion for player-hero defense. Existing player-garrison tests remain in place.
+- Owner browser test has confirmed manual control in both player-hero defense and town-garrison defense. P0.1, P0.2 and P0.3 validation workflows passed on code HEAD `fbfbcd721429728838e2485b3a3193d06430d136`; the Quality Checks job completed test, lint and build steps successfully but was cancelled during a docs-only follow-up, so a final-head Quality Checks run is required. Owner browser retest of neutral and AI-versus-AI quick battles remains pending.
+- No changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat calculations, or production deployment.
+
+
+### P0.6.5 UI cleanup — remove temporary AI diagnostics
+
+- Removed the temporary `ai_diagnostic` events emitted around hero/town encounter checks and town battle results.
+- Removed the diagnostic renderer and the `#diag` panel from the normal game layout; internal owner/army/event dumps are no longer shown to the player.
+- Kept AI movement, quick-battle result summaries, tactical player-hero defense, and tactical player-garrison defense unchanged.
+- Reworded the hero-defense status message so it describes the actual player-facing encounter instead of calling it an automatic AI tactical battle.
+- No combat calculations, ownership transitions, save data, map, or movement behavior changed.
+- Pending CI and owner browser confirmation that the technical text is gone and whether any remaining brief UI flicker occurs after battle/end turn.
+
+
+### P0.6.5 release candidate — final verification
+
+- **Status:** `NEEDS_REVIEW` — implementation, automated validation, and owner browser acceptance complete; awaiting explicit release approval.
+- Owner browser verification confirmed the intended behavior: player controls the defending hero and then the separate town garrison battle; neutral encounters and AI-versus-AI encounters resolve automatically. The temporary diagnostic text/panel is gone and the owner reports the interface behaves correctly.
+- Removed obsolete assertions that still expected the temporary post-town diagnostic event. The regression now verifies the visible town battle result, continued player ownership after a garrison victory, and surviving garrison troops.
+- Final-head GitHub Actions on `3e669a4e85a8d9cf1594f69ef130db46285ceebc`: Quality Checks **227/227 tests PASS, lint PASS, build PASS**; P0.1, P0.2 and P0.3 validation workflows **SUCCESS**.
+- Branch is based directly on `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`; no commits from `main` are missing. Net changes are limited to AI encounter/lifecycle handling, owner-safe hero selection, combat UI semantics, service-worker cache version, regression tests, and this progress log.
+- No save schema or `SAVE_VERSION = 4` changes, map generation, movement rules, combat calculations, or unrelated rendering changes.
+- **Publication:** PR #21 is prepared for review. No merge to `main` and no Vercel Production deployment performed.

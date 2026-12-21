@@ -46,7 +46,7 @@ test('Duskhold faction dwelling build grants its own weekly recruitment stock', 
   assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
 });
 
-test('animated AI turn resolves its battle automatically without a tactical screen event', async () => {
+test('animated Duskhold AI turn resolves its neutral encounter automatically', async () => {
   const town = createTown({ id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 4, y: 4, buildings: { village_hall: true, dwelling_duskguard: true }, dwellings: { duskguard: 0 } });
   const hero = createHero({ id: 'v', name: 'Варгард', owner: 1, x: 1, y: 2 });
   hero.army[0] = createCreatureStack('duskguard', 20, CREATURES.duskguard.hp);
@@ -58,11 +58,18 @@ test('animated AI turn resolves its battle automatically without a tactical scre
     map: { width: 6, height: 6, terrain: Array(36).fill(0), roads: Array(36).fill(false), objects: [monster, { type: 'resource', id: 'gold', x: 3, y: 2, resource: 'gold', amount: 100 }] }
   };
   let battleResult = null;
+  let battleSurvivors = null;
+  const seen = [];
   const result = await runAiTurnAnimated(state, 1, event => {
-    if (event.type === 'ai_battle_result') battleResult = event.outcome;
+    seen.push(event.type);
+    if (event.type === 'ai_battle_result') {
+      battleResult = event.outcome;
+      battleSurvivors = event.survivors;
+    }
   }, 0);
+  assert.equal(seen.includes('ai_battle'), false, 'neutral encounter must not open a tactical screen');
   assert.ok(battleResult?.winner);
-  assert.ok(Array.isArray(battleResult.survivors));
+  assert.ok(Array.isArray(battleSurvivors));
   assert.equal(result.battles, 1);
   assert.equal(state.map.objects.some(o => o.id === 'guard'), false);
 });

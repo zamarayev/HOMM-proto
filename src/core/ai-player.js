@@ -17,7 +17,7 @@ import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } f
  * @param {number} playerId
  * @returns {{playerId:number, built:string[], recruited:string[], moved:number, captured:number, battles:number, losses:number}}
  */
-function* runAiTurnSteps(state, playerId) {
+function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
   if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
@@ -72,11 +72,12 @@ function* runAiTurnSteps(state, playerId) {
           defenderAttack: def.attack,
           defenderDefense: def.defense
         });
-        const animatedOutcome = yield { type: 'ai_battle', heroId: h.id, name: h.name, monster, battle, prevPos: prev };
-        const result = animatedOutcome?.winner ? animatedOutcome : runToEnd(battle);
-        const survivors = animatedOutcome?.survivors ?? getSurvivingAttackerStacks(battle);
+        // Neutral encounters remain deterministic quick battles during animated AI turns.
+        const result = runToEnd(battle);
+        const survivors = getSurvivingAttackerStacks(battle);
         summary.losses += countLosses(h.army, survivors);
         applyBattleResult(state, h, monster, result, survivors, prev);
+        yield { type: 'ai_battle_result', battleKind: 'neutral', heroId: h.id, name: h.name, opponentName: monster.creatureId, outcome: result, survivors };
         if (result.winner !== 'attacker') break;
       }
       if (!stepHero(h, tile)) break;
@@ -96,15 +97,62 @@ function* runAiTurnSteps(state, playerId) {
             attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
             defenderAttack: enemyHero.attack ?? 0, defenderDefense: enemyHero.defense ?? 0
           });
-          const outcome = runToEnd(battle);
-          const attackers = getSurvivingAttackerStacks(battle);
-          const defenders = getSurvivingDefenderStacks(battle);
+          let outcome;
+          if (tacticalBattles && enemyHero.owner === 0) {
+            outcome = yield { type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: enemyHero.id, name: h.name, opponentName: enemyHero.name, battle, prevPos: prev };
+            if (!outcome?.winner) throw new Error('Player-owned hero defense requires a tactical result.');
+          } else {
+            outcome = runToEnd(battle);
+          }
+          const attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
+          const defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           summary.losses += countLosses(h.army, attackers);
           applyHeroBattleResult(state, h, enemyHero, outcome, attackers, defenders, prev);
           yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
-          // If the defeated hero guarded a town, resolve its garrison next.
-          const followUp = visitTile(state, h);
+          const townAfterHeroBattle = state.towns.find(candidate => candidate.x === h.x && candidate.y === h.y);
+          // A town tile can contain more than one hostile hero. Defeat every
+          // hero on the tile before checking the town garrison; visitTile()
+          // intentionally reports hero encounters before town encounters.
+          let followUp = visitTile(state, h);
+          const townAfterVisitCheck = state.towns.find(candidate => candidate.x === h.x && candidate.y === h.y);
+          let followUpHeroEncounter = followUp.find(event => event.type === 'hero_encounter');
+          let lostHeroFollowUp = false;
+          while (followUpHeroEncounter) {
+            const nextEnemyHero = state.heroes.find(candidate => candidate.id === followUpHeroEncounter.enemyHeroId);
+            if (!nextEnemyHero) break;
+            summary.battles++;
+            const followUpSeed = ((state.day ?? 1) * 130363 + playerId * 2017 + h.x * 131 + h.y * 47 + i + summary.battles) | 0;
+            const followUpBattle = createBattle(h.army, nextEnemyHero.army, createSeededRng(followUpSeed), {
+              attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
+              defenderAttack: nextEnemyHero.attack ?? 0, defenderDefense: nextEnemyHero.defense ?? 0
+            });
+            let followUpOutcome;
+            if (tacticalBattles && nextEnemyHero.owner === 0) {
+              followUpOutcome = yield {
+                type: 'ai_battle', battleKind: 'hero', heroId: h.id, enemyHeroId: nextEnemyHero.id, name: h.name,
+                opponentName: nextEnemyHero.name, battle: followUpBattle, prevPos: prev
+              };
+              if (!followUpOutcome?.winner) throw new Error('Player-owned follow-up hero defense requires a tactical result.');
+            } else {
+              followUpOutcome = runToEnd(followUpBattle);
+            }
+            const followUpAttackers = followUpOutcome.survivors ?? getSurvivingAttackerStacks(followUpBattle);
+            const followUpDefenders = followUpOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(followUpBattle);
+            summary.losses += countLosses(h.army, followUpAttackers);
+            applyHeroBattleResult(state, h, nextEnemyHero, followUpOutcome, followUpAttackers, followUpDefenders, prev);
+            yield {
+              type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name,
+              opponentName: nextEnemyHero.name, outcome: followUpOutcome, survivors: followUpAttackers
+            };
+            if (followUpOutcome.winner !== 'attacker') {
+              lostHeroFollowUp = true;
+              break;
+            }
+            followUp = visitTile(state, h);
+            followUpHeroEncounter = followUp.find(event => event.type === 'hero_encounter');
+          }
+          if (lostHeroFollowUp) break;
           const guardedTown = followUp.find(event => event.type === 'town_encounter');
           if (guardedTown) {
             const town = state.towns.find(candidate => candidate.id === guardedTown.townId);
@@ -112,13 +160,10 @@ function* runAiTurnSteps(state, playerId) {
               summary.battles++;
               const townSeed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
               const playerOwnedTown = town.owner === 0;
-              const townBattle = playerOwnedTown
-                ? createBattle(town.garrison ?? [], h.army, createSeededRng(townSeed), {
-                  defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
-                })
-                : createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
-                  attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-                });
+              // The invading AI hero is the attacker; the town garrison is the defender.
+              const townBattle = createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
+                attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+              });
               let townOutcome;
               let townAttackers;
               let townDefenders;
@@ -127,22 +172,19 @@ function* runAiTurnSteps(state, playerId) {
                   type: 'ai_town_battle', heroId: h.id, townId: town.id,
                   name: h.name, opponentName: town.name, battle: townBattle, prevPos: prev
                 };
-                const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(townBattle);
-                townAttackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
-                townDefenders = raw.survivors ?? getSurvivingAttackerStacks(townBattle);
-                townOutcome = {
-                  ...raw,
-                  winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
-                  survivors: townAttackers,
-                  defenderSurvivors: townDefenders
-                };
+                if (!tacticalOutcome?.winner) {
+                  throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
+                }
+                townOutcome = tacticalOutcome;
+                townAttackers = townOutcome.survivors ?? getSurvivingAttackerStacks(townBattle);
+                townDefenders = townOutcome.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
               } else {
                 townOutcome = runToEnd(townBattle);
                 townAttackers = getSurvivingAttackerStacks(townBattle);
                 townDefenders = getSurvivingDefenderStacks(townBattle);
               }
               summary.losses += countLosses(h.army, townAttackers);
-              applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
+              const townResult = applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
               if (townOutcome.winner === 'attacker') summary.captured++;
               yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome: townOutcome, survivors: townAttackers };
               if (townOutcome.winner !== 'attacker') break;
@@ -157,15 +199,11 @@ function* runAiTurnSteps(state, playerId) {
           summary.battles++;
           const seed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
           const playerOwnedTown = town.owner === 0;
-          const battle = playerOwnedTown
-            // The town garrison is the player-controlled side (attacker in the
-            // tactical UI); the AI hero is the automatically controlled defender.
-            ? createBattle(town.garrison ?? [], h.army, createSeededRng(seed), {
-              defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
-            })
-            : createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
-              attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-            });
+          // The AI hero always attacks; the town garrison always defends.
+          // CombatView explicitly gives the defender side to the human player.
+          const battle = createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
+            attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+          });
           let outcome;
           let attackers;
           let defenders;
@@ -174,24 +212,19 @@ function* runAiTurnSteps(state, playerId) {
               type: 'ai_town_battle', heroId: h.id, townId: town.id,
               name: h.name, opponentName: town.name, battle, prevPos: prev
             };
-            const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(battle);
-            // Convert the inverted tactical sides back to game semantics:
-            // attacker = AI hero, defender = town garrison.
-            attackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
-            defenders = raw.survivors ?? getSurvivingAttackerStacks(battle);
-            outcome = {
-              ...raw,
-              winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
-              survivors: attackers,
-              defenderSurvivors: defenders
-            };
+            if (!tacticalOutcome?.winner) {
+              throw new Error('Player-owned town "' + town.name + '" requires a tactical garrison battle result; refusing automatic resolution.');
+            }
+            outcome = tacticalOutcome;
+            attackers = outcome.survivors ?? getSurvivingAttackerStacks(battle);
+            defenders = outcome.defenderSurvivors ?? getSurvivingDefenderStacks(battle);
           } else {
             outcome = runToEnd(battle);
             attackers = getSurvivingAttackerStacks(battle);
             defenders = getSurvivingDefenderStacks(battle);
           }
           summary.losses += countLosses(h.army, attackers);
-          applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
+          const townResult = applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
           if (outcome.winner === 'attacker') summary.captured++;
           yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
@@ -224,18 +257,13 @@ export function runAiTurn(state, playerId) {
  * @returns {Promise<any>}
  */
 export async function runAiTurnAnimated(state, playerId, onStep, delayMs = 220) {
-  const iterator = runAiTurnSteps(state, playerId);
+  const iterator = runAiTurnSteps(state, playerId, true);
   let step = iterator.next();
   while (!step.done) {
-    let callbackResult;
-    if (step.value?.type === 'ai_battle') {
-      const outcome = runToEnd(step.value.battle);
-      callbackResult = { ...outcome, survivors: getSurvivingAttackerStacks(step.value.battle) };
-      await onStep?.({ ...step.value, type: 'ai_battle_result', outcome: callbackResult });
-    } else {
-      callbackResult = await onStep?.(step.value);
+    const callbackResult = await onStep?.(step.value);
+    if (delayMs > 0 && step.value?.type !== 'ai_battle' && step.value?.type !== 'ai_town_battle') {
+      await new Promise(resolve => setTimeout(resolve, delayMs));
     }
-    if (delayMs > 0 && step.value?.type !== 'ai_battle') await new Promise(resolve => setTimeout(resolve, delayMs));
     step = iterator.next(callbackResult);
   }
   return step.value;

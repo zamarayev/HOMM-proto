@@ -4316,7 +4316,8 @@ export class AdventureView {
         c.fillStyle = '#14110f';
         c.beginPath(); c.arc(cx, cy, T * 0.2, 0, Math.PI * 2); c.fill();
 
-        if (targetObj?.type === 'monster' || (targetTown && targetTown.owner !== (st.currentPlayer ?? 0))) {
+        const selectedHero = (st.heroes ?? []).find((/** @type {any} */ h) => h.id === this.selection?.id);
+        if (targetObj?.type === 'monster' || (targetTown && targetTown.owner !== (selectedHero?.owner ?? st.currentPlayer ?? 0)) || (targetHero && selectedHero && targetHero.owner !== selectedHero.owner)) {
           // Скрещённые мечи на враге
           c.strokeStyle = col;
           c.lineWidth = 2.2;

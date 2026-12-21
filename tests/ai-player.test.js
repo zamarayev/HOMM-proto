@@ -163,6 +163,30 @@ test('new demo factions have distinct player and AI hero identities', () => {
 });
 
 
+test('AI attacks an enemy hero and resolves the encounter as a quick battle', () => {
+  const state = fixture();
+  state.towns[0].x = 7; state.towns[0].y = 4;
+  state.heroes[0].x = 2; state.heroes[0].y = 2;
+  state.heroes[0].army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const result = runAiTurn(state, 1);
+  assert.ok(result.battles >= 1);
+  assert.equal(state.heroes[0].army.some(stack => stack && stack.count > 0), false);
+  assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
+});
+
+test('AI attacks a guarded enemy town and captures it after winning', () => {
+  const state = fixture();
+  state.towns[0].x = 7; state.towns[0].y = 4;
+  state.heroes[0].x = 6; state.heroes[0].y = 4;
+  const enemyTown = createTown({ id: 'human-town', owner: 0, name: 'Human Castle', x: 2, y: 2 });
+  enemyTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns.push(enemyTown);
+  const result = runAiTurn(state, 1);
+  assert.ok(result.battles >= 1);
+  assert.equal(enemyTown.owner, 1);
+  assert.deepEqual(enemyTown.garrison, Array(7).fill(null));
+});
+
 test('animated AI encounters resolve as quick battles without exposing a tactical battle step', async () => {
   const state = fixture();
   state.towns[0].x = 7;

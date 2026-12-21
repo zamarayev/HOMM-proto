@@ -132,7 +132,9 @@ function* runAiTurnSteps(state, playerId) {
                 townDefenders = raw.survivors ?? getSurvivingAttackerStacks(townBattle);
                 townOutcome = {
                   ...raw,
-                  winner: raw.winner === 'attacker' ? 'defender' : 'attacker'
+                  winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
+                  survivors: townAttackers,
+                  defenderSurvivors: townDefenders
                 };
               } else {
                 townOutcome = runToEnd(townBattle);
@@ -179,7 +181,9 @@ function* runAiTurnSteps(state, playerId) {
             defenders = raw.survivors ?? getSurvivingAttackerStacks(battle);
             outcome = {
               ...raw,
-              winner: raw.winner === 'attacker' ? 'defender' : 'attacker'
+              winner: raw.winner === 'attacker' ? 'defender' : 'attacker',
+              survivors: attackers,
+              defenderSurvivors: defenders
             };
           } else {
             outcome = runToEnd(battle);

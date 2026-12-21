@@ -42,11 +42,13 @@ test('AI builds the next affordable town hall upgrade', () => {
 
 test('AI recruits its strongest available dwelling stack when hero is in town', () => {
   const state = fixture();
+  // Keep this economy test isolated from the separate AI hero-combat behavior.
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   state.towns[0].buildings.town_hall = true;
   const result = runAiTurn(state, 1);
   assert.equal(result.recruited.length, 1);
   assert.match(result.recruited[0], /^ai-town:spearmanx10$/);
-  assert.equal(state.heroes[1].army[0].count, 110);
+  assert.equal(state.heroes.find(hero => hero.id === 'ai-hero').army[0].count, 110);
   assert.equal(state.towns[0].dwellings.spearman, 0);
 });
 
@@ -170,8 +172,10 @@ test('AI attacks an enemy hero and resolves the encounter as a quick battle', ()
   state.heroes[0].army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   const result = runAiTurn(state, 1);
   assert.ok(result.battles >= 1);
-  assert.equal(state.heroes[0].army.some(stack => stack && stack.count > 0), false);
-  assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
+  // Defeated human hero is removed from the active roster, not left empty.
+  assert.equal(state.heroes.some(hero => hero.id === 'human-hero'), false);
+  const survivingAiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  assert.ok(survivingAiHero?.army.some(stack => stack && stack.count > 0));
 });
 
 test('AI attacks a guarded enemy town and captures it after winning', () => {

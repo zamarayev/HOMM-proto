@@ -4319,11 +4319,26 @@ export class AdventureView {
         const selectedHero = (st.heroes ?? []).find((/** @type {any} */ h) => h.id === this.selection?.id);
         if (targetObj?.type === 'monster' || (targetTown && targetTown.owner !== (selectedHero?.owner ?? st.currentPlayer ?? 0)) || (targetHero && selectedHero && targetHero.owner !== selectedHero.owner)) {
           // Скрещённые мечи на враге
+          // Два скрещённых меча: клинки, перекладины и рукояти,
+          // чтобы знак атаки не путался с обычным крестиком прибытия.
           c.strokeStyle = col;
-          c.lineWidth = 2.2;
+          c.lineWidth = Math.max(1.4, T * 0.045);
+          c.lineCap = 'round';
           c.beginPath();
-          c.moveTo(cx - T * 0.14, cy - T * 0.14); c.lineTo(cx + T * 0.14, cy + T * 0.14);
-          c.moveTo(cx + T * 0.14, cy - T * 0.14); c.lineTo(cx - T * 0.14, cy + T * 0.14);
+          // Меч 1: от нижней левой рукояти к верхнему правому острию.
+          c.moveTo(cx - T * 0.16, cy + T * 0.16);
+          c.lineTo(cx + T * 0.14, cy - T * 0.14);
+          c.moveTo(cx - T * 0.10, cy + T * 0.02);
+          c.lineTo(cx - T * 0.02, cy + T * 0.10);
+          c.moveTo(cx - T * 0.19, cy + T * 0.12);
+          c.lineTo(cx - T * 0.12, cy + T * 0.19);
+          // Меч 2: от верхней левой рукояти к нижнему правому острию.
+          c.moveTo(cx - T * 0.16, cy - T * 0.16);
+          c.lineTo(cx + T * 0.14, cy + T * 0.14);
+          c.moveTo(cx - T * 0.10, cy - T * 0.02);
+          c.lineTo(cx - T * 0.02, cy - T * 0.10);
+          c.moveTo(cx - T * 0.19, cy - T * 0.12);
+          c.lineTo(cx - T * 0.12, cy - T * 0.19);
           c.stroke();
         } else if (targetHero) {
           c.fillStyle = col; c.font = 'bold ' + Math.round(T * 0.42) + 'px sans-serif';

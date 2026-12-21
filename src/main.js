@@ -991,6 +991,9 @@ $('end').onclick = async () => {
   processingDay = true;
   try {
     const aiBattleNotes = [];
+    const diagEl = $('diag');
+    diagEl.textContent = '';
+    diagEl.hidden = true;
     const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
       if (!player?.isAI) return [];
       const result = await runAiTurnAnimated(
@@ -1020,8 +1023,8 @@ $('end').onclick = async () => {
               + ' heroOwner=' + step.heroOwner
               + ' garrison=' + garrisonText
               + (step.events ? ' events=' + step.events.join(',') : '');
-            aiBattleNotes.push(note);
-            say(note);
+            diagEl.textContent += (diagEl.textContent ? '\n' : '') + note;
+            diagEl.hidden = false;
             return;
           }
           if (step.type === 'ai_battle_result') {

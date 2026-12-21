@@ -77,6 +77,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const survivors = animatedOutcome?.survivors ?? getSurvivingAttackerStacks(battle);
         summary.losses += countLosses(h.army, survivors);
         applyBattleResult(state, h, monster, result, survivors, prev);
+        yield { type: 'ai_battle_result', battleKind: 'neutral', heroId: h.id, name: h.name, opponentName: monster.creatureId, outcome: result, survivors };
         if (result.winner !== 'attacker') break;
       }
       if (!stepHero(h, tile)) break;

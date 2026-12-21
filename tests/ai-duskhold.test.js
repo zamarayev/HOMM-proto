@@ -5,6 +5,7 @@ import { BUILDINGS } from '../src/data/buildings.js';
 import { canBuild, canRecruit, buildStructure } from '../src/core/town.js';
 import { createTown, createResourcePool, createHero, createCreatureStack } from '../src/data/types.js';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
+import { runToEnd, getSurvivingAttackerStacks, getSurvivingDefenderStacks } from '../src/core/combat.js';
 
 test('Duskhold has four unique, combat-ready faction creatures', () => {
   const ids = ['duskguard', 'shadebow', 'wraith', 'nightstalker'];
@@ -46,7 +47,7 @@ test('Duskhold faction dwelling build grants its own weekly recruitment stock', 
   assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
 });
 
-test('animated AI turn resolves its battle automatically without a tactical screen event', async () => {
+test('animated Duskhold AI turn yields a tactical battle event for its neutral encounter', async () => {
   const town = createTown({ id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 4, y: 4, buildings: { village_hall: true, dwelling_duskguard: true }, dwellings: { duskguard: 0 } });
   const hero = createHero({ id: 'v', name: 'Варгард', owner: 1, x: 1, y: 2 });
   hero.army[0] = createCreatureStack('duskguard', 20, CREATURES.duskguard.hp);
@@ -59,6 +60,14 @@ test('animated AI turn resolves its battle automatically without a tactical scre
   };
   let battleResult = null;
   const result = await runAiTurnAnimated(state, 1, event => {
+    if (event.type === 'ai_battle') {
+      const outcome = runToEnd(event.battle);
+      return {
+        ...outcome,
+        survivors: getSurvivingAttackerStacks(event.battle),
+        defenderSurvivors: getSurvivingDefenderStacks(event.battle)
+      };
+    }
     if (event.type === 'ai_battle_result') battleResult = event.outcome;
   }, 0);
   assert.ok(battleResult?.winner);

@@ -1,12 +1,24 @@
 // @ts-check
 // Логика режима ADVENTURE_MAP без DOM: планирование пути, шаг героя, взаимодействие с объектами и итоги боя.
-import { addResources } from '../data/types.js';
+import { addResources, tileIndex } from '../data/types.js';
 import { RESOURCES } from '../data/resources.js';
 import { findPath, reachableSteps } from './pathfinding.js';
 
 /** @returns {null | {tiles:any[], total:number, target:{x:number,y:number}, reach:number}} */
+export function getAdventureBlockers(state, hero) {
+  const map = state.map, blocked = new Set();
+  const add = (x, y) => {
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height) blocked.add(tileIndex(map, x, y));
+  };
+  for (const object of map.objects ?? []) add(object.x, object.y);
+  for (const town of state.towns ?? []) add(town.x, town.y);
+  for (const other of state.heroes ?? []) if (other.id !== hero.id) add(other.x, other.y);
+  return blocked;
+}
+
+/** Планирование пути с обходом всех объектов; выбранный объект разрешён только как конечная клетка. */
 export function planMove(state, hero, tx, ty) {
-  const path = findPath(state.map, { x: hero.x, y: hero.y }, { x: tx, y: ty });
+  const path = findPath(state.map, { x: hero.x, y: hero.y }, { x: tx, y: ty }, getAdventureBlockers(state, hero));
   if (!path) return null;
   return { ...path, target: { x: tx, y: ty }, reach: reachableSteps(path.tiles, hero.movementPoints) };
 }
@@ -65,6 +77,8 @@ export function applyBattleResult(state, hero, monster, result, survivors, fallb
  */
 export function visitTile(state, hero) {
   const events = [];
+  const meeting = (state.heroes ?? []).find(other => other.id !== hero.id && other.owner === hero.owner && other.x === hero.x && other.y === hero.y);
+  if (meeting) events.push({ type: 'hero_meeting', heroId: hero.id, otherHeroId: meeting.id, x: hero.x, y: hero.y });
   const player = state.players.find((p, i) => (p.id ?? i) === hero.owner) ?? state.players[0];
   const objs = state.map?.objects ?? [];
 

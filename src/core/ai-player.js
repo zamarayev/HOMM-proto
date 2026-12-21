@@ -1,7 +1,7 @@
 // @ts-check
 // Deterministic, bounded first-pass AI turn. No DOM or rendering dependencies.
 import { findPath } from './pathfinding.js';
-import { applyBattleResult, stepHero, visitTile } from './adventure.js';
+import { applyBattleResult, getAdventureBlockers, stepHero, visitTile } from './adventure.js';
 import { createBattle, createSeededRng, getSurvivingAttackerStacks, runToEnd } from './combat.js';
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
@@ -51,7 +51,7 @@ function* runAiTurnSteps(state, playerId) {
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
     const target = chooseObjective(state, h, playerId);
     if (!target) continue;
-    const path = findPath(state.map, { x: h.x, y: h.y }, target);
+    const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
     if (!path?.tiles?.length) continue;
 
     for (let i = 0; i < path.tiles.length; i++) {

@@ -54,3 +54,18 @@ test('демо-карта: старт и город проходимы и свя
   const r = findPath(m, HERO_START, TOWN_POS);
   assert.ok(r && r.total > 0);
 });
+
+test('путь обходит шахты, монстров, города и других героев, но допускает выбранную цель', async () => {
+  const { planMove } = await import('../src/core/adventure.js');
+  const map = createTileMap(5, 3);
+  map.objects.push({ id: 'mine', type: 'mine', x: 2, y: 1 });
+  const hero = createHero({ id: 'h1', name: 'H1', x: 0, y: 1 });
+  const other = createHero({ id: 'h2', name: 'H2', x: 4, y: 1 });
+  const state = { map, towns: [{ id: 'town', x: 3, y: 1 }], heroes: [hero, other] };
+  const route = planMove(state, hero, 4, 0);
+  assert.ok(route);
+  assert.ok(route.tiles.every(tile => !(tile.x === 2 && tile.y === 1) && !(tile.x === 3 && tile.y === 1) && !(tile.x === 4 && tile.y === 1)));
+  const mineTarget = planMove(state, hero, 2, 1);
+  assert.ok(mineTarget);
+  assert.deepEqual(mineTarget.tiles.at(-1) && { x: mineTarget.tiles.at(-1).x, y: mineTarget.tiles.at(-1).y }, { x: 2, y: 1 });
+});

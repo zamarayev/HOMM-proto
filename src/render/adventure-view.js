@@ -4303,7 +4303,10 @@ export class AdventureView {
         c.beginPath(); c.arc(cx, cy, T * 0.1, 0, Math.PI * 2); c.fill();
       } else {
         // Конечная точка: проверяем, есть ли монстр/город на цели
+        const st = this.getState();
         const targetObj = m.objects.find((/** @type {any} */ o) => o.x === t.x && o.y === t.y);
+        const targetTown = (st.towns ?? []).find((/** @type {any} */ o) => o.x === t.x && o.y === t.y);
+        const targetHero = (st.heroes ?? []).find((/** @type {any} */ o) => o.x === t.x && o.y === t.y && o.id !== this.selection?.id);
         const col = ok ? '#82e678' : '#ef6456';
 
         c.strokeStyle = col;
@@ -4313,7 +4316,7 @@ export class AdventureView {
         c.fillStyle = '#14110f';
         c.beginPath(); c.arc(cx, cy, T * 0.2, 0, Math.PI * 2); c.fill();
 
-        if (targetObj?.type === 'monster') {
+        if (targetObj?.type === 'monster' || (targetTown && targetTown.owner !== (st.currentPlayer ?? 0))) {
           // Скрещённые мечи на враге
           c.strokeStyle = col;
           c.lineWidth = 2.2;
@@ -4321,6 +4324,11 @@ export class AdventureView {
           c.moveTo(cx - T * 0.14, cy - T * 0.14); c.lineTo(cx + T * 0.14, cy + T * 0.14);
           c.moveTo(cx + T * 0.14, cy - T * 0.14); c.lineTo(cx - T * 0.14, cy + T * 0.14);
           c.stroke();
+        } else if (targetHero) {
+          c.fillStyle = col; c.font = 'bold ' + Math.round(T * 0.42) + 'px sans-serif';
+          c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', cx, cy + 1);
+        } else if (targetTown || targetObj?.type === 'mine') {
+          drawHeroSprite(c, cx, cy - T * 0.13, T * 0.72, 1, '#facc15', 0, 'male');
         } else {
           // Крестик / маркер прибытия
           c.strokeStyle = col;

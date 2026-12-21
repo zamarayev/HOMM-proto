@@ -477,6 +477,34 @@ function openTownEncounterModal(town, prevPos) {
   };
 }
 
+function openHeroExchangeModal(otherHero) {
+  const current = hero();
+  if (!current || !otherHero || current.owner !== otherHero.owner) return;
+  const rows = (army, side) => army.map((stack, index) => {
+    if (!stack || stack.count <= 0) return '';
+    const name = CREATURES[stack.creatureId]?.name ?? stack.creatureId;
+    return `<div class="enc-stack-row"><span>${name} ×${stack.count}</span><input id="exchange-${side}-${index}" type="number" min="1" max="${stack.count}" value="${stack.count}" style="width:64px"><button type="button" data-transfer="${side}" data-slot="${index}">${side === 'left' ? '→' : '←'}</button></div>`;
+  }).join('');
+  encounterEl.innerHTML = `<div class="modal-card"><h2>Обмен между героями</h2><div class="enc-versus">
+    <div class="enc-side"><div class="enc-side-title">${current.name}</div><div class="enc-stacks">${rows(current.army, 'left') || 'Нет войск'}</div></div>
+    <div class="enc-side"><div class="enc-side-title">${otherHero.name}</div><div class="enc-stacks">${rows(otherHero.army, 'right') || 'Нет войск'}</div></div>
+    </div><div class="modal-actions"><button id="exchange-close" class="primary" type="button">Готово</button></div></div>`;
+  encounterEl.hidden = false;
+  encounterEl.querySelectorAll('[data-transfer]').forEach(button => {
+    button.onclick = () => {
+      const side = button.dataset.transfer, index = Number(button.dataset.slot);
+      const from = side === 'left' ? current : otherHero, to = side === 'left' ? otherHero : current;
+      const input = document.getElementById(`exchange-${side}-${index}`);
+      const amount = Math.max(1, Math.min(from.army[index]?.count ?? 0, Number(input?.value) || 1));
+      const result = transferArmyStack(from.army, to.army, index, amount);
+      if (!result.ok) return say(result.reason ?? 'Не удалось передать отряд.');
+      save(state); hud(); openHeroExchangeModal(otherHero);
+    };
+  });
+  document.getElementById('exchange-close').onclick = () => { encounterEl.hidden = true; save(state); hud(); view.requestFrame(); };
+  say(`Герои встретились: ${current.name} и ${otherHero.name}. Можно передавать войска в обе стороны.`);
+}
+
 function openEncounterModal(monster, prevPos) {
   activeEncounter = { monster, prevPos };
   const def = CREATURES[monster.creatureId];
@@ -690,8 +718,16 @@ view.onTap = (tx, ty) => {
   }
 
   if (tappedHero) {
-    setPending(null);
     sfx.play('click');
+    if (tappedHero.id !== h.id && tappedHero.owner === h.owner) {
+      selectContext('hero', h.id, false);
+      if (tappedHero.x === h.x && tappedHero.y === h.y) return openHeroExchangeModal(tappedHero);
+      const meetingPath = planMove(state, h, tappedHero.x, tappedHero.y);
+      if (!meetingPath) return say('К герою нельзя пройти.');
+      setPending(meetingPath);
+      return;
+    }
+    setPending(null);
     if (tappedHero.id === selectedContext.id) {
       openHeroModal(tappedHero);
       return say(`Меню героя ${tappedHero.name}.`);
@@ -735,6 +771,13 @@ function go() {
         }
       }
       if (!hadSpecialEvent) sfx.play('step');
+      const meeting = events.find(ev => ev.type === 'hero_meeting');
+      if (meeting) {
+        moving = false; view.setHeroMoving(false); save(state); setPending(null); hud();
+        const other = state.heroes.find(x => x.id === meeting.otherHeroId);
+        if (other) openHeroExchangeModal(other);
+        return;
+      }
       const enc = events.find(ev => ev.type === 'encounter');
       if (enc) {
         moving = false;

@@ -807,3 +807,17 @@
 - **Tests:** GitHub Actions run `50770665644` — 208/208 tests PASS; lint PASS; build PASS.
 - **Visual acceptance:** not yet performed. Check mobile town screen, slot controls, transfer quantities, battle handoff, capture/retreat and save reload.
 - **Production:** `main` unchanged; PR #20 remains Draft; no Vercel deployment.
+
+
+---
+
+## Package P0.5 — Explicit map interactions and obstacle-aware movement (2026-12-21)
+
+- Status: `NEEDS_REVIEW`; implementation added to consolidated release branch; CI and browser/mobile acceptance pending.
+- Map objects, towns and other heroes block ordinary transit; selected object is permitted only as the path endpoint. Applied to player and AI path planning.
+- Mines, towns and neutral stacks trigger interaction only when they are the route destination; routes passing nearby must go around them.
+- Endpoint markers: crossed swords for combat/hostile town, raised mounted hero for town/mine interaction, exchange symbol for friendly-hero meeting.
+- Friendly heroes can meet and transfer full/partial stacks in either direction using existing HP-preserving transfer logic.
+- No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` changes. Enemy-hero combat remains outside this package.
+- Added route regression test; full CI pending. Browser/mobile acceptance pending.
+- `main` unchanged; PR #20 Draft; no Vercel deployment.

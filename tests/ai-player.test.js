@@ -354,7 +354,11 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   await runAiTurnAnimated(state, 1, step => {
     seen.push(step.type + (step.battleKind ? ':' + step.battleKind : '') + (step.phase ? ':' + step.phase : ''));
     if (step.phase === 'after_town_battle_result') townResultDiagnostic = step;
-    if (step.type === 'ai_battle') return resolveAiBattle(step);
+    if (step.type === 'ai_battle') {
+      assert.equal(step.battleKind, 'hero');
+      assert.equal(step.enemyHeroId, humanHero.id, 'the AI hero battle must identify the player-owned defender');
+      return resolveAiBattle(step);
+    }
     if (step.type === 'ai_town_battle') {
       assert.equal(step.townId, capturedTown.id);
       // The invading AI hero attacks; the garrison is the player-controlled defender.

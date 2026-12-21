@@ -104,7 +104,8 @@ export class TownView {
     const town = st.towns.find((/** @type {any} */ t) => t.id === this.townId);
     if (!town) return;
     const player = st.players.find((/** @type {any} */ p, /** @type {number} */ i) => (p.id ?? i) === town.owner) ?? st.players[0];
-    const hero = st.heroes.find((/** @type {any} */ h) => h.owner === town.owner && h.x === town.x && h.y === town.y) ?? null;
+    const hostileHero = st.heroes.find((/** @type {any} */ h) => h.owner !== town.owner && h.x === town.x && h.y === town.y) ?? null;
+    const hero = hostileHero ? null : st.heroes.find((/** @type {any} */ h) => h.owner === town.owner && h.x === town.x && h.y === town.y) ?? null;
 
     const prevScroll = this.root.scrollTop;
     this.root.innerHTML = '';
@@ -247,7 +248,9 @@ export class TownView {
     else {
       const note = document.createElement('div');
       note.className = 'town-note';
-      note.textContent = 'Героя в городе нет. Гарнизон защищает замок самостоятельно.';
+      note.textContent = hostileHero
+        ? 'В городе находится вражеский герой. Сначала нужно разрешить столкновение.'
+        : 'Героя в городе нет. Гарнизон защищает замок самостоятельно.';
       this.root.append(note);
     }
 

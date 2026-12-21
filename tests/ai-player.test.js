@@ -313,7 +313,7 @@ test('animated AI hero encounter against another AI hero resolves automatically'
   state.players.push({ id: 2, isAI: true, resources: createResourcePool({ gold: 100 }) });
   const rivalHero = createHero({ id: 'rival-ai-hero', owner: 2, name: 'Rival AI', x: 2, y: 2, attack: 1, defense: 1 });
   rivalHero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
-  state.heroes.push(rivalHero);
+  state.heroes = [state.heroes.find(hero => hero.id === 'ai-hero'), rivalHero];
 
   const steps = [];
   await runAiTurnAnimated(state, 1, step => { steps.push(step.type); }, 0);

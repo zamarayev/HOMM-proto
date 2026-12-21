@@ -977,3 +977,13 @@
 - Added animated-turn regression tests asserting no tactical event for neutral combat (including Duskhold), AI-versus-AI hero combat, and AI-versus-AI town combat, plus a positive assertion for player-hero defense. Existing player-garrison tests remain in place.
 - Owner browser test has confirmed manual control in both player-hero defense and town-garrison defense. P0.1, P0.2 and P0.3 validation workflows passed on code HEAD `fbfbcd721429728838e2485b3a3193d06430d136`; the Quality Checks job completed test, lint and build steps successfully but was cancelled during a docs-only follow-up, so a final-head Quality Checks run is required. Owner browser retest of neutral and AI-versus-AI quick battles remains pending.
 - No changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat calculations, or production deployment.
+
+
+### P0.6.5 UI cleanup — remove temporary AI diagnostics
+
+- Removed the temporary `ai_diagnostic` events emitted around hero/town encounter checks and town battle results.
+- Removed the diagnostic renderer and the `#diag` panel from the normal game layout; internal owner/army/event dumps are no longer shown to the player.
+- Kept AI movement, quick-battle result summaries, tactical player-hero defense, and tactical player-garrison defense unchanged.
+- Reworded the hero-defense status message so it describes the actual player-facing encounter instead of calling it an automatic AI tactical battle.
+- No combat calculations, ownership transitions, save data, map, or movement behavior changed.
+- Pending CI and owner browser confirmation that the technical text is gone and whether any remaining brief UI flicker occurs after battle/end turn.

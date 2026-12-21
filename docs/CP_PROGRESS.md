@@ -975,5 +975,5 @@
 - Restored deterministic automatic resolution for AI-versus-AI hero encounters and AI-versus-AI town/garrison battles.
 - Preserved tactical handoff only when the AI attacks a player-owned hero or a player-owned town garrison. Both remain defender-controlled by the player.
 - Added animated-turn regression tests asserting no tactical event for neutral combat (including Duskhold), AI-versus-AI hero combat, and AI-versus-AI town combat, plus a positive assertion for player-hero defense. Existing player-garrison tests remain in place.
-- Owner browser test has confirmed manual control in both player-hero defense and town-garrison defense. Automatic-combat regression tests and CI are running; owner browser retest of neutral and AI-versus-AI quick battles remains pending.
+- Owner browser test has confirmed manual control in both player-hero defense and town-garrison defense. P0.1, P0.2 and P0.3 validation workflows passed on code HEAD `fbfbcd721429728838e2485b3a3193d06430d136`; the Quality Checks job completed test, lint and build steps successfully but was cancelled during a docs-only follow-up, so a final-head Quality Checks run is required. Owner browser retest of neutral and AI-versus-AI quick battles remains pending.
 - No changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat calculations, or production deployment.

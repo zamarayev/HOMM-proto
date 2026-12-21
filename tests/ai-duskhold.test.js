@@ -5,7 +5,6 @@ import { BUILDINGS } from '../src/data/buildings.js';
 import { canBuild, canRecruit, buildStructure } from '../src/core/town.js';
 import { createTown, createResourcePool, createHero, createCreatureStack } from '../src/data/types.js';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
-import { runToEnd, getSurvivingAttackerStacks, getSurvivingDefenderStacks } from '../src/core/combat.js';
 
 test('Duskhold has four unique, combat-ready faction creatures', () => {
   const ids = ['duskguard', 'shadebow', 'wraith', 'nightstalker'];
@@ -47,7 +46,7 @@ test('Duskhold faction dwelling build grants its own weekly recruitment stock', 
   assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
 });
 
-test('animated Duskhold AI turn yields a tactical battle event for its neutral encounter', async () => {
+test('animated Duskhold AI turn resolves its neutral encounter automatically', async () => {
   const town = createTown({ id: 'dusk', name: 'Сумрачная крепость', owner: 1, faction: 'duskhold', x: 4, y: 4, buildings: { village_hall: true, dwelling_duskguard: true }, dwellings: { duskguard: 0 } });
   const hero = createHero({ id: 'v', name: 'Варгард', owner: 1, x: 1, y: 2 });
   hero.army[0] = createCreatureStack('duskguard', 20, CREATURES.duskguard.hp);
@@ -59,17 +58,12 @@ test('animated Duskhold AI turn yields a tactical battle event for its neutral e
     map: { width: 6, height: 6, terrain: Array(36).fill(0), roads: Array(36).fill(false), objects: [monster, { type: 'resource', id: 'gold', x: 3, y: 2, resource: 'gold', amount: 100 }] }
   };
   let battleResult = null;
+  const seen = [];
   const result = await runAiTurnAnimated(state, 1, event => {
-    if (event.type === 'ai_battle') {
-      const outcome = runToEnd(event.battle);
-      return {
-        ...outcome,
-        survivors: getSurvivingAttackerStacks(event.battle),
-        defenderSurvivors: getSurvivingDefenderStacks(event.battle)
-      };
-    }
+    seen.push(event.type);
     if (event.type === 'ai_battle_result') battleResult = event.outcome;
   }, 0);
+  assert.equal(seen.includes('ai_battle'), false, 'neutral encounter must not open a tactical screen');
   assert.ok(battleResult?.winner);
   assert.ok(Array.isArray(battleResult.survivors));
   assert.equal(result.battles, 1);

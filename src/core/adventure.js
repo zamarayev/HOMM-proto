@@ -133,7 +133,7 @@ export function visitTile(state, hero) {
  * Применяет исход столкновения двух героев. Побеждённый герой теряет армию
  * и отступает на клетку, с которой атакующий вошёл в бой.
  */
-export function applyHeroBattleResult(attacker, defender, result, attackerSurvivors, defenderSurvivors, fallbackPos) {
+export function applyHeroBattleResult(state, attacker, defender, result, attackerSurvivors, defenderSurvivors, fallbackPos, targetPos = null, moveCost = 0) {
   const copyArmy = stacks => Array.from({ length: 7 }, (_, i) => {
     const stack = stacks?.[i] ?? null;
     return stack && stack.count > 0
@@ -142,8 +142,12 @@ export function applyHeroBattleResult(attacker, defender, result, attackerSurviv
   });
   if (result.winner === 'attacker') {
     attacker.army = copyArmy(attackerSurvivors);
-    defender.army = Array(7).fill(null);
-    if (fallbackPos) { defender.x = fallbackPos.x; defender.y = fallbackPos.y; }
+    state.heroes = (state.heroes ?? []).filter(hero => hero.id !== defender.id);
+    if (targetPos) {
+      attacker.x = targetPos.x;
+      attacker.y = targetPos.y;
+      attacker.movementPoints = Math.max(0, attacker.movementPoints - Math.max(0, moveCost));
+    }
     return { winner: 'attacker', victor: attacker, defeated: defender };
   }
   attacker.army = Array(7).fill(null);

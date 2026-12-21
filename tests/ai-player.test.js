@@ -109,7 +109,7 @@ test('legacy second hero remains Nastenka on the player side while the new Varga
     day: 1, currentPlayer: 0,
     players: [{ id: 0, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) }],
     heroes: [createHero({ id: 'h1', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
-    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), Object.assign(createDemoTown2(), { owner: 0 })],
     map: createDemoMap()
   };
   ensureDemoCpB1Entities(state);

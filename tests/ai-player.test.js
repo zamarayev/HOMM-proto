@@ -88,7 +88,7 @@ test('AI auto-resolves a weak neutral encounter and removes the defeated monster
   assert.ok(state.heroes[1].army.some(s => s && s.count > 0));
 });
 
-import { endDayCycle } from '../src/core/adventure.js';
+import { endDayCycle, visitTile } from '../src/core/adventure.js';
 import { endTurn } from '../src/core/turn-system.js';
 import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO2_START, TOWN2_POS } from '../src/data/mapgen.js';
 
@@ -312,9 +312,12 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   aiHero.x = 1;
   aiHero.y = 2;
 
-  const capturedTown = createTown({ id: 'captured-town', owner: 0, name: 'Captured Town', x: 2, y: 2 });
-  capturedTown.garrison[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  const capturedTown = createTown({ id: 'captured-town', owner: 1, name: 'Captured Town', x: 2, y: 2 });
   state.towns.push(capturedTown);
+  const captureEvents = visitTile(state, humanHero);
+  assert.ok(captureEvents.some(event => event.type === 'capture_town'));
+  assert.equal(capturedTown.owner, 0, 'entering an unguarded enemy town must capture it for the player');
+  capturedTown.garrison[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
 
   const seen = [];
   await runAiTurnAnimated(state, 1, step => {

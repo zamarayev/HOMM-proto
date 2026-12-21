@@ -87,7 +87,7 @@ test('AI auto-resolves a weak neutral encounter and removes the defeated monster
 
 import { endDayCycle } from '../src/core/adventure.js';
 import { endTurn } from '../src/core/turn-system.js';
-import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO2_START, TOWN2_POS } from '../src/data/mapgen.js';
+import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO2_START, TOWN2_POS } from '../src/data/mapgen.js';
 
 test('end-day cycle invokes AI turn before advancing to the next day', () => {
   const state = fixture();
@@ -104,7 +104,7 @@ test('end-day cycle invokes AI turn before advancing to the next day', () => {
   assert.equal(state.day, 2);
 });
 
-test('untouched day-one demo save migrates the second hero and town to AI ownership', () => {
+test('legacy second hero remains Nastenka on the player side while the new Vargard is AI', () => {
   const state = {
     day: 1, currentPlayer: 0,
     players: [{ id: 0, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) }],
@@ -113,11 +113,14 @@ test('untouched day-one demo save migrates the second hero and town to AI owners
     map: createDemoMap()
   };
   ensureDemoCpB1Entities(state);
-  assert.equal(state.heroes[1].owner, 1);
+  assert.equal(state.heroes[1].id, 'h2-demo-nastenka');
+  assert.equal(state.heroes[1].name, 'Настенька');
+  assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.heroes.some(h => h.id === 'h3-demo-vargard' && h.owner === 1), true);
   assert.equal(state.towns[1].owner, 1);
 });
 
-test('progressed demo save retains existing ownership instead of being rewritten', () => {
+test('progressed save restores the legacy Nastenka identity and adds a separate AI hero', () => {
   const state = {
     day: 2, currentPlayer: 0,
     heroes: [createHero({ id: 'human', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
@@ -125,7 +128,10 @@ test('progressed demo save retains existing ownership instead of being rewritten
     map: createDemoMap()
   };
   ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].name, 'Настенька');
+  assert.equal(state.heroes[1].gender, 'female');
   assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.heroes.some(h => h.id === 'h3-demo-vargard' && h.owner === 1), true);
   assert.equal(state.towns[1].owner, 0);
 });
 
@@ -140,4 +146,18 @@ test('day-one save with player progress does not migrate demo ownership', () => 
   ensureDemoCpB1Entities(state);
   assert.equal(state.heroes[1].owner, 0);
   assert.equal(state.towns[1].owner, 0);
+});
+
+
+test('new demo factions have distinct player and AI hero identities', () => {
+  const n = createDemoHero2();
+  const v = createDemoAiHero();
+  assert.equal(n.id, 'h2-demo-nastenka');
+  assert.equal(n.name, 'Настенька');
+  assert.equal(n.owner, 0);
+  assert.equal(n.gender, 'female');
+  assert.equal(v.id, 'h3-demo-vargard');
+  assert.equal(v.name, 'Варгард');
+  assert.equal(v.owner, 1);
+  assert.notDeepEqual({ x: n.x, y: n.y }, { x: v.x, y: v.y });
 });

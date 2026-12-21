@@ -300,8 +300,9 @@ const combatView = new CombatView(combatEl, {
         const result = applyHeroBattleResult(state, attacker, defender, outcome, outcome.survivors, outcome.defenderSurvivors, encounter.prevPos, encounter.targetPos, encounter.moveCost);
         save(state);
         machine.transition(MODES.ADVENTURE_MAP);
-        const victor = result.victor;
-        selectContext('hero', victor.id, true);
+        // После любого исхода боя управление остаётся у героя игрока;
+        // выбор вражеского победителя ломал контекст последующих команд.
+        selectContext('hero', attacker.id, true);
         hud();
         if (result.winner === 'attacker') {
           const followUp = visitTile(state, attacker);

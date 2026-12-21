@@ -23,9 +23,8 @@ import {
 import { BASE_LAYOUT_RATIOS } from './scale-config.js';
 
 function ownerFlagColor(owner, faction = null) {
-  if (faction === 'duskhold') return '#a855f7';
-  if (owner === 0) return '#cc4438';
-  if (typeof owner === 'number' && owner > 0) return '#3b82f6';
+  if (owner === 0) return '#3b82f6';
+  if (typeof owner === 'number' && owner > 0) return '#a855f7';
   return '#8d877d';
 }
 

@@ -1,8 +1,7 @@
 # Package P0.2 — Bounded End-of-Day Turn Cycle
 
 ## Status
-`NEEDS_REVIEW` — implementation and focused regression tests are committed. GitHub Actions full-suite validation completed; all 10 package tests pass. The repository has 15 pre-existing failing tests, reproduced on the unchanged base commit. Lint and build pass. Not merged to `main`.
-
+`NEEDS_REVIEW` — P0.2 is integrated into `release/2026-12-21-mainline`. Its 10 focused tests pass, and the consolidated release CI passes all 195 tests, lint, and build. Not yet merged to `main`.
 ## Base
 - Repository: `zamarayev/HOMM-proto`
 - Base branch: `main`
@@ -83,3 +82,11 @@ Focused isolated tests have been run (10/10 pass). Remaining: run the complete r
 - Baseline workflow was run from isolated branch `audit/p0-baseline-validation`; `main` was not modified.
 - Remaining limitation: full test suite remains red because of the 15 baseline failures, mostly legacy road/bridge/rendering assertions. These are outside P0.2 scope and were not changed.
 - Status remains `NEEDS_REVIEW`; PR #12 remains Draft and unmerged.
+
+
+## Consolidated release validation (2026-12-21)
+- Integration branch: `release/2026-12-21-mainline`.
+- Verified HEAD at validation: `0f4cc57e34450a09ca75f13ecf1bff3e6d447d7a`.
+- GitHub Actions run: https://github.com/zamarayev/HOMM-proto/actions/runs/50768088118.
+- Full suite: `195/195 PASS`; lint: PASS; build: PASS.
+- This validation supersedes the historical branch-level report above. No merge to `main` or deployment is implied.

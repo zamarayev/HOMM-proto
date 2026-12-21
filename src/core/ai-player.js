@@ -111,12 +111,34 @@ function* runAiTurnSteps(state, playerId) {
             if (town) {
               summary.battles++;
               const townSeed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
-              const townBattle = createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
-                attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
-              });
-              const townOutcome = runToEnd(townBattle);
-              const townAttackers = getSurvivingAttackerStacks(townBattle);
-              const townDefenders = getSurvivingDefenderStacks(townBattle);
+              const playerOwnedTown = town.owner === 0;
+              const townBattle = playerOwnedTown
+                ? createBattle(town.garrison ?? [], h.army, createSeededRng(townSeed), {
+                  defenderAttack: h.attack ?? 0, defenderDefense: h.defense ?? 0
+                })
+                : createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
+                  attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+                });
+              let townOutcome;
+              let townAttackers;
+              let townDefenders;
+              if (playerOwnedTown) {
+                const tacticalOutcome = yield {
+                  type: 'ai_town_battle', heroId: h.id, townId: town.id,
+                  name: h.name, opponentName: town.name, battle: townBattle, prevPos: prev
+                };
+                const raw = tacticalOutcome?.winner ? tacticalOutcome : runToEnd(townBattle);
+                townAttackers = raw.defenderSurvivors ?? getSurvivingDefenderStacks(townBattle);
+                townDefenders = raw.survivors ?? getSurvivingAttackerStacks(townBattle);
+                townOutcome = {
+                  ...raw,
+                  winner: raw.winner === 'attacker' ? 'defender' : 'attacker'
+                };
+              } else {
+                townOutcome = runToEnd(townBattle);
+                townAttackers = getSurvivingAttackerStacks(townBattle);
+                townDefenders = getSurvivingDefenderStacks(townBattle);
+              }
               summary.losses += countLosses(h.army, townAttackers);
               applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
               if (townOutcome.winner === 'attacker') summary.captured++;

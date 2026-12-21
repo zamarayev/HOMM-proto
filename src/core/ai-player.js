@@ -299,7 +299,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             defenders = getSurvivingDefenderStacks(battle);
           }
           summary.losses += countLosses(h.army, attackers);
-          const townResult = applyTownBattleResult(state, h, town, outcome, townAttackers, townDefenders, prev);
+          const townResult = applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
           yield {
             type: 'ai_diagnostic',
             phase: 'after_town_battle_result',

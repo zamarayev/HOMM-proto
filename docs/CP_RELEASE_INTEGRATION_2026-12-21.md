@@ -72,3 +72,9 @@ Town entry currently changes town ownership through `visitTile()`. There is no c
 2. Owner decision and implementation for garrison/siege/town capture.
 3. Final review of save compatibility and PWA update behavior.
 4. One integration PR into `main`, then one Production deployment.
+
+
+## P0.4 validation update
+- GitHub Actions run `50770665644`: 208/208 tests PASS, lint PASS, build PASS.
+- P0.4 is included in PR #20 on `release/2026-12-21-mainline`.
+- No Production merge or Vercel deployment has occurred.

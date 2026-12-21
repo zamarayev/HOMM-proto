@@ -793,3 +793,17 @@
 - **Ограничения приёмки:** браузерная/мобильная визуальная проверка ещё не выполнена. Не заявлять визуальную приёмку мостов, дорог, пены или UI.
 - **Незавершённая механика:** гарнизон/осада и бой при захвате вражеского города не реализованы. Текущий `visitTile()` меняет владельца города при входе героя на клетку; это не полноценная механика захвата с защитой. Нужен отдельный согласованный пакет.
 - **Публикация:** `main` не менялся; Vercel Production deployment не запускался. Следующий шаг — визуальная приёмка и решение по гарнизонам/захвату, затем один PR в `main` и один Production deployment.
+
+
+---
+
+## Package P0.4 — Independent Town Garrisons (2026-12-21)
+
+- **Status:** `NEEDS_REVIEW` — implementation complete locally on the consolidated release branch; visual acceptance pending.
+- **Rules:** seven independent garrison slots per town; recruit directly into garrison without a hero; hero can move full or partial stacks both ways; split/merge preserves aggregate HP.
+- **Town capture:** enemy garrison present → existing tactical battle; attacker victory captures and clears garrison; defender victory preserves town owner and surviving garrison. Empty garrison → immediate capture without battle.
+- **Compatibility:** old saves receive an empty seven-slot garrison in memory; `SAVE_VERSION = 4` unchanged.
+- **AI:** AI recruits to town garrison and transfers recruited stacks to a hero stationed in that town.
+- **Tests:** GitHub Actions run `50770665644` — 208/208 tests PASS; lint PASS; build PASS.
+- **Visual acceptance:** not yet performed. Check mobile town screen, slot controls, transfer quantities, battle handoff, capture/retreat and save reload.
+- **Production:** `main` unchanged; PR #20 remains Draft; no Vercel deployment.

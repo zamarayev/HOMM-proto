@@ -2,7 +2,7 @@
 
 ## Status
 
-`IN_PROGRESS` — owner-approved rules have been implemented on the consolidated release branch. Automated checks are running; browser/mobile acceptance is still pending.
+`NEEDS_REVIEW` — owner-approved rules are implemented on the consolidated release branch. GitHub Actions run `50770665644` on HEAD `c6485c92909620da6418986717c92f1e390a1ba7`: 208/208 tests PASS, lint PASS, build PASS. Browser/mobile acceptance is still pending.
 
 ## Approved gameplay rules
 
@@ -36,4 +36,8 @@
 
 ## Validation
 
-Update this section only with results from GitHub Actions on the final package HEAD. Unit tests and CI do not replace visual acceptance.
+- GitHub Actions run `50770665644` — `npm test`: 208/208 PASS, 0 failed.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- This run validates code at HEAD `c6485c92909620da6418986717c92f1e390a1ba7`; later documentation-only commits do not change runtime code.
+- Unit tests and CI do not replace visual acceptance.

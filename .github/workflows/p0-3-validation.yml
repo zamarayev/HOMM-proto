@@ -1,0 +1,43 @@
+name: P0.3 AI Opponent Validation
+
+on:
+  push:
+    branches:
+      - feature/p0-3-ai-opponent
+      - feature/p0-3b-ai-faction-visible-turns
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Full project validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        id: install
+        run: npm install --no-audit --no-fund
+
+      - name: Run npm test
+        if: always() && steps.install.outcome == 'success'
+        run: npm test
+
+      - name: Run npm run lint
+        if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+
+      - name: Run npm run build
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build

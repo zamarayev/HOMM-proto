@@ -2,12 +2,13 @@
 import { RESOURCE_IDS, createHero, createTown, createResourcePool, createCreatureStack } from './data/types.js';
 import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
-import { createDemoMap, createDemoHero2, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
+import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
+import { runAiTurnAnimated } from './core/ai-player.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
 import {
   applyBattleResult,
-  endDayCycle,
+  endDayCycleAnimated,
   findTownAt,
   planMove,
   retreatFromEncounter,
@@ -34,13 +35,17 @@ import { sfx } from './audio/sfx.js';
 function newGame() {
   const hero = createHero({ id: 'h1', name: 'Орин', gender: 'male', x: HERO_START.x, y: HERO_START.y, attack: 5, defense: 4 });
   hero.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  const playerHero2 = createDemoHero2();
+  const rivalHero = createDemoAiHero();
+  const rivalTown = createDemoTown2();
+  rivalTown.owner = 1;
   return {
     version: SAVE_VERSION, day: 1, currentPlayer: 0,
     players: [
       { id: 0, name: 'Игрок', isAI: false, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) },
       { id: 1, name: 'ИИ', isAI: true, resources: createResourcePool({ gold: 10000 }) }
     ],
-    heroes: [hero, createDemoHero2()],
+    heroes: [hero, playerHero2, rivalHero],
     towns: [
       createTown({
         id: 't1',
@@ -51,7 +56,7 @@ function newGame() {
         buildings: { village_hall: true, dwelling_spearman: true },
         dwellings: { spearman: 14 }
       }),
-      createDemoTown2()
+      rivalTown
     ],
     map: createDemoMap()
   };
@@ -91,8 +96,10 @@ const view = new AdventureView(mapEl, () => state);
 /** @type {ReturnType<typeof planMove>} */
 let pending = null;
 let moving = false;
+let processingDay = false;
 /** @type {{monster: any, prevPos: {x:number, y:number}} | null} */
 let activeEncounter = null;
+let activeAiEncounter = null;
 let oddsToken = 0;
 
 /** @type {{ type: 'hero' | 'town', id: string }} */
@@ -255,6 +262,15 @@ const townView = new TownView(townEl, {
 const combatView = new CombatView(combatEl, {
   onSay: say,
   onComplete: (outcome) => {
+    if (activeAiEncounter) {
+      const encounter = activeAiEncounter;
+      activeAiEncounter = null;
+      save(state);
+      machine.transition(MODES.ADVENTURE_MAP);
+      say((state.heroes.find(h => h.id === encounter.heroId)?.name ?? 'ИИ') + (outcome.winner === 'attacker' ? ' одержал победу.' : ' потерпел поражение.'));
+      encounter.resolve(outcome);
+      return;
+    }
     if (activeEncounter) {
       applyBattleResult(state, hero(), activeEncounter.monster, outcome, outcome.survivors, HERO_START);
       activeEncounter = null;
@@ -483,19 +499,29 @@ machine
     }
   })
   .register(MODES.COMBAT_SCREEN, {
-    enter: ({ monster, quick }) => {
+    enter: (payload) => {
+      const monster = payload?.monster;
+      const quick = payload?.quick;
+      const aiBattle = payload?.aiBattle ?? null;
       resetNavTap();
       heroView.close();
       mapEl.hidden = true;
       barEl.hidden = true;
       townEl.hidden = true;
       combatEl.hidden = false;
-      const h = hero();
-      const battle = createBattle(h.army, buildEnemyArmy(monster), Math.random, {
+      const h = aiBattle ? state.heroes.find(x => x.id === activeAiEncounter?.heroId) : hero();
+      if (!h) return;
+      const battle = aiBattle ?? createBattle(h.army, buildEnemyArmy(monster), Math.random, {
         attackerAttack: h.attack,
         attackerDefense: h.defense
       });
-      if (quick) {
+      if (aiBattle) {
+        combatView.startManual(battle);
+        combatView.autoMode = true;
+        combatView.updateControls();
+        combatView.scheduleNextAi();
+        say('Автобой ИИ: ' + h.name + ' против нейтрального отряда.');
+      } else if (quick) {
         const result = runToEnd(battle);
         const survivors = getSurvivingAttackerStacks(battle);
         combatView.showOutcomeScreen(result, survivors, true);
@@ -634,22 +660,60 @@ function go() {
   tick();
 }
 
-$('end').onclick = () => {
-  if (bridgeTestMode) return;
+$('end').onclick = async () => {
+  if (bridgeTestMode || processingDay) return;
   if (moving || !encounterEl.hidden || !heroModalEl.hidden || machine.mode !== MODES.ADVENTURE_MAP) return;
   resetNavTap();
   sfx.play('click');
-  const ev = endDayCycle(state, endTurn), c = calendar(state.day);
-  save(state); hud();
-  if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
-  const incEv = ev.find(e => e.type === 'income' && e.player === 0);
-  const incParts = incEv
-    ? RESOURCE_IDS.filter(id => incEv.resources[id] > 0).map(id => `+${incEv.resources[id]} ${RESOURCES[id].short}`)
-    : [];
-  const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
-  say(ev.some(e => e.type === 'growth')
-    ? `Неделя ${c.week}: прирост войск.${incText}`
-    : `День ${c.dayOfWeek}. Ходы восстановлены.${incText}`);
+  processingDay = true;
+  try {
+    const ev = await endDayCycleAnimated(state, endTurn, async (turnState, player, playerIndex) => {
+      if (!player?.isAI) return [];
+      const result = await runAiTurnAnimated(
+        turnState,
+        player.id ?? playerIndex,
+        async (step) => {
+          if (step.type === 'ai_battle') {
+            say(step.name + ' вступает в бой с нейтральным отрядом.');
+            return await new Promise(resolve => {
+              activeAiEncounter = { heroId: step.heroId, monster: step.monster, resolve };
+              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle });
+            });
+          }
+          // Follow the AI hero so each movement is visible on the same adventure map.
+          view.centerOn(step.x, step.y);
+          view.requestFrame();
+          say('Ход ИИ · ' + step.name + ': ' + (step.x + 1) + ', ' + (step.y + 1));
+        },
+        260
+      );
+      return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
+    });
+    const c = calendar(state.day);
+    save(state); hud();
+    if (pending) setPending(planMove(state, hero(), pending.target.x, pending.target.y));
+    const incEv = ev.find(e => e.type === 'income' && e.player === 0);
+    const incParts = incEv
+      ? RESOURCE_IDS.filter(id => incEv.resources[id] > 0).map(id => `+${incEv.resources[id]} ${RESOURCES[id].short}`)
+      : [];
+    const incText = incParts.length ? ` Доход: ${incParts.join(', ')}.` : '';
+    const aiEvent = ev.find(e => e.type === 'ai_turn');
+    const aiText = aiEvent
+      ? ` ИИ: перемещений ${aiEvent.summary.moved}, боёв ${aiEvent.summary.battles}, захватов ${aiEvent.summary.captured}.`
+      : '';
+    const humanHero = hero();
+    if (humanHero) view.centerOn(humanHero.x, humanHero.y);
+    say((ev.some(e => e.type === 'growth')
+      ? `Неделя ${c.week}: прирост войск.`
+      : `День ${c.dayOfWeek}. Ходы восстановлены.`) + aiText + incText);
+  } catch (error) {
+    console.error('AI day cycle failed', error);
+    say('Не удалось завершить ход ИИ. Состояние сохранено для диагностики.');
+  } finally {
+    processingDay = false;
+    view.requestFrame();
+    hud();
+  }
 };
 
 btnHero.onclick = () => {

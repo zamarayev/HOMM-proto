@@ -22,9 +22,9 @@ import {
 } from './sprites.js';
 import { BASE_LAYOUT_RATIOS } from './scale-config.js';
 
-function ownerFlagColor(owner) {
-  if (owner === 0) return '#cc4438';
-  if (typeof owner === 'number' && owner > 0) return '#3b82f6';
+function ownerFlagColor(owner, faction = null) {
+  if (owner === 0) return '#3b82f6';
+  if (typeof owner === 'number' && owner > 0) return '#a855f7';
   return '#8d877d';
 }
 
@@ -4374,7 +4374,7 @@ export class AdventureView {
         this.drawMonster(c, o, px, py, T);
       } else if (o.type === 'town') {
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
-        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
+        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null, town?.faction), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
       }
     }
     if (perf) {

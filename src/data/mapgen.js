@@ -8,7 +8,7 @@ import { CREATURES } from './creatures.js';
 export const DEMO_W = 28, DEMO_H = 20;
 export const HERO_START = { x: 3, y: 3 }, TOWN_POS = { x: 24, y: 16 };
 // Временные демонстрационные стартовые точки для CP-B1 (второй герой и второй город).
-export const HERO2_START = { x: 4, y: 16 }, TOWN2_POS = { x: 22, y: 4 };
+export const HERO2_START = { x: 4, y: 16 }, HERO3_START = { x: 21, y: 4 }, TOWN2_POS = { x: 22, y: 4 };
 
 function rng(seed) {
   return () => {
@@ -164,7 +164,7 @@ export function createDemoMap(seed = 7) {
 }
 
 /**
- * Создаёт второго тестового героя CP-B1 (Настенька).
+ * Создаёт второго героя игрока — Настеньку.
  * Временная демонстрационная сущность этапа CP-B1.
  * @param {{x: number, y: number}} [pos]
  */
@@ -186,26 +186,34 @@ export function createDemoHero2(pos = HERO2_START) {
   return hero;
 }
 
+/** Создаёт отдельного героя ИИ Варгарда. */
+export function createDemoAiHero(pos = HERO3_START) {
+  const hero = createHero({ id: 'h3-demo-vargard', name: 'Варгард', owner: 1, gender: 'male', x: pos.x, y: pos.y, attack: 4, defense: 4, power: 2, knowledge: 2 });
+  hero.army[0] = createCreatureStack('shadebow', 8, CREATURES.shadebow.hp);
+  hero.army[1] = createCreatureStack('duskguard', 12, CREATURES.duskguard.hp);
+  return hero;
+}
+
 /**
- * Создаёт второй тестовый город CP-B1 (Лазурный Шпиль, отличный от Старого Брода тип).
+ * Создаёт город ИИ — Сумрачная крепость с отдельной фракционной идентичностью.
  * Временная демонстрационная сущность этапа CP-B1.
  * @param {{x: number, y: number}} [pos]
  */
 export function createDemoTown2(pos = TOWN2_POS) {
   return createTown({
     id: 't2-demo',
-    name: 'Лазурный Шпиль',
-    owner: 0,
-    faction: 'tower',
+    name: 'Сумрачная крепость',
+    owner: 1,
+    faction: 'duskhold',
     x: pos.x,
     y: pos.y,
-    buildings: { village_hall: true, dwelling_archer: true },
-    dwellings: { archer: 9 }
+    buildings: { village_hall: true, dwelling_duskguard: true },
+    dwellings: { duskguard: 12 }
   });
 }
 
 /**
- * Идемпотентно добавляет второго героя (Настенька) и второй город (t2-demo) в загруженное сохранение
+ * Идемпотентно добавляет героя ИИ (Варгард) и второй город (t2-demo) в загруженное сохранение
  * без изменения SAVE_VERSION и без дублирования или наложения на занятые клетки.
  * @param {any} state
  */
@@ -243,9 +251,13 @@ export function ensureDemoCpB1Entities(state) {
   if (!town2) {
     const pos = pickFreePassable(TOWN2_POS);
     town2 = createDemoTown2(pos);
+    town2.owner = 1;
     state.towns.push(town2);
-  } else if (!town2.faction) {
-    town2.faction = 'tower';
+  } else {
+    town2.name = 'Сумрачная крепость';
+    town2.faction = 'duskhold';
+    town2.buildings = { ...(town2.buildings ?? {}), village_hall: true, dwelling_duskguard: true };
+    town2.dwellings = { ...(town2.dwellings ?? {}), duskguard: Math.max(12, town2.dwellings?.duskguard ?? 0) };
   }
   if (!map.objects.some((/** @type {any} */ o) => o.type === 'town' && o.id === town2.id)) {
     map.objects.push({ type: 'town', id: town2.id, x: town2.x, y: town2.y });
@@ -255,10 +267,42 @@ export function ensureDemoCpB1Entities(state) {
   if (!hero2) {
     const pos = pickFreePassable(HERO2_START);
     hero2 = createDemoHero2(pos);
+    hero2.owner = 1;
     state.heroes.push(hero2);
-  } else if (!hero2.gender) {
+  } else {
+    hero2.name = 'Настенька';
     hero2.gender = 'female';
+    hero2.owner = 0;
   }
+
+  let hero3 = state.heroes.find((/** @type {any} */ h) => h.id === 'h3-demo-vargard');
+  if (!hero3) {
+    const pos = pickFreePassable(HERO3_START);
+    hero3 = createDemoAiHero(pos);
+    state.heroes.push(hero3);
+  } else {
+    hero3.name = 'Варгард'; hero3.owner = 1; hero3.gender = 'male';
+  }
+
+  hero2.name = 'Настенька';
+  hero2.gender = 'female';
+  hero2.owner = 0;
+
+  // One-time semantic migration only when the complete day-one starting state is intact.
+  // This avoids taking ownership back from a progressed/captured save.
+  const humanHero = state.heroes.find((/** @type {any} */ h) => h.id === 'h1') ?? state.heroes[0];
+  const humanPlayer = state.players?.find((/** @type {any} */ p, /** @type {number} */ i) => (p.id ?? i) === 0);
+  const r = humanPlayer?.resources;
+  const initialResources = !!r && r.gold === 10000 && r.wood === 20 && r.ore === 20
+    && ['mercury', 'sulfur', 'crystal', 'gems'].every(id => (r[id] ?? 0) === 0);
+  const untouchedStart = state.day === 1 && state.currentPlayer === 0
+    && humanHero?.x === HERO_START.x && humanHero?.y === HERO_START.y
+    && humanHero.movementPoints === humanHero.movementMax
+    && initialResources
+    && hero2.x === HERO2_START.x && hero2.y === HERO2_START.y
+    && hero3.x === HERO3_START.x && hero3.y === HERO3_START.y
+    && town2.x === TOWN2_POS.x && town2.y === TOWN2_POS.y;
+  if (untouchedStart && town2.owner === 0) town2.owner = 1;
 
   return state;
 }

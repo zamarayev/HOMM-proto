@@ -14,6 +14,8 @@ import { CREATURES } from '../data/creatures.js';
 export function canBuild(town, playerResources, buildingId) {
   const def = BUILDINGS[buildingId];
   if (!def) return { ok: false, reason: 'Неизвестное здание' };
+  if (def.faction && town.faction !== def.faction) return { ok: false, reason: 'Здание принадлежит другой фракции' };
+  if (town.faction === 'duskhold' && def.creatureId && !def.faction) return { ok: false, reason: 'Сумрачная крепость использует собственный состав войск' };
   if (town.buildings?.[buildingId]) return { ok: false, reason: 'Уже построено' };
   if (town.builtToday) return { ok: false, reason: 'Сегодня уже велось строительство' };
   const missing = def.requires.filter(req => !town.buildings?.[req]);
@@ -95,6 +97,8 @@ export function maxRecruitCount(town, playerResources, creatureId) {
 export function canRecruit(town, hero, playerResources, creatureId, count) {
   const def = CREATURES[creatureId];
   if (!def) return { ok: false, reason: 'Неизвестное существо' };
+  if (def.faction && town.faction !== def.faction) return { ok: false, reason: 'Существо принадлежит другой фракции' };
+  if (town.faction === 'duskhold' && !def.faction) return { ok: false, reason: 'Сумрачная крепость нанимает только собственные войска' };
   if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'Укажите положительное число' };
   if (!hero) return { ok: false, reason: 'В городе должен находиться герой' };
   if (hero.x !== town.x || hero.y !== town.y || hero.owner !== town.owner) {

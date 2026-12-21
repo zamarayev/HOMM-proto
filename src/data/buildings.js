@@ -11,6 +11,7 @@
  * @property {Partial<ResourcePool>} cost
  * @property {string} [creatureId]
  * @property {number} [goldIncome]
+ * @property {string} [faction]
  */
 
 /** @type {Record<string, BuildingDef>} */
@@ -106,7 +107,11 @@ export const BUILDINGS = {
     requires: ['fort', 'dwelling_archer'],
     cost: { gold: 2500, wood: 10, ore: 10, crystal: 3 },
     creatureId: 'swordsman'
-  }
+  },
+  dwelling_duskguard: { id: 'dwelling_duskguard', name: 'Казармы сумрачных стражей', desc: 'Обучают тяжёлых стражей Сумрачной крепости (+12 в неделю).', requires: [], cost: { gold: 500, ore: 5 }, creatureId: 'duskguard', faction: 'duskhold' },
+  dwelling_shadebow: { id: 'dwelling_shadebow', name: 'Башня теневых лучников', desc: 'Обучает стрелков, поражающих врагов из тени (+8 в неделю).', requires: ['dwelling_duskguard', 'fort'], cost: { gold: 1200, wood: 5, ore: 5 }, creatureId: 'shadebow', faction: 'duskhold' },
+  dwelling_wraith: { id: 'dwelling_wraith', name: 'Некрополь клинков', desc: 'Призывает быстрых призрачных воинов (+5 в неделю).', requires: ['dwelling_shadebow', 'citadel'], cost: { gold: 2400, mercury: 5, crystal: 3 }, creatureId: 'wraith', faction: 'duskhold' },
+  dwelling_nightstalker: { id: 'dwelling_nightstalker', name: 'Обитель ночных ужасов', desc: 'Выращивает огромных крылатых хищников (+2 в неделю).', requires: ['dwelling_wraith', 'citadel'], cost: { gold: 5000, crystal: 5, gems: 3 }, creatureId: 'nightstalker', faction: 'duskhold' }
 };
 
 export const BUILDING_ORDER = [
@@ -121,7 +126,11 @@ export const BUILDING_ORDER = [
   'dwelling_spearman',
   'dwelling_archer',
   'dwelling_griffin',
-  'dwelling_swordsman'
+  'dwelling_swordsman',
+  'dwelling_duskguard',
+  'dwelling_shadebow',
+  'dwelling_wraith',
+  'dwelling_nightstalker'
 ];
 
 /**

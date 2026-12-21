@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runAiTurn } from '../src/core/ai-player.js';
+import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
+import { CREATURES } from '../src/data/creatures.js';
+
+function fixture() {
+  const map = createTileMap(8, 5, 0);
+  const aiHero = createHero({ id: 'ai-hero', owner: 1, name: 'AI', x: 1, y: 2, attack: 10, defense: 10 });
+  aiHero.movementPoints = 1500;
+  aiHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const humanHero = createHero({ id: 'human-hero', owner: 0, name: 'Human', x: 1, y: 1, attack: 2, defense: 2 });
+  humanHero.movementPoints = 1500;
+  humanHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'tower', x: 1, y: 2,
+    buildings: { village_hall: true }, dwellings: { spearman: 10 } });
+  return {
+    day: 1, currentPlayer: 1,
+    players: [
+      { id: 0, isAI: false, resources: createResourcePool({ gold: 100 }) },
+      { id: 1, isAI: true, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) }
+    ],
+    heroes: [humanHero, aiHero], towns: [aiTown], map
+  };
+}
+
+test('AI turn ignores a human player id', () => {
+  const state = fixture();
+  const before = structuredClone(state);
+  const result = runAiTurn(state, 0);
+  assert.equal(result.moved, 0);
+  assert.deepEqual(state, before);
+});
+
+test('AI builds the next affordable town hall upgrade', () => {
+  const state = fixture();
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:town_hall']);
+  assert.equal(state.towns[0].buildings.town_hall, true);
+  assert.equal(state.players[1].resources.gold, 6900);
+});
+
+test('AI recruits its strongest available dwelling stack when hero is in town', () => {
+  const state = fixture();
+  state.towns[0].buildings.town_hall = true;
+  const result = runAiTurn(state, 1);
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx10$/);
+  assert.equal(state.heroes[1].army[0].count, 110);
+  assert.equal(state.towns[0].dwellings.spearman, 0);
+});
+
+test('AI moves toward and collects a reachable resource for its own player', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });
+  const result = runAiTurn(state, 1);
+  assert.ok(result.moved > 0);
+  assert.equal(state.players[1].resources.gold, 8000);
+  assert.equal(state.map.objects.some(o => o.id === 'ai-gold'), false);
+  assert.equal(state.players[0].resources.gold, 100);
+});
+
+test('AI captures an unowned mine and leaves human assets untouched', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'mine', id: 'ai-ore-mine', x: 3, y: 2, resource: 'ore', owner: null, dailyIncome: 1 });
+  const result = runAiTurn(state, 1);
+  assert.equal(state.map.objects.find(o => o.id === 'ai-ore-mine').owner, 1);
+  assert.equal(result.captured, 1);
+  assert.equal(state.players[0].resources.gold, 100);
+});
+
+test('AI auto-resolves a weak neutral encounter and removes the defeated monster', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push({ type: 'monster', id: 'weak-guard', x: 2, y: 2, creatureId: 'spearman', count: 1 });
+  state.map.objects.push({ type: 'resource', id: 'beyond-guard', x: 3, y: 2, resource: 'gold', amount: 100 });
+  const result = runAiTurn(state, 1);
+  assert.equal(result.battles, 1);
+  assert.equal(state.map.objects.some(o => o.id === 'weak-guard'), false);
+  assert.ok(state.heroes[1].army.some(s => s && s.count > 0));
+});
+
+import { endDayCycle } from '../src/core/adventure.js';
+import { endTurn } from '../src/core/turn-system.js';
+import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO2_START, TOWN2_POS } from '../src/data/mapgen.js';
+
+test('end-day cycle invokes AI turn before advancing to the next day', () => {
+  const state = fixture();
+  state.currentPlayer = 0;
+  let called = 0;
+  const events = endDayCycle(state, endTurn, (current, player, index) => {
+    if (!player?.isAI) return [];
+    called++;
+    return [{ type: 'ai_turn', player: player.id ?? index, summary: runAiTurn(current, player.id ?? index) }];
+  });
+  assert.equal(called, 1);
+  assert.equal(events.filter(e => e.type === 'ai_turn').length, 1);
+  assert.equal(state.currentPlayer, 0);
+  assert.equal(state.day, 2);
+});
+
+test('legacy second hero remains Nastenka on the player side while the new Vargard is AI', () => {
+  const state = {
+    day: 1, currentPlayer: 0,
+    players: [{ id: 0, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) }],
+    heroes: [createHero({ id: 'h1', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    map: createDemoMap()
+  };
+  ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].id, 'h2-demo-nastenka');
+  assert.equal(state.heroes[1].name, 'Настенька');
+  assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.heroes.some(h => h.id === 'h3-demo-vargard' && h.owner === 1), true);
+  assert.equal(state.towns[1].owner, 1);
+});
+
+test('progressed save restores the legacy Nastenka identity and adds a separate AI hero', () => {
+  const state = {
+    day: 2, currentPlayer: 0,
+    heroes: [createHero({ id: 'human', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    map: createDemoMap()
+  };
+  ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].name, 'Настенька');
+  assert.equal(state.heroes[1].gender, 'female');
+  assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.heroes.some(h => h.id === 'h3-demo-vargard' && h.owner === 1), true);
+  assert.equal(state.towns[1].owner, 0);
+});
+
+test('day-one save with player progress does not migrate demo ownership', () => {
+  const state = {
+    day: 1, currentPlayer: 0,
+    players: [{ id: 0, resources: createResourcePool({ gold: 9000, wood: 20, ore: 20 }) }],
+    heroes: [createHero({ id: 'h1', name: 'Human', x: 3, y: 3 }), createDemoHero2()],
+    towns: [createTown({ id: 't1', name: 'Human town', x: 24, y: 16 }), createDemoTown2()],
+    map: createDemoMap()
+  };
+  ensureDemoCpB1Entities(state);
+  assert.equal(state.heroes[1].owner, 0);
+  assert.equal(state.towns[1].owner, 0);
+});
+
+
+test('new demo factions have distinct player and AI hero identities', () => {
+  const n = createDemoHero2();
+  const v = createDemoAiHero();
+  assert.equal(n.id, 'h2-demo-nastenka');
+  assert.equal(n.name, 'Настенька');
+  assert.equal(n.owner, 0);
+  assert.equal(n.gender, 'female');
+  assert.equal(v.id, 'h3-demo-vargard');
+  assert.equal(v.name, 'Варгард');
+  assert.equal(v.owner, 1);
+  assert.notDeepEqual({ x: n.x, y: n.y }, { x: v.x, y: v.y });
+});

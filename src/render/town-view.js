@@ -238,7 +238,7 @@ export class TownView {
     recruitTitle.textContent = 'Найм существ';
     recruitSec.append(recruitTitle);
 
-    const creatureIds = Object.keys(CREATURES).filter(id => (town.dwellings?.[id] !== undefined) || town.buildings?.[`dwelling_${id}`]);
+    const creatureIds = Object.keys(CREATURES).filter(id => (town.faction !== 'duskhold' || CREATURES[id].faction === 'duskhold') && ((town.dwellings?.[id] !== undefined) || town.buildings?.[`dwelling_${id}`]));
     if (creatureIds.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'town-note';
@@ -323,7 +323,7 @@ export class TownView {
 
     for (const bid of BUILDING_ORDER) {
       const def = BUILDINGS[bid];
-      if (!def) continue;
+      if (!def || (def.faction && def.faction !== town.faction) || (town.faction === 'duskhold' && def.creatureId && !def.faction)) continue;
       const built = !!town.buildings?.[bid];
       const check = canBuild(town, player.resources, bid);
 

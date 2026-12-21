@@ -103,8 +103,38 @@ function* runAiTurnSteps(state, playerId) {
           applyHeroBattleResult(state, h, enemyHero, outcome, attackers, defenders, prev);
           yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
-          // If the defeated hero guarded a town, resolve its garrison next.
-          const followUp = visitTile(state, h);
+          // A town tile can contain more than one hostile hero. Defeat every
+          // hero on the tile before checking the town garrison; visitTile()
+          // intentionally reports hero encounters before town encounters.
+          let followUp = visitTile(state, h);
+          let followUpHeroEncounter = followUp.find(event => event.type === 'hero_encounter');
+          let lostHeroFollowUp = false;
+          while (followUpHeroEncounter) {
+            const nextEnemyHero = state.heroes.find(candidate => candidate.id === followUpHeroEncounter.enemyHeroId);
+            if (!nextEnemyHero) break;
+            summary.battles++;
+            const followUpSeed = ((state.day ?? 1) * 130363 + playerId * 2017 + h.x * 131 + h.y * 47 + i + summary.battles) | 0;
+            const followUpBattle = createBattle(h.army, nextEnemyHero.army, createSeededRng(followUpSeed), {
+              attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
+              defenderAttack: nextEnemyHero.attack ?? 0, defenderDefense: nextEnemyHero.defense ?? 0
+            });
+            const followUpOutcome = runToEnd(followUpBattle);
+            const followUpAttackers = getSurvivingAttackerStacks(followUpBattle);
+            const followUpDefenders = getSurvivingDefenderStacks(followUpBattle);
+            summary.losses += countLosses(h.army, followUpAttackers);
+            applyHeroBattleResult(state, h, nextEnemyHero, followUpOutcome, followUpAttackers, followUpDefenders, prev);
+            yield {
+              type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name,
+              opponentName: nextEnemyHero.name, outcome: followUpOutcome, survivors: followUpAttackers
+            };
+            if (followUpOutcome.winner !== 'attacker') {
+              lostHeroFollowUp = true;
+              break;
+            }
+            followUp = visitTile(state, h);
+            followUpHeroEncounter = followUp.find(event => event.type === 'hero_encounter');
+          }
+          if (lostHeroFollowUp) break;
           const guardedTown = followUp.find(event => event.type === 'town_encounter');
           if (guardedTown) {
             const town = state.towns.find(candidate => candidate.id === guardedTown.townId);

@@ -740,6 +740,7 @@ machine
           ? createBattle(h.army, town.garrison ?? [], Math.random, { attackerAttack: h.attack, attackerDefense: h.defense })
           : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
       if (aiBattle) {
+        combatView.outcomeContext = aiTownDefense ? 'town-defense' : null;
         combatView.startManual(battle);
         combatView.autoMode = !aiTownDefense;
         combatView.updateControls();

@@ -100,7 +100,7 @@ function* runAiTurnSteps(state, playerId) {
           const attackers = getSurvivingAttackerStacks(battle);
           const defenders = getSurvivingDefenderStacks(battle);
           summary.losses += countLosses(h.army, attackers);
-          applyHeroBattleResult(h, enemyHero, outcome, attackers, defenders, prev);
+          applyHeroBattleResult(state, h, enemyHero, outcome, attackers, defenders, prev);
           yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
           // If the defeated hero guarded a town, resolve its garrison next.

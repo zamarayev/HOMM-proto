@@ -1,8 +1,8 @@
 // @ts-check
 // Deterministic, bounded first-pass AI turn. No DOM or rendering dependencies.
 import { findPath } from './pathfinding.js';
-import { applyBattleResult, getAdventureBlockers, stepHero, visitTile } from './adventure.js';
-import { createBattle, createSeededRng, getSurvivingAttackerStacks, runToEnd } from './combat.js';
+import { applyBattleResult, applyHeroBattleResult, applyTownBattleResult, getAdventureBlockers, stepHero, visitTile } from './adventure.js';
+import { createBattle, createSeededRng, getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from './combat.js';
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
@@ -85,6 +85,65 @@ function* runAiTurnSteps(state, playerId) {
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
         if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+      }
+      const heroEncounter = events.find(event => event.type === 'hero_encounter');
+      if (heroEncounter) {
+        const enemyHero = state.heroes.find(candidate => candidate.id === heroEncounter.enemyHeroId);
+        if (enemyHero) {
+          summary.battles++;
+          const seed = ((state.day ?? 1) * 130363 + playerId * 2017 + h.x * 131 + h.y * 47 + i) | 0;
+          const battle = createBattle(h.army, enemyHero.army, createSeededRng(seed), {
+            attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0,
+            defenderAttack: enemyHero.attack ?? 0, defenderDefense: enemyHero.defense ?? 0
+          });
+          const outcome = runToEnd(battle);
+          const attackers = getSurvivingAttackerStacks(battle);
+          const defenders = getSurvivingDefenderStacks(battle);
+          summary.losses += countLosses(h.army, attackers);
+          applyHeroBattleResult(h, enemyHero, outcome, attackers, defenders, prev);
+          yield { type: 'ai_battle_result', battleKind: 'hero', heroId: h.id, name: h.name, opponentName: enemyHero.name, outcome, survivors: attackers };
+          if (outcome.winner !== 'attacker') break;
+          // If the defeated hero guarded a town, resolve its garrison next.
+          const followUp = visitTile(state, h);
+          const guardedTown = followUp.find(event => event.type === 'town_encounter');
+          if (guardedTown) {
+            const town = state.towns.find(candidate => candidate.id === guardedTown.townId);
+            if (town) {
+              summary.battles++;
+              const townSeed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
+              const townBattle = createBattle(h.army, town.garrison ?? [], createSeededRng(townSeed), {
+                attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+              });
+              const townOutcome = runToEnd(townBattle);
+              const townAttackers = getSurvivingAttackerStacks(townBattle);
+              const townDefenders = getSurvivingDefenderStacks(townBattle);
+              summary.losses += countLosses(h.army, townAttackers);
+              applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
+              if (townOutcome.winner === 'attacker') summary.captured++;
+              yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome: townOutcome, survivors: townAttackers };
+              if (townOutcome.winner !== 'attacker') break;
+            }
+          }
+        }
+      }
+      const townEncounter = events.find(event => event.type === 'town_encounter');
+      if (townEncounter) {
+        const town = state.towns.find(candidate => candidate.id === townEncounter.townId);
+        if (town) {
+          summary.battles++;
+          const seed = ((state.day ?? 1) * 170141 + playerId * 3001 + h.x * 89 + h.y * 53 + i) | 0;
+          const battle = createBattle(h.army, town.garrison ?? [], createSeededRng(seed), {
+            attackerAttack: h.attack ?? 0, attackerDefense: h.defense ?? 0
+          });
+          const outcome = runToEnd(battle);
+          const attackers = getSurvivingAttackerStacks(battle);
+          const defenders = getSurvivingDefenderStacks(battle);
+          summary.losses += countLosses(h.army, attackers);
+          applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
+          if (outcome.winner === 'attacker') summary.captured++;
+          yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome, survivors: attackers };
+          if (outcome.winner !== 'attacker') break;
+        }
       }
       const capturedTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
       if (capturedTown) recruitAtTown(capturedTown, h, player, summary);
@@ -185,6 +244,9 @@ function chooseObjective(state, hero, playerId) {
   }
   for (const town of state.towns ?? []) {
     if (town.owner !== playerId) candidates.push({ id: town.id, x: town.x, y: town.y });
+  }
+  for (const enemy of state.heroes ?? []) {
+    if (enemy.owner !== playerId) candidates.push({ id: enemy.id, x: enemy.x, y: enemy.y });
   }
   let best = null;
   for (const candidate of candidates) {

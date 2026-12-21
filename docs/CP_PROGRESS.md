@@ -987,3 +987,14 @@
 - Reworded the hero-defense status message so it describes the actual player-facing encounter instead of calling it an automatic AI tactical battle.
 - No combat calculations, ownership transitions, save data, map, or movement behavior changed.
 - Pending CI and owner browser confirmation that the technical text is gone and whether any remaining brief UI flicker occurs after battle/end turn.
+
+
+### P0.6.5 release candidate — final verification
+
+- **Status:** `NEEDS_REVIEW` — implementation, automated validation, and owner browser acceptance complete; awaiting explicit release approval.
+- Owner browser verification confirmed the intended behavior: player controls the defending hero and then the separate town garrison battle; neutral encounters and AI-versus-AI encounters resolve automatically. The temporary diagnostic text/panel is gone and the owner reports the interface behaves correctly.
+- Removed obsolete assertions that still expected the temporary post-town diagnostic event. The regression now verifies the visible town battle result, continued player ownership after a garrison victory, and surviving garrison troops.
+- Final-head GitHub Actions on `3e669a4e85a8d9cf1594f69ef130db46285ceebc`: Quality Checks **227/227 tests PASS, lint PASS, build PASS**; P0.1, P0.2 and P0.3 validation workflows **SUCCESS**.
+- Branch is based directly on `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`; no commits from `main` are missing. Net changes are limited to AI encounter/lifecycle handling, owner-safe hero selection, combat UI semantics, service-worker cache version, regression tests, and this progress log.
+- No save schema or `SAVE_VERSION = 4` changes, map generation, movement rules, combat calculations, or unrelated rendering changes.
+- **Publication:** PR #21 is prepared for review. No merge to `main` and no Vercel Production deployment performed.

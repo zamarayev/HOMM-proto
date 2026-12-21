@@ -710,7 +710,9 @@ machine
         : heroEncounter ? state.heroes.find(x => x.id === heroEncounter.heroId)
           : townEncounter ? state.heroes.find(x => x.id === townEncounter.heroId) : hero();
       if (!h) return;
-      const town = townEncounter ? state.towns.find(t => t.id === townEncounter.townId) : null;
+      const town = townEncounter
+        ? state.towns.find(t => t.id === townEncounter.townId)
+        : aiTownDefense ? state.towns.find(t => t.id === activeAiEncounter?.townId) : null;
       const enemyHero = heroEncounter ? state.heroes.find(x => x.id === heroEncounter.enemyHeroId) : null;
       const battle = aiBattle ?? (enemyHero
         ? createBattle(h.army, enemyHero.army, Math.random, { attackerAttack: h.attack, attackerDefense: h.defense, defenderAttack: enemyHero.attack, defenderDefense: enemyHero.defense })

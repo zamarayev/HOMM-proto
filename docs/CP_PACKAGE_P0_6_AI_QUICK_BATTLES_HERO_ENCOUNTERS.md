@@ -1,7 +1,7 @@
 # Package P0.6 — AI Quick Battles & Hostile Hero Encounters
 
 ## Status
-`IN_PROGRESS` — implementation committed to `release/2026-12-21-mainline`. GitHub Actions validation and browser/mobile acceptance are pending. Not merged to `main`; no Vercel deployment.
+`NEEDS_REVIEW` — implementation committed to `release/2026-12-21-mainline`. GitHub Actions run 50788692118 passed 213/213 tests, lint, and build. Browser/mobile acceptance is pending. Not merged to `main`; no Vercel deployment.
 
 ## Problems addressed
 1. AI battles were yielded as `ai_battle` events and the main loop opened the tactical combat screen, interrupting the player's turn.
@@ -29,5 +29,8 @@
 - Town garrison slot count and stack transfer arithmetic.
 - Combat engine formulas and tactical battle rules.
 
+## Automated validation
+- GitHub Actions run 50788692118: `npm test` 213/213 PASS; `npm run lint` PASS; `npm run build` PASS.
+
 ## Release gate
-Run full `npm test`, `npm run lint`, and `npm run build` in GitHub Actions. Then inspect the three reported scenarios in Codespaces on desktop/mobile viewport. Do not merge to `main` or deploy to Vercel until all gates and owner acceptance pass.
+Inspect the three reported scenarios in Codespaces on desktop/mobile viewport. Do not merge to `main` or deploy to Vercel until all gates and owner acceptance pass.

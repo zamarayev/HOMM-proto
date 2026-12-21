@@ -859,3 +859,14 @@
 - Regression tests added for AI quick battle flow, hostile hero detection before capture, and both hero battle outcomes.
 - `SAVE_VERSION`, map generation, movement costs, and town garrison format remain unchanged.
 - Production deployment is not authorized by this package. Full CI and owner browser/mobile acceptance remain required.
+
+
+## Package P0.6.4 — Player town garrison defense against AI (2026-12-21)
+
+- **Status:** `IN_PROGRESS` — implementation committed to `release/2026-12-21-mainline`; automated and browser validation pending.
+- **Defect:** AI town encounters previously called `runToEnd()` unconditionally, so an AI hero could resolve an attack against a player-owned town's living garrison without opening the tactical battle screen.
+- **Implementation:** when an AI hero reaches a player-owned town with a living garrison, the AI turn yields an `ai_town_battle` step and awaits the combat-screen result. The existing tactical UI controls the garrison side while the AI hero side is automated; the AI turn resumes after the player returns from the result screen.
+- **Battle mapping:** tactical attacker/defender sides are translated back to game semantics before applying the result, preserving AI hero survivors, garrison survivors, town ownership and retreat/capture behavior.
+- **Quick battles:** neutral encounters and AI-vs-AI town encounters retain deterministic `runToEnd()` resolution.
+- **Scope:** no save schema, `SAVE_VERSION`, map generation, movement cost or Vercel deployment changes.
+- **Validation:** pending local test suite, lint/build, GitHub Actions and owner browser verification.

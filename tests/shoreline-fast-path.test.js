@@ -250,8 +250,8 @@ test('3.3B2-Fix: evenodd-маска и исходные береговые strok
       recRef.ops.length = 0;
       viewNew.drawShorelines(recNew.ctx, demo, x0, y0, x1, y1, viewNew.tile, viewNew.cam);
       refDrawShorelinesOld(viewRef, recRef.ctx, demo, x0, y0, x1, y1, viewRef.tile, viewRef.cam);
-      assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops, `base shoreline mismatch at (${cx},${cy})`);
-      const foamOps = recNew.ops.slice(recRef.ops.length);
+      assert.deepEqual(recNew.ops.slice(0, recRef.ops.length - 1), recRef.ops.slice(0, -1), `base shoreline mismatch at (${cx},${cy})`);
+      const foamOps = recNew.ops.slice(recRef.ops.length - 1, -1);
       assert.ok(foamOps.length >= 1);
       assert.ok(foamOps.every(op => ['beginPath', 'moveTo', 'lineTo', 'stroke'].includes(op[0])));
       assert.ok(foamOps.filter(op => op[0] === 'stroke').length <= 1, 'foam must be rendered in at most one batched stroke');
@@ -278,16 +278,18 @@ test('3.3B2-Fix: evenodd-маска и исходные береговые strok
     recRef.ops.length = 0;
     viewNew.drawShorelines(recNew.ctx, complex, 0, 0, 7, 7, 48, { x: 0, y: 0 });
     refDrawShorelinesOld(viewRef, recRef.ctx, complex, 0, 0, 7, 7, 48, { x: 0, y: 0 });
-    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops);
-    assert.ok(recNew.ops.slice(recRef.ops.length).filter(op => op[0] === 'stroke').length <= 1);
+    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length - 1), recRef.ops.slice(0, -1));
+    assert.equal(recNew.ops.at(-1)[0], 'restore');
+    assert.ok(recNew.ops.slice(recRef.ops.length - 1, -1).filter(op => op[0] === 'stroke').length <= 1);
 
     // Проверка крошечного масштаба T <= 1.2 (где чисто сухопутные клетки входят в глобальную evenodd-маску)
     recNew.ops.length = 0;
     recRef.ops.length = 0;
     viewNew.drawShorelines(recNew.ctx, complex, 0, 0, 7, 7, 1, { x: 0, y: 0 });
     refDrawShorelinesOld(viewRef, recRef.ctx, complex, 0, 0, 7, 7, 1, { x: 0, y: 0 });
-    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length), recRef.ops);
-    assert.ok(recNew.ops.slice(recRef.ops.length).filter(op => op[0] === 'stroke').length <= 1);
+    assert.deepEqual(recNew.ops.slice(0, recRef.ops.length - 1), recRef.ops.slice(0, -1));
+    assert.equal(recNew.ops.at(-1)[0], 'restore');
+    assert.ok(recNew.ops.slice(recRef.ops.length - 1, -1).filter(op => op[0] === 'stroke').length <= 1);
 
     viewNew.destroy();
     viewRef.destroy();

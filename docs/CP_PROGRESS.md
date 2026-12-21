@@ -1,3 +1,11 @@
+## Package P0.6.3 — Attack marker clarity and defeated-hero removal
+- Status: IN_PROGRESS — owner-reported polish and defeat-lifecycle correction; visual acceptance pending.
+- Hostile-hero route endpoint now uses a distinct miniature crossed-swords mark with visible guards and hilts, separating it from the ordinary arrival cross. Friendly-hero exchange marker remains unchanged.
+- A hero defeated in a hero-versus-hero battle is removed from the active hero collection instead of remaining on the map with an empty army. The surviving defender keeps the remaining troops; the player selects another surviving friendly hero when available.
+- Corrected the AI hero-battle call to pass the game state into the shared battle-result handler.
+- Regression test updated to require defeated attacker removal. No tavern recruitment or hero resurrection is introduced in this package.
+- SAVE_VERSION, save format, map generation, movement costs, town garrisons and combat rules remain unchanged. CI and browser/mobile verification are pending.
+
 # HoMM-proto — Прогресс чекпоинтов
 
 ## CP-B3 — Базовый ландшафт из атласа `tiles` и подготовка визуальной сетки 4×4

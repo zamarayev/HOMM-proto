@@ -4469,12 +4469,6 @@ export class AdventureView {
       tSub = performance.now();
     }
 
-    this.drawPath(c, m, T, cam);
-    if (perf && this.path?.tiles?.length) {
-      perf.recordSubsystem('path', performance.now() - tSub);
-      tSub = performance.now();
-    }
-
     // Герои
     for (const h of st.heroes) {
       const cx = h.x * T + T / 2 - cam.x, cy = h.y * T + T / 2 - cam.y;
@@ -4483,6 +4477,14 @@ export class AdventureView {
     }
     if (perf) {
       perf.recordSubsystem('heroes', performance.now() - tSub);
+      tSub = performance.now();
+    }
+
+    // Маршрут и маркер цели рисуются поверх спрайтов, чтобы мечи на вражеском
+    // герое не скрывались под его фигурой.
+    this.drawPath(c, m, T, cam);
+    if (perf && this.path?.tiles?.length) {
+      perf.recordSubsystem('path', performance.now() - tSub);
       tSub = performance.now();
     }
 

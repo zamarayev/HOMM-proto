@@ -297,7 +297,7 @@ const combatView = new CombatView(combatEl, {
       const defender = state.heroes.find(h => h.id === encounter.enemyHeroId);
       activeHeroEncounter = null;
       if (attacker && defender) {
-        const result = applyHeroBattleResult(attacker, defender, outcome, outcome.survivors, outcome.defenderSurvivors, encounter.prevPos);
+        const result = applyHeroBattleResult(state, attacker, defender, outcome, outcome.survivors, outcome.defenderSurvivors, encounter.prevPos, encounter.targetPos, encounter.moveCost);
         save(state);
         machine.transition(MODES.ADVENTURE_MAP);
         const victor = result.victor;
@@ -810,7 +810,27 @@ function go() {
   const stepNotes = [];
   const tick = () => {
     const prevPos = { x: h.x, y: h.y };
-    if (i < steps && stepHero(h, p.tiles[i])) {
+    const nextTile = p.tiles[i];
+    const hostileHero = nextTile && state.heroes.find(other =>
+      other.id !== h.id && other.owner !== h.owner && other.x === nextTile.x && other.y === nextTile.y
+    );
+    if (i < steps && hostileHero) {
+      moving = false;
+      view.setHeroMoving(false);
+      setPending(null);
+      hud();
+      activeHeroEncounter = {
+        heroId: h.id,
+        enemyHeroId: hostileHero.id,
+        prevPos,
+        targetPos: { x: nextTile.x, y: nextTile.y },
+        moveCost: nextTile.cost
+      };
+      save(state);
+      machine.transition(MODES.COMBAT_SCREEN, { heroBattle: true });
+      return;
+    }
+    if (i < steps && stepHero(h, nextTile)) {
       view.setHeroFacing(h.x - prevPos.x);
       i++;
       const events = visitTile(state, h);
@@ -856,7 +876,11 @@ function go() {
         setPending(null);
         hud();
         view.centerOn(h.x, h.y);
-        activeHeroEncounter = { heroId: h.id, enemyHeroId: heroEncounter.enemyHeroId, prevPos };
+        const enemy = state.heroes.find(other => other.id === heroEncounter.enemyHeroId);
+        activeHeroEncounter = {
+          heroId: h.id, enemyHeroId: heroEncounter.enemyHeroId, prevPos,
+          targetPos: { x: enemy?.x ?? h.x, y: enemy?.y ?? h.y }, moveCost: 0
+        };
         machine.transition(MODES.COMBAT_SCREEN, { heroBattle: true });
         return;
       }

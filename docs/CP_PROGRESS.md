@@ -923,3 +923,9 @@
 - Purpose: distinguish whether the garrison is absent/empty, the town owner is unexpected, or `visitTile()` is capturing the town despite a living garrison.
 - Validation on HEAD `4032bd24230a0ff3ba426650586ca7ed5d52f337`: Quality Checks PASS (tests, lint, build); P0.1 and P0.2 GitHub Actions PASS. Browser reproduction and interpretation of diagnostic output pending.
 - No gameplay fix, merge, Vercel deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic visibility correction
+- The temporary hero/town lifecycle diagnostics are now rendered in a dedicated compact, scrollable panel above the status line instead of being appended to the single-line `#msg` element (which is explicitly clipped with `white-space: nowrap`, `overflow: hidden`, and ellipsis).
+- The panel is cleared at the start of each AI turn and remains visible afterward for mobile browser inspection. This is diagnostic UI only; it does not alter town ownership, combat resolution, saves, or game rules.
+- Validation: pending CI and owner browser retest. No merge or deployment.

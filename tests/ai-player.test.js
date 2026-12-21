@@ -258,3 +258,41 @@ test('animated AI encounters resolve as quick battles without exposing a tactica
   assert.equal(state.map.objects.some(o => o.id === 'auto-guard'), false);
   assert.ok(state.heroes[1].army.some(stack => stack && stack.count > 0));
 });
+
+test('AI defeats every hero stationed in a guarded town before fighting its garrison', async () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+
+  const firstDefender = state.heroes[0];
+  firstDefender.x = 2;
+  firstDefender.y = 2;
+  const secondDefender = createHero({ id: 'human-hero-2', owner: 0, name: 'Second Human', x: 2, y: 2, attack: 1, defense: 1 });
+  secondDefender.army[0] = createCreatureStack('spearman', 2, CREATURES.spearman.hp);
+  state.heroes.push(secondDefender);
+
+  const humanTown = createTown({ id: 'human-town', owner: 0, name: 'Human Castle', x: 2, y: 2 });
+  humanTown.garrison[0] = createCreatureStack('spearman', 8, CREATURES.spearman.hp);
+  state.towns.push(humanTown);
+
+  const seen = [];
+  await runAiTurnAnimated(state, 1, step => {
+    seen.push(step.type + (step.battleKind ? ':' + step.battleKind : ''));
+    if (step.type === 'ai_town_battle') {
+      assert.equal(step.townId, humanTown.id);
+      // The garrison is the tactical attacker; the AI hero is the defender.
+      return {
+        winner: 'defender',
+        survivors: getSurvivingAttackerStacks(step.battle),
+        defenderSurvivors: getSurvivingDefenderStacks(step.battle)
+      };
+    }
+  }, 0);
+
+  assert.ok(seen.includes('ai_battle_result:hero'));
+  assert.ok(seen.includes('ai_town_battle'));
+  assert.equal(state.heroes.some(hero => hero.id === firstDefender.id), false);
+  assert.equal(state.heroes.some(hero => hero.id === secondDefender.id), false);
+  assert.equal(humanTown.owner, 1);
+  assert.deepEqual(humanTown.garrison, Array(7).fill(null));
+});

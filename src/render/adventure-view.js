@@ -3665,22 +3665,25 @@ export class AdventureView {
     c.lineWidth = Math.max(0.8, 0.036 * T);
     c.stroke();
 
-    // Разреженные блики пены остаются строго на водной стороне благодаря текущему evenodd-клипу.
+    // Все редкие блики собираются в один Canvas path: число stroke не зависит
+    // от количества видимых береговых вершин и не создаёт десятки отдельных проходов.
     c.lineCap = 'round';
     c.lineWidth = Math.max(0.65, 0.018 * T);
+    c.strokeStyle = 'rgba(224, 246, 250, 0.16)';
+    c.beginPath();
+    let hasFoamMarks = false;
     for (let i = 0; i < activeVertices.length; i++) {
       const av = activeVertices[i];
+      const bx = av.vx * T - cam.x, by = av.vy * T - cam.y;
       for (let k = 0; k < av.curves.length; k++) {
         const mark = computeShoreFoamMark(av.vx, av.vy, k, av.curves[k]);
         if (!mark) continue;
-        const bx = av.vx * T - cam.x, by = av.vy * T - cam.y;
-        c.strokeStyle = `rgba(224, 246, 250, ${mark.alpha.toFixed(3)})`;
-        c.beginPath();
         c.moveTo(bx + mark.x0 * T, by + mark.y0 * T);
         c.lineTo(bx + mark.x1 * T, by + mark.y1 * T);
-        c.stroke();
+        hasFoamMarks = true;
       }
     }
+    if (hasFoamMarks) c.stroke();
     c.restore();
   }
 

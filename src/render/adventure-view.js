@@ -22,9 +22,9 @@ import {
 } from './sprites.js';
 import { BASE_LAYOUT_RATIOS } from './scale-config.js';
 
-function ownerFlagColor(owner) {
-  if (owner === 0) return '#cc4438';
-  if (typeof owner === 'number' && owner > 0) return '#3b82f6';
+function ownerFlagColor(owner, faction = null) {
+  if (owner === 0) return '#3b82f6';
+  if (typeof owner === 'number' && owner > 0) return '#a855f7';
   return '#8d877d';
 }
 
@@ -1074,6 +1074,45 @@ export function computeWaterWaveStrokes(x, y, shoreState, waterDrawn, animTime =
     });
   }
   return strokes;
+}
+
+/**
+ * Детерминированная короткая пена на водной стороне берега.
+ * Кривые ориентированы так, что суша справа; смещение выполняется влево, к воде.
+ * Возвращает null для редких пропусков, чтобы берег не превращался в сплошную белую линию.
+ * @param {number} vx @param {number} vy @param {number} curveIndex @param {any} curve
+ */
+export function computeShoreFoamMark(vx, vy, curveIndex, curve) {
+  if (!curve || !Array.isArray(curve.p0)) return null;
+  const h = tileHash(vx * 61 + curveIndex * 17 + 13, vy * 43 + curveIndex * 29 + 7) >>> 0;
+  if ((h % 5) === 0) return null;
+  const t = 0.24 + (((h >>> 5) & 255) / 255) * 0.52;
+  const u = 1 - t;
+  const p0 = curve.p0;
+  const p1 = curve.p1;
+  const p2 = curve.p2;
+  const p3 = curve.p3;
+  let x, y, dx, dy;
+  if (curve.kind === 'Q') {
+    x = u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0];
+    y = u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1];
+    dx = 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+    dy = 2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+  } else {
+    if (!Array.isArray(p3)) return null;
+    x = u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0];
+    y = u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1];
+    dx = 3*u*u*(p1[0]-p0[0]) + 6*u*t*(p2[0]-p1[0]) + 3*t*t*(p3[0]-p2[0]);
+    dy = 3*u*u*(p1[1]-p0[1]) + 6*u*t*(p2[1]-p1[1]) + 3*t*t*(p3[1]-p2[1]);
+  }
+  const mag = Math.hypot(dx, dy);
+  if (!(mag > 1e-6)) return null;
+  const nx = dy / mag, ny = -dx / mag;
+  const offset = 0.035 + (((h >>> 14) & 7) * 0.004);
+  const half = 0.022 + (((h >>> 18) & 7) * 0.003);
+  const cx = x + nx * offset, cy = y + ny * offset;
+  const tx = dx / mag * half, ty = dy / mag * half;
+  return { x0: cx - tx, y0: cy - ty, x1: cx + tx, y1: cy + ty, alpha: 0.12 + (((h >>> 22) & 7) * 0.012) };
 }
 
 const FEATHER_OFFSET = 0.055;
@@ -3625,6 +3664,25 @@ export class AdventureView {
     c.strokeStyle = 'rgba(214, 242, 252, 0.24)';
     c.lineWidth = Math.max(0.8, 0.036 * T);
     c.stroke();
+    // Все редкие блики собираются в один Canvas path: число stroke не зависит
+    // от количества видимых береговых вершин и не создаёт десятки отдельных проходов.
+    c.lineCap = 'round';
+    c.lineWidth = Math.max(0.65, 0.018 * T);
+    c.strokeStyle = 'rgba(224, 246, 250, 0.16)';
+    c.beginPath();
+    let hasFoamMarks = false;
+    for (let i = 0; i < activeVertices.length; i++) {
+      const av = activeVertices[i];
+      const bx = av.vx * T - cam.x, by = av.vy * T - cam.y;
+      for (let k = 0; k < av.curves.length; k++) {
+        const mark = computeShoreFoamMark(av.vx, av.vy, k, av.curves[k]);
+        if (!mark) continue;
+        c.moveTo(bx + mark.x0 * T, by + mark.y0 * T);
+        c.lineTo(bx + mark.x1 * T, by + mark.y1 * T);
+        hasFoamMarks = true;
+      }
+    }
+    if (hasFoamMarks) c.stroke();
     c.restore();
   }
 
@@ -4245,7 +4303,10 @@ export class AdventureView {
         c.beginPath(); c.arc(cx, cy, T * 0.1, 0, Math.PI * 2); c.fill();
       } else {
         // Конечная точка: проверяем, есть ли монстр/город на цели
+        const st = this.getState();
         const targetObj = m.objects.find((/** @type {any} */ o) => o.x === t.x && o.y === t.y);
+        const targetTown = (st.towns ?? []).find((/** @type {any} */ o) => o.x === t.x && o.y === t.y);
+        const targetHero = (st.heroes ?? []).find((/** @type {any} */ o) => o.x === t.x && o.y === t.y && o.id !== this.selection?.id);
         const col = ok ? '#82e678' : '#ef6456';
 
         c.strokeStyle = col;
@@ -4255,14 +4316,35 @@ export class AdventureView {
         c.fillStyle = '#14110f';
         c.beginPath(); c.arc(cx, cy, T * 0.2, 0, Math.PI * 2); c.fill();
 
-        if (targetObj?.type === 'monster') {
+        const selectedHero = (st.heroes ?? []).find((/** @type {any} */ h) => h.id === this.selection?.id);
+        if (targetObj?.type === 'monster' || (targetTown && targetTown.owner !== (selectedHero?.owner ?? st.currentPlayer ?? 0)) || (targetHero && selectedHero && targetHero.owner !== selectedHero.owner)) {
           // Скрещённые мечи на враге
+          // Два скрещённых меча: клинки, перекладины и рукояти,
+          // чтобы знак атаки не путался с обычным крестиком прибытия.
           c.strokeStyle = col;
-          c.lineWidth = 2.2;
+          c.lineWidth = Math.max(1.4, T * 0.045);
+          c.lineCap = 'round';
           c.beginPath();
-          c.moveTo(cx - T * 0.14, cy - T * 0.14); c.lineTo(cx + T * 0.14, cy + T * 0.14);
-          c.moveTo(cx + T * 0.14, cy - T * 0.14); c.lineTo(cx - T * 0.14, cy + T * 0.14);
+          // Меч 1: от нижней левой рукояти к верхнему правому острию.
+          c.moveTo(cx - T * 0.16, cy + T * 0.16);
+          c.lineTo(cx + T * 0.14, cy - T * 0.14);
+          c.moveTo(cx - T * 0.10, cy + T * 0.02);
+          c.lineTo(cx - T * 0.02, cy + T * 0.10);
+          c.moveTo(cx - T * 0.19, cy + T * 0.12);
+          c.lineTo(cx - T * 0.12, cy + T * 0.19);
+          // Меч 2: от верхней левой рукояти к нижнему правому острию.
+          c.moveTo(cx - T * 0.16, cy - T * 0.16);
+          c.lineTo(cx + T * 0.14, cy + T * 0.14);
+          c.moveTo(cx - T * 0.10, cy - T * 0.02);
+          c.lineTo(cx - T * 0.02, cy - T * 0.10);
+          c.moveTo(cx - T * 0.19, cy - T * 0.12);
+          c.lineTo(cx - T * 0.12, cy - T * 0.19);
           c.stroke();
+        } else if (targetHero) {
+          c.fillStyle = col; c.font = 'bold ' + Math.round(T * 0.42) + 'px sans-serif';
+          c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', cx, cy + 1);
+        } else if (targetTown || targetObj?.type === 'mine') {
+          drawHeroSprite(c, cx, cy - T * 0.13, T * 0.72, 1, '#facc15', 0, 'male');
         } else {
           // Крестик / маркер прибытия
           c.strokeStyle = col;
@@ -4374,7 +4456,7 @@ export class AdventureView {
         this.drawMonster(c, o, px, py, T);
       } else if (o.type === 'town') {
         const town = st.towns?.find((/** @type {any} */ t) => t.id === o.id);
-        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
+        drawTownSprite(c, px, py, T, ownerFlagColor(town?.owner ?? null, town?.faction), town?.buildings ?? {}, phase, town?.faction ?? 'castle');
       }
     }
     if (perf) {
@@ -4402,12 +4484,6 @@ export class AdventureView {
       tSub = performance.now();
     }
 
-    this.drawPath(c, m, T, cam);
-    if (perf && this.path?.tiles?.length) {
-      perf.recordSubsystem('path', performance.now() - tSub);
-      tSub = performance.now();
-    }
-
     // Герои
     for (const h of st.heroes) {
       const cx = h.x * T + T / 2 - cam.x, cy = h.y * T + T / 2 - cam.y;
@@ -4416,6 +4492,14 @@ export class AdventureView {
     }
     if (perf) {
       perf.recordSubsystem('heroes', performance.now() - tSub);
+      tSub = performance.now();
+    }
+
+    // Маршрут и маркер цели рисуются поверх спрайтов, чтобы мечи на вражеском
+    // герое не скрывались под его фигурой.
+    this.drawPath(c, m, T, cam);
+    if (perf && this.path?.tiles?.length) {
+      perf.recordSubsystem('path', performance.now() - tSub);
       tSub = performance.now();
     }
 

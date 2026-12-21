@@ -9,6 +9,7 @@ import {
   computeLosses,
   getActiveUnit,
   getSurvivingAttackerStacks,
+  getSurvivingDefenderStacks,
   getTurnQueue,
   hasAdjacentEnemy,
   inHexBounds,
@@ -201,7 +202,7 @@ export class CombatView {
    * @param {any[]} survivors
    * @param {boolean} isQuick
    */
-  showOutcomeScreen(result, survivors, isQuick) {
+  showOutcomeScreen(result, survivors, isQuick, defenderSurvivors = getSurvivingDefenderStacks(this.battle)) {
     this.clearTimer();
     this.autoMode = false;
     this.isQuick = isQuick;
@@ -267,6 +268,7 @@ export class CombatView {
         winner: result.winner,
         losses: result.losses,
         survivors,
+        defenderSurvivors,
         rounds: result.rounds,
         fled: !!result.fled,
         timedOut: !!result.timedOut,
@@ -439,10 +441,11 @@ export class CombatView {
         timedOut: this.battle.timedOut
       };
       const survivors = getSurvivingAttackerStacks(this.battle);
+      const defenderSurvivors = getSurvivingDefenderStacks(this.battle);
       this.clearTimer();
       this.ensureAnimLoop();
       this.timer = setTimeout(() => {
-        this.showOutcomeScreen(result, survivors, false);
+        this.showOutcomeScreen(result, survivors, false, defenderSurvivors);
       }, 420);
       return;
     }

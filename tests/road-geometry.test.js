@@ -105,6 +105,7 @@ function makeRecordingCtx() {
     translate() {},
     rotate() {},
     beginPath() { ops.push({ op: 'beginPath' }); },
+    closePath() {},
     moveTo(x, y) { ops.push({ op: 'moveTo', x, y }); },
     lineTo(x, y) { ops.push({ op: 'lineTo', x, y }); },
     arc(x, y, r, a0, a1) { ops.push({ op: 'arc', x, y, r, a0, a1 }); },

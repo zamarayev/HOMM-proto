@@ -37,6 +37,7 @@ function makeRecordingCtx() {
     rotate() {},
     scale() {},
     beginPath() {},
+    closePath() {},
     moveTo() {},
     lineTo() {},
     arc(x, y, r) { arcs.push({ x, y, r, fillStyle: ctx.fillStyle }); },
@@ -103,21 +104,22 @@ test('3.3C6.2-2. Обычная дорога: органические края,
   assert.equal(geom.spans.length, segs.length);
   assert.ok(geom.scuffLight.length > 0 && geom.scuffDark.length > 0);
   assert.equal(geom.ruts.length, segs.length * 2);
-  assert.ok(geom.pebblesDark.length > 0 && geom.pebblesLight.length > 0);
+  assert.equal(geom.pebblesDark.length + geom.pebblesLight.length, 0, 'subpixel pebble dots remain disabled');
+  assert.ok(geom.stonesDark.length > 0 && geom.stonesLight.length > 0, 'large faceted stones replace flickering pebbles');
   // Детерминированность
   assert.deepEqual(buildRoadRenderGeometry(segs, []), geom);
 
-  // T = 24 (< 32): камешки скрыты; T = 48 (>= 32): камешки включены батчево
+  // T = 24 and T = 48: faceted stone batches are enabled without subpixel pebble dots
   const r24 = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, r24.ctx, m, 0, 0, m.width - 1, m.height - 1, 24, { x: 0, y: 0 });
-  assert.equal(r24.fills.length, 0);
+  assert.equal(r24.fills.length, 2);
   assert.equal(r24.strokes.length, 7);
 
   const r48 = makeRecordingCtx();
   AdventureView.prototype.drawRoads.call(null, r48.ctx, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
   assert.equal(r48.fills.length, 2);
-  assert.ok(r48.arcs.some(a => a.fillStyle === ROAD_VISUAL_STYLE.pebbleDarkColor));
-  assert.ok(r48.arcs.some(a => a.fillStyle === ROAD_VISUAL_STYLE.pebbleLightColor));
+  assert.ok(r48.fills.some(f => f.fillStyle === 'rgba(91, 67, 39, 0.54)'));
+  assert.ok(r48.fills.some(f => f.fillStyle === 'rgba(222, 197, 151, 0.62)'));
   assert.equal(r48.strokes.find(s => s.strokeStyle === ROAD_VISUAL_STYLE.deckColor).lineWidth, 48 * ROAD_VISUAL_STYLE.deckWidth);
 });
 

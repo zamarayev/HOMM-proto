@@ -1,0 +1,50 @@
+name: Quality Checks
+
+on:
+  pull_request:
+    branches: [main, release/2026-12-21-mainline]
+  push:
+    branches:
+      - main
+      - release/2026-12-21-mainline
+      - 'feature/**'
+      - 'fix/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Tests, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Install dependencies
+        id: install
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Run lint checks
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - name: Build application
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run build

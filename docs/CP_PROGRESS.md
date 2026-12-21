@@ -1,3 +1,17 @@
+## P0.6.3 CI follow-up — AI regression alignment
+- Updated the AI recruitment test to isolate recruitment from the newly intentional hero-combat phase; it now asserts by hero ID rather than array position.
+- Updated the AI hero quick-battle test to assert that a defeated human hero is removed from the active roster and the surviving AI hero retains troops.
+- Gameplay behavior is unchanged by this follow-up; this corrects regression expectations for the accepted defeated-hero lifecycle.
+- CI rerun required before merge.
+
+## Package P0.6.3 — Attack marker clarity and defeated-hero removal
+- Status: IN_PROGRESS — owner-reported polish and defeat-lifecycle correction; visual acceptance pending.
+- Hostile-hero route endpoint now uses a distinct miniature crossed-swords mark with visible guards and hilts, separating it from the ordinary arrival cross. Friendly-hero exchange marker remains unchanged.
+- A hero defeated in a hero-versus-hero battle is removed from the active hero collection instead of remaining on the map with an empty army. The surviving defender keeps the remaining troops; the player selects another surviving friendly hero when available.
+- Corrected the AI hero-battle call to pass the game state into the shared battle-result handler.
+- Regression test updated to require defeated attacker removal. No tavern recruitment or hero resurrection is introduced in this package.
+- SAVE_VERSION, save format, map generation, movement costs, town garrisons and combat rules remain unchanged. CI and browser/mobile verification are pending.
+
 # HoMM-proto — Прогресс чекпоинтов
 
 ## CP-B3 — Базовый ландшафт из атласа `tiles` и подготовка визуальной сетки 4×4
@@ -744,3 +758,115 @@
 - **Защищённые области:** `mapgen.js`, save-модель / `SAVE_VERSION`, игровые механики и C4-классификация не менялись.
 - **Публикация:** не опубликовано в `main`; требуется проверка и решение владельца.
 - **Follow-up тестовой карты:** добавлены отдельные обычные дорожные повороты 90°, 45° и 135°; `analyzeBridgeTestMap()` проверяет фактическую классификацию `road.corner_90` и двух `road.corner_diag`. Изменены только `src/render/bridge-test-map.js`, `tests/bridge-test-map.test.js` и документация; GitHub Actions run `50663780678`: `npm test` 139/139 PASS, lint PASS, build PASS; временный workflow удалён. Браузерная визуальная проверка pending.
+
+
+---
+
+## Package P0.2 — Bounded End-of-Day Turn Cycle
+
+- **Статус:** `NEEDS_REVIEW`; реализация отправлена в отдельную feature branch, не слита в `main`.
+- **База:** `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`.
+- **Ветка:** `fix/p0-2-end-day-cycle-guard`.
+- **Аудит:** `endDayCycle()` ранее использовал неограниченный `do/while` до `currentPlayer === 0`. При пустом/повреждённом составе игроков, недопустимом индексе или callback без продвижения цикл мог зависнуть.
+- **Реализация:** проверяется непустой массив игроков и начальный `currentPlayer`; каждый результат `endTurn()` проверяется; цикл ограничен числом игроков; отсутствие прогресса и выход за допустимый диапазон завершаются диагностической ошибкой вместо бесконечного цикла. Штатная последовательность ходов не меняется. Отдельно проверяется отсутствие прогресса: для нескольких игроков нельзя остаться на игроке 0 без перехода; для одного игрока день обязан увеличиться.
+- **Тесты:** добавлен `tests/end-day-cycle.test.js` (10 сценариев): 1 игрок, 2 игрока, несколько игроков со стартом не с нуля, пустой список, некорректный индекс, отсутствие прогресса, некорректный индекс после callback и зацикливание без возврата к игроку 0.
+- **Проверки:** тесты и полный набор проекта пока не запускались в контейнере; требуется проверка точных файлов из ветки. `npm test`, lint и build не заявляются как пройденные.
+- **Область изменений:** только `src/core/adventure.js`, новый тест и документация. `turn-system.js`, модель игроков, AI, владельцы демонстрационных сущностей, сохранения и карта не изменялись.
+- **Git:** исходный код — commit `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4`; тест — commit `2e369fed9800096ec94fd032baa81f64c02456b8`. Документация обновляется отдельно.
+- **Публикация:** не слито в `main`, деплой не выполнялся.
+
+
+---
+
+## P0.3B — Варгард, Сумрачная крепость и видимый ход ИИ
+
+- Статус: `IN_PROGRESS`, отдельная ветка `feature/p0-3b-ai-faction-visible-turns`, Draft PR #14.
+- Герой ИИ переименован в **Варгарда**; старый ID сохранён для совместимости сохранений.
+- Город ИИ переименован в **Сумрачную крепость**, faction ID: `duskhold`; существующее владение городом не перезаписывается.
+- Добавлены фиолетовый спрайт замка на карте, флаг фракции и фиолетово-каменная палитра панорамы.
+- Ход ИИ теперь выполняется асинхронно с выдачей каждого шага героя; карта центрируется на герое и перерисовывается между шагами. Синхронные API оставлены для совместимости.
+- Отчёт: `docs/CP_PACKAGE_P0_3B_VISIBLE_AI_TURNS.md`.
+- GitHub Actions: `159 PASS / 15 FAIL`; `lint` и `build` PASS. Все новые тесты P0.3B проходят; 15 оставшихся ошибок совпадают с известными базовыми ошибками рендера дорог/мостов.
+- Проверка в браузере/на телефоне ещё не проводилась. Не сливать без отдельного подтверждения владельца.
+- Следом: собственный набор существ и зданий Duskhold, затем визуализация боёв ИИ и расширение стратегии.
+
+
+---
+
+## Release Integration 2026-12-21 — consolidated test branch
+
+- **Статус:** `NEEDS_REVIEW`. Интеграционная ветка собрана и прошла полный CI; production-публикация не выполнялась.
+- **Основная база:** `main` / `5f2ebbe63192a1be3810ccf2c6f98ac16fd37ef6`.
+- **Тестовая ветка:** `release/2026-12-21-mainline`.
+- **Проверенный интеграционный HEAD:** `0f4cc57e34450a09ca75f13ecf1bff3e6d447d7a`.
+- **GitHub Actions:** run `50768088118` — `npm test` 195/195 PASS, `npm run lint` PASS, `npm run build` PASS.
+- **Состав:** P0.1 HP merge/split армейских стеков; P0.2 ограниченный end-day цикл; P0.3B AI, Duskhold и видимые ходы; P0.3B.3 отдельные Настенька и Варгард; Package 3.4 береговая пена; тестовые Canvas mock-исправления и синхронизация регрессионных ожиданий с текущим рендерером.
+- **Service Worker:** `homm-proto-v45`.
+- **Сохранения:** `SAVE_VERSION = 4`, схема сохранений не менялась.
+- **mapgen.js:** файл затронут только для добавления стартовой позиции и конструкторов демонстрационных героев/обновления identity. Процедурная функция `createDemoMap()`, генерация дорог/террейна и алгоритмы карты не изменялись.
+- **Ограничения приёмки:** браузерная/мобильная визуальная проверка ещё не выполнена. Не заявлять визуальную приёмку мостов, дорог, пены или UI.
+- **Незавершённая механика:** гарнизон/осада и бой при захвате вражеского города не реализованы. Текущий `visitTile()` меняет владельца города при входе героя на клетку; это не полноценная механика захвата с защитой. Нужен отдельный согласованный пакет.
+- **Публикация:** `main` не менялся; Vercel Production deployment не запускался. Следующий шаг — визуальная приёмка и решение по гарнизонам/захвату, затем один PR в `main` и один Production deployment.
+
+
+---
+
+## Package P0.4 — Independent Town Garrisons (2026-12-21)
+
+- **Status:** `NEEDS_REVIEW` — implementation complete locally on the consolidated release branch; visual acceptance pending.
+- **Rules:** seven independent garrison slots per town; recruit directly into garrison without a hero; hero can move full or partial stacks both ways; split/merge preserves aggregate HP.
+- **Town capture:** enemy garrison present → existing tactical battle; attacker victory captures and clears garrison; defender victory preserves town owner and surviving garrison. Empty garrison → immediate capture without battle.
+- **Compatibility:** old saves receive an empty seven-slot garrison in memory; `SAVE_VERSION = 4` unchanged.
+- **AI:** AI recruits to town garrison and transfers recruited stacks to a hero stationed in that town.
+- **Tests:** GitHub Actions run `50770665644` — 208/208 tests PASS; lint PASS; build PASS.
+- **Visual acceptance:** not yet performed. Check mobile town screen, slot controls, transfer quantities, battle handoff, capture/retreat and save reload.
+- **Production:** `main` unchanged; PR #20 remains Draft; no Vercel deployment.
+
+
+---
+
+## Package P0.5 — Explicit map interactions and obstacle-aware movement (2026-12-21)
+
+- Status: `NEEDS_REVIEW`; implementation added to consolidated release branch; CI and browser/mobile acceptance pending.
+- Map objects, towns and other heroes block ordinary transit; selected object is permitted only as the path endpoint. Applied to player and AI path planning.
+- Mines, towns and neutral stacks trigger interaction only when they are the route destination; routes passing nearby must go around them.
+- Endpoint markers: crossed swords for combat/hostile town, raised mounted hero for town/mine interaction, exchange symbol for friendly-hero meeting.
+- Friendly heroes can meet and transfer full/partial stacks in either direction using existing HP-preserving transfer logic.
+- No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` changes. Enemy-hero combat remains outside this package.
+- Added route regression test; full CI pending. Browser/mobile acceptance pending.
+- `main` unchanged; PR #20 Draft; no Vercel deployment.
+
+## Package P0.6.2 — Hero encounter lifecycle correction
+- Status: IN_PROGRESS — correcting live playtest defects before owner acceptance.
+- Player movement checks the next route tile before entering it; a hostile hero is engaged from the adjacent tile and the player hero does not overlap the defender.
+- On player victory, surviving attacker stacks are retained, the defeated AI hero is removed from the active hero collection, and the attacker advances into the cleared target tile. On defeat, the attacker retreats to the prior tile and the defender remains in place with surviving stacks.
+- Regression coverage verifies defeated-hero removal and post-victory positioning. Browser acceptance remains required; production deployment is not authorized.
+
+## Package P0.6.1 — AI hostile-hero and town-garrison resolution; player attack targeting
+- Status: `IN_PROGRESS` — targeted correction based on browser playtest feedback.
+- AI treats hostile heroes as objectives and resolves hostile-hero encounters through quick combat.
+- AI resolves a hostile town's living garrison before changing ownership; victory captures and clears the garrison, defeat retreats the attacker and preserves surviving defenders.
+- Player map taps identify hostile heroes as attack targets; attack routes display crossed swords and the second tap begins movement into tactical combat.
+- Regression coverage added for AI hero attacks and guarded-town capture. Browser/mobile acceptance pending.
+
+## Package P0.6 — AI Quick Battles & Hostile Hero Encounters
+- Status: `NEEDS_REVIEW` — implementation is committed to `release/2026-12-21-mainline`; GitHub Actions run 50788692118 passed 213/213 tests, lint, and build. Browser/mobile owner acceptance remains pending.
+- AI neutral battles are resolved through the existing deterministic quick-combat engine. No tactical combat screen is opened during the AI turn; a concise result and surviving army count are retained in the end-turn summary.
+- Entering a tile occupied by an enemy hero now emits a dedicated `hero_encounter` event before resource pickup, town capture, or town entry.
+- Player-versus-AI hero encounters use the existing tactical combat screen. Winner survivors are preserved; the defeated hero loses the army and retreats to the attacker's previous tile.
+- If the player defeats a hero occupying a town, normal town-garrison encounter/capture processing continues immediately after the hero battle.
+- Town management and garrison transfer callbacks reject non-player towns and block transfers while an enemy hero occupies the town. The town screen hides the friendly hero army panel while a hostile hero is present.
+- Regression tests added for AI quick battle flow, hostile hero detection before capture, and both hero battle outcomes.
+- `SAVE_VERSION`, map generation, movement costs, and town garrison format remain unchanged.
+- Production deployment is not authorized by this package. Full CI and owner browser/mobile acceptance remain required.
+
+
+## Package P0.6.4 — Player town garrison defense against AI (2026-12-21)
+
+- **Status:** `IN_PROGRESS` — implementation committed to `release/2026-12-21-mainline`; automated and browser validation pending.
+- **Defect:** AI town encounters previously called `runToEnd()` unconditionally, so an AI hero could resolve an attack against a player-owned town's living garrison without opening the tactical battle screen.
+- **Implementation:** when an AI hero reaches a player-owned town with a living garrison, the AI turn yields an `ai_town_battle` step and awaits the combat-screen result. The existing tactical UI controls the garrison side while the AI hero side is automated; the AI turn resumes after the player returns from the result screen.
+- **Battle mapping:** tactical attacker/defender sides are translated back to game semantics before applying the result, preserving AI hero survivors, garrison survivors, town ownership and retreat/capture behavior.
+- **Quick battles:** neutral encounters and AI-vs-AI town encounters retain deterministic `runToEnd()` resolution.
+- **Scope:** no save schema, `SAVE_VERSION`, map generation, movement cost or Vercel deployment changes.
+- **Validation:** pending local test suite, lint/build, GitHub Actions and owner browser verification.

@@ -46,7 +46,7 @@ const heuristic = (x, y, tx, ty) => {
  * @returns {{tiles: {x:number,y:number,cost:number,total:number}[], total:number} | null}
  * tiles — шаги без стартового тайла; null, если пути нет.
  */
-export function findPath(map, from, to) {
+export function findPath(map, from, to, blocked = null) {
   if (!isPassable(map, from.x, from.y) || !isPassable(map, to.x, to.y)) return null;
   if (from.x === to.x && from.y === to.y) return { tiles: [], total: 0 };
   const w = map.width, n = w * map.height;
@@ -64,6 +64,7 @@ export function findPath(map, from, to) {
       const nx = cx + dx, ny = cy + dy;
       if (!isPassable(map, nx, ny)) continue;
       const ni = ny * w + nx;
+      if (blocked?.has(ni) && ni !== goal && ni !== start) continue;
       if (closed[ni]) continue;
       const c = g[cur] + stepCostBetween(map, cx, cy, nx, ny);
       if (c < g[ni]) { g[ni] = c; prev[ni] = cur; heap.push(ni, c + heuristic(nx, ny, to.x, to.y)); }

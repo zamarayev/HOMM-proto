@@ -33,6 +33,7 @@ function makeRecordingCtx() {
     rotate() {},
     scale() {},
     beginPath() {},
+    closePath() {},
     moveTo() {},
     lineTo() {},
     arc() {},

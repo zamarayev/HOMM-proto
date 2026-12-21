@@ -618,7 +618,7 @@ test('3.3A 10 обязательных конфигураций воды/бер�
   }
 });
 
-test('3.3A drawShorelines рисует единую кромку за 1 путь без дублей и тёмных обводок', () => {
+test('3.3A drawShorelines рисует единую кромку и один пакетный проход пены без дублей и тёмных обводок', () => {
   const m = createDemoMap(7);
   const segKeys = new Set();
   let curMove = [0, 0];
@@ -654,9 +654,9 @@ test('3.3A drawShorelines рисует единую кромку за 1 путь
   };
   AdventureView.prototype.drawShorelines.call(null, ctxMock, m, 0, 0, m.width - 1, m.height - 1, 48, { x: 0, y: 0 });
   assert.ok(segKeys.size > 40);
-  // 2 beginPath (clip rect + 1 общий береговой контур), ровно 2 мягких прохода stroke (мелководье + пена)
-  assert.equal(beginPathCalls, 2);
-  assert.equal(strokeCalls, 2);
+  // clip rect + единый контур берега + один пакетный путь пены; без stroke на каждый блик.
+  assert.equal(beginPathCalls, 3);
+  assert.equal(strokeCalls, 3);
   assert.ok(strokeColors.every(col => col.includes('rgba(')));
   assert.equal(strokeColors.some(col => col.includes('0, 0, 0')), false);
 });

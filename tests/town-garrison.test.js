@@ -175,7 +175,7 @@ test('hero battle victory preserves winner survivors and retreats defeated hero'
   assert.deepEqual({ x: attacker.x, y: attacker.y }, { x: 2, y: 3 });
 });
 
-test('hero battle defender victory defeats and retreats the attacking hero', () => {
+test('hero battle defender victory removes the defeated attacking hero', () => {
   const attacker = createHero({ id: 'attacker', owner: 0, x: 2, y: 3 });
   const defender = createHero({ id: 'defender', owner: 1, x: 2, y: 3 });
   const attackers = Array(7).fill(null);
@@ -186,5 +186,5 @@ test('hero battle defender victory defeats and retreats the attacking hero', () 
   assert.equal(result.winner, 'defender');
   assert.deepEqual(attacker.army, Array(7).fill(null));
   assert.deepEqual(defender.army[2], defenders[2]);
-  assert.deepEqual({ x: attacker.x, y: attacker.y }, { x: 1, y: 3 });
+  assert.deepEqual(state.heroes.map(hero => hero.id), [defender.id]);
 });

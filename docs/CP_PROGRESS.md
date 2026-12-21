@@ -913,3 +913,13 @@
 - The synchronous compatibility wrapper retains quick resolution for isolated deterministic tests; the live end-day flow uses the animated tactical path.
 - Purpose: determine whether the reported town capture defect depends on quick battle resolution. This is a temporary diagnostic experiment, not a final combat-design decision.
 - Validation: GitHub Actions on diagnostic HEAD `2017bdf5bb01cf7b76822cda5f913887c754b6f9` — Quality Checks run `50910123183`: 225/225 tests PASS, lint PASS, build PASS; P0.1 run `50910123031`, P0.2 run `50910123126`, and P0.3 run `50910122985` all SUCCESS. Browser/mobile acceptance pending. No merge, production deployment, save-format, map-generation or protected movement changes.
+
+
+### P0.6.5 diagnostic instrumentation — town state after hero battle
+
+- **Status:** `NEEDS_REVIEW` — temporary runtime diagnostics added; root cause not yet confirmed.
+- After a successful AI hero battle on a town tile, the AI turn now emits the town ID, owner, hero owner, and all living garrison stacks before calling `visitTile()`.
+- A second diagnostic records the events returned by `visitTile()` and the town/garrison state immediately afterward. The live game journal displays both records with a `[DIAG ...]` prefix.
+- Purpose: distinguish whether the garrison is absent/empty, the town owner is unexpected, or `visitTile()` is capturing the town despite a living garrison.
+- Validation on HEAD `4032bd24230a0ff3ba426650586ca7ed5d52f337`: Quality Checks PASS (tests, lint, build); P0.1 and P0.2 GitHub Actions PASS. Browser reproduction and interpretation of diagnostic output pending.
+- No gameplay fix, merge, Vercel deployment, save-format, map-generation or protected movement changes.

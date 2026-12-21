@@ -8,6 +8,7 @@ import { runAiTurnAnimated } from './core/ai-player.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
 import {
   applyBattleResult,
+  applyHeroBattleResult,
   applyTownBattleResult,
   endDayCycleAnimated,
   findTownAt,
@@ -102,6 +103,7 @@ let processingDay = false;
 /** @type {{monster: any, prevPos: {x:number, y:number}} | null} */
 let activeEncounter = null;
 let activeTownEncounter = null;
+let activeHeroEncounter = null;
 let activeAiEncounter = null;
 let oddsToken = 0;
 
@@ -220,7 +222,7 @@ const townView = new TownView(townEl, {
   onSay: say,
   onBuild: (townId, buildingId) => {
     const town = state.towns.find(t => t.id === townId);
-    if (!town) return;
+    if (!town || town.owner !== 0) return say('Нельзя управлять чужим городом.');
     const res = buildStructure(town, player0(), buildingId);
     if (!res.ok) return say(res.reason ?? 'Не удалось построить.');
     sfx.play('build');
@@ -229,7 +231,7 @@ const townView = new TownView(townEl, {
   },
   onRecruit: (townId, creatureId, count) => {
     const town = state.towns.find(t => t.id === townId);
-    if (!town) return;
+    if (!town || town.owner !== 0) return say('Нельзя нанимать войска в чужом городе.');
     const h = state.heroes.find(x => x.owner === town.owner && x.x === town.x && x.y === town.y) ?? null;
     const res = recruitCreature(town, h, player0(), creatureId, count);
     if (!res.ok) return say(res.reason ?? 'Найм невозможен.');
@@ -251,8 +253,11 @@ const townView = new TownView(townEl, {
   },
   onTransferStack: (townId, fromSide, fromSlot, count) => {
     const town = state.towns.find(t => t.id === townId);
+    const hostileHero = town && state.heroes.find(x => x.owner !== 0 && x.x === town.x && x.y === town.y);
     const h = town && state.heroes.find(x => x.owner === town.owner && x.x === town.x && x.y === town.y);
-    if (!town || !h) return say('Для обмена войсками герой должен находиться в этом городе.');
+    if (!town || town.owner !== 0) return say('Нельзя менять гарнизон чужого города.');
+    if (hostileHero) return say('В городе находится вражеский герой. Сначала начните бой.');
+    if (!h) return say('Для обмена войсками герой должен находиться в этом городе.');
     const source = fromSide === 'garrison' ? town.garrison : h.army;
     const target = fromSide === 'garrison' ? h.army : town.garrison;
     const result = transferArmyStack(source, target, fromSlot, count);
@@ -285,6 +290,39 @@ const combatView = new CombatView(combatEl, {
       say((state.heroes.find(h => h.id === encounter.heroId)?.name ?? 'ИИ') + (outcome.winner === 'attacker' ? ' одержал победу.' : ' потерпел поражение.'));
       encounter.resolve(outcome);
       return;
+    }
+    if (activeHeroEncounter) {
+      const encounter = activeHeroEncounter;
+      const attacker = state.heroes.find(h => h.id === encounter.heroId);
+      const defender = state.heroes.find(h => h.id === encounter.enemyHeroId);
+      activeHeroEncounter = null;
+      if (attacker && defender) {
+        const result = applyHeroBattleResult(attacker, defender, outcome, outcome.survivors, outcome.defenderSurvivors, encounter.prevPos);
+        save(state);
+        machine.transition(MODES.ADVENTURE_MAP);
+        const victor = result.victor;
+        selectContext('hero', victor.id, true);
+        hud();
+        if (result.winner === 'attacker') {
+          const followUp = visitTile(state, attacker);
+          const townBattle = followUp.find(event => event.type === 'town_encounter');
+          const townEntry = followUp.find(event => event.type === 'enter_town');
+          if (townBattle) {
+            const town = state.towns.find(t => t.id === townBattle.townId);
+            if (town) openTownEncounterModal(town, encounter.prevPos);
+          } else if (townEntry) {
+            selectContext('town', townEntry.townId, true);
+            machine.transition(MODES.TOWN_SCREEN, { townId: townEntry.townId });
+            say(attacker.name + ' победил ' + defender.name + '. Город захвачен.');
+          } else {
+            say(attacker.name + ' победил ' + defender.name + '.');
+          }
+        } else {
+          say(defender.name + ' победил ' + attacker.name + '. Нападавший отступил.');
+        }
+        view.requestFrame();
+        return;
+      }
     }
     if (activeTownEncounter) {
       const encounter = activeTownEncounter;
@@ -642,6 +680,7 @@ machine
       const monster = payload?.monster;
       const quick = payload?.quick;
       const aiBattle = payload?.aiBattle ?? null;
+      const heroEncounter = payload?.heroBattle ? activeHeroEncounter : null;
       const townEncounter = payload?.townBattle ? activeTownEncounter : null;
       resetNavTap();
       heroView.close();
@@ -650,12 +689,16 @@ machine
       townEl.hidden = true;
       combatEl.hidden = false;
       const h = aiBattle ? state.heroes.find(x => x.id === activeAiEncounter?.heroId)
-        : townEncounter ? state.heroes.find(x => x.id === townEncounter.heroId) : hero();
+        : heroEncounter ? state.heroes.find(x => x.id === heroEncounter.heroId)
+          : townEncounter ? state.heroes.find(x => x.id === townEncounter.heroId) : hero();
       if (!h) return;
       const town = townEncounter ? state.towns.find(t => t.id === townEncounter.townId) : null;
-      const battle = aiBattle ?? (town
-        ? createBattle(h.army, town.garrison ?? [], Math.random, { attackerAttack: h.attack, attackerDefense: h.defense })
-        : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
+      const enemyHero = heroEncounter ? state.heroes.find(x => x.id === heroEncounter.enemyHeroId) : null;
+      const battle = aiBattle ?? (enemyHero
+        ? createBattle(h.army, enemyHero.army, Math.random, { attackerAttack: h.attack, attackerDefense: h.defense, defenderAttack: enemyHero.attack, defenderDefense: enemyHero.defense })
+        : town
+          ? createBattle(h.army, town.garrison ?? [], Math.random, { attackerAttack: h.attack, attackerDefense: h.defense })
+          : createBattle(h.army, buildEnemyArmy(monster), Math.random, { attackerAttack: h.attack, attackerDefense: h.defense }));
       if (aiBattle) {
         combatView.startManual(battle);
         combatView.autoMode = true;
@@ -670,7 +713,9 @@ machine
         say(town ? 'Быстрый бой за город завершён.' : 'Быстрый бой завершён.');
       } else {
         combatView.startManual(battle);
-        say(town ? 'Бой с гарнизоном города. Тапните подсвеченный гекс для хода или атаки.' : 'Бой: тапните подсвеченный гекс для хода или атаки.');
+        say(enemyHero
+          ? 'Столкновение героев: ' + h.name + ' против ' + enemyHero.name + '.'
+          : town ? 'Бой с гарнизоном города. Тапните подсвеченный гекс для хода или атаки.' : 'Бой: тапните подсвеченный гекс для хода или атаки.');
       }
       hud();
     },
@@ -789,6 +834,18 @@ function go() {
         openEncounterModal(enc.monster, prevPos);
         return;
       }
+      const heroEncounter = events.find(ev => ev.type === 'hero_encounter');
+      if (heroEncounter) {
+        moving = false;
+        view.setHeroMoving(false);
+        save(state);
+        setPending(null);
+        hud();
+        view.centerOn(h.x, h.y);
+        activeHeroEncounter = { heroId: h.id, enemyHeroId: heroEncounter.enemyHeroId, prevPos };
+        machine.transition(MODES.COMBAT_SCREEN, { heroBattle: true });
+        return;
+      }
       const townEncounter = events.find(ev => ev.type === 'town_encounter');
       if (townEncounter) {
         moving = false;
@@ -842,12 +899,13 @@ $('end').onclick = async () => {
         turnState,
         player.id ?? playerIndex,
         async (step) => {
-          if (step.type === 'ai_battle') {
-            say(step.name + ' вступает в бой с нейтральным отрядом.');
-            return await new Promise(resolve => {
-              activeAiEncounter = { heroId: step.heroId, monster: step.monster, resolve };
-              machine.transition(MODES.COMBAT_SCREEN, { aiBattle: step.battle });
-            });
+          if (step.type === 'ai_battle_result') {
+            const outcome = step.outcome;
+            const won = outcome?.winner === 'attacker';
+            const survivors = outcome?.survivors ?? [];
+            const survivingCount = survivors.reduce((sum, stack) => sum + (stack?.count ?? 0), 0);
+            say(step.name + ': ' + (won ? 'победа' : 'поражение') + ' в автоматическом бою' + (won ? ' · осталось существ: ' + survivingCount : '') + '.');
+            return;
           }
           // Follow the AI hero so each movement is visible on the same adventure map.
           view.centerOn(step.x, step.y);

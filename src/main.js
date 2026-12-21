@@ -1011,6 +1011,19 @@ $('end').onclick = async () => {
               say('Вражеский герой ' + step.name + ' атакует гарнизон города ' + step.opponentName + '.');
             });
           }
+          if (step.type === 'ai_diagnostic') {
+            const garrisonText = step.garrison?.length
+              ? step.garrison.map(stack => (stack.creatureId ?? 'unknown') + 'x' + stack.count + '@' + stack.slot).join(',')
+              : 'empty';
+            const note = '[DIAG ' + step.phase + '] town=' + (step.townId ?? 'none')
+              + ' owner=' + (step.townOwner ?? 'none')
+              + ' heroOwner=' + step.heroOwner
+              + ' garrison=' + garrisonText
+              + (step.events ? ' events=' + step.events.join(',') : '');
+            aiBattleNotes.push(note);
+            say(note);
+            return;
+          }
           if (step.type === 'ai_battle_result') {
             const outcome = step.outcome;
             const won = outcome?.winner === 'attacker';

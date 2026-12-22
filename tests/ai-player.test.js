@@ -637,3 +637,120 @@ test('AI objective scoring remains deterministic when strategic scores tie', () 
   );
   assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'a-resource');
 });
+
+
+test('AI autonomously reinforces a critical town garrison without a stationed hero', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  town.x = 3; town.y = 2;
+  town.buildings = { village_hall: true, town_hall: true };
+  town.builtToday = true;
+  town.dwellings = { spearman: 10 };
+  state.heroes = [];
+  const enemy = createHero({ id: 'near-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx/);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0));
+  assert.equal(town.dwellings.spearman < 10, true);
+});
+
+test('AI does not emergency-recruit for a safe town', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.builtToday = true;
+  town.buildings = { village_hall: true, town_hall: true };
+  town.dwellings = { spearman: 10 };
+
+  const result = runAiTurn(state, 1);
+
+  assert.deepEqual(result.recruited, []);
+  assert.deepEqual(town.garrison, Array(7).fill(null));
+  assert.equal(town.dwellings.spearman, 10);
+});
+
+test('High town threat preserves the reserve for the next faction-priority building', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  town.x = 3; town.y = 2;
+  town.builtToday = true;
+  town.buildings = { village_hall: true, town_hall: true };
+  town.dwellings = { spearman: 10 };
+  state.heroes = [];
+  const enemy = createHero({ id: 'approaching-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  enemy.movementPoints = 0;
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.deepEqual(result.recruited, []);
+  assert.equal(town.dwellings.spearman, 10);
+  assert.deepEqual(town.garrison, Array(7).fill(null));
+  assert.equal(state.players[1].resources.gold, 1000);
+});
+
+test('Critical threat may release only the configured half of the strategic reserve', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  town.x = 3; town.y = 2;
+  town.builtToday = true;
+  town.buildings = { village_hall: true, town_hall: true };
+  town.dwellings = { spearman: 10 };
+  state.heroes = [];
+  const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.recruited.length, 1);
+  assert.equal(state.players[1].resources.gold >= 500, true);
+  assert.equal(state.players[1].resources.gold < 1000, true);
+});
+
+test('AI makes at most one hero-stationed recruitment purchase per town in one turn', () => {
+  const state = fixture();
+  const first = state.heroes.find(hero => hero.id === 'ai-hero');
+  const second = createHero({ id: 'ai-hero-2', owner: 1, name: 'AI 2', x: first.x, y: first.y });
+  second.army[0] = createCreatureStack('archer', 1, CREATURES.archer.hp);
+  state.heroes = [first, second];
+  state.towns[0].builtToday = true;
+  state.towns[0].buildings.town_hall = true;
+  state.towns[0].dwellings = { spearman: 10 };
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.recruited.length, 1);
+  assert.equal(state.towns[0].dwellings.spearman, 0);
+});
+
+test('AI never discards a full town garrison to make room for emergency recruits', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  town.x = 3; town.y = 2;
+  town.builtToday = true;
+  town.buildings = { village_hall: true, town_hall: true };
+  town.dwellings = { spearman: 10 };
+  const existingIds = Object.keys(CREATURES).filter(id => id !== 'spearman').slice(0, 7);
+  town.garrison = existingIds.map(id => createCreatureStack(id, 1, CREATURES[id].hp));
+  const before = structuredClone(town.garrison);
+  state.heroes = [];
+  const enemy = createHero({ id: 'full-garrison-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+
+  const result = runAiTurn(state, 1);
+
+  assert.deepEqual(result.recruited, []);
+  assert.deepEqual(town.garrison, before);
+  assert.equal(town.dwellings.spearman, 10);
+});

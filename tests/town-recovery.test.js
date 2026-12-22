@@ -31,7 +31,6 @@ test('losing a town while another remains does not start recovery', () => {
 test('capturing any town clears recovery immediately', () => {
   const state = makeState();
   state.players[0].everOwnedTown = true;
-  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   syncTownRecoveryState(state, 0);
   state.towns[1].owner = 0;
@@ -71,6 +70,7 @@ test('capturing a town on day seven prevents defeat at the day-eight boundary', 
 
 test('re-losing the last town after recovery starts a fresh seven-day window', () => {
   const state = makeState();
+  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   syncTownRecoveryState(state, 0);
   state.towns[1].owner = 0;

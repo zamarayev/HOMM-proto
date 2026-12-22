@@ -82,3 +82,43 @@ test('validation rejects inconsistent dwelling factions and unknown dwelling cre
   assert.ok(validateFactionRegistry({ buildings: invalidBuildings }).some(message => message.includes('does not match creature "duskguard"')));
   assert.ok(validateFactionRegistry({ buildings: invalidBuildings }).some(message => message.includes('references unknown creature "missing_creature"')));
 });
+
+
+test('validation rejects registry key/id mismatches and malformed numeric creature data', () => {
+  const creatures = {
+    ...CREATURES,
+    spearman: { ...CREATURES.spearman, id: 'other_id', hp: Infinity, growth: 1.5, cost: { gold: -1, unknown: 2 } }
+  };
+  const errors = validateFactionRegistry({ creatures });
+  assert.ok(errors.some(message => message.includes('Creature key "spearman" does not match its id')));
+  assert.ok(errors.some(message => message.includes('invalid hp')));
+  assert.ok(errors.some(message => message.includes('growth must be a non-negative integer')));
+  assert.ok(errors.some(message => message.includes('invalid cost for "gold"')));
+  assert.ok(errors.some(message => message.includes('unknown cost resource "unknown"')));
+});
+
+test('validation checks building requirements, dependency cycles, costs and optional numeric fields', () => {
+  const buildings = {
+    ...BUILDINGS,
+    town_hall: { ...BUILDINGS.town_hall, id: 'wrong_id', requires: ['missing_building'] },
+    city_hall: { ...BUILDINGS.city_hall, requires: ['capitol'], cost: { gold: NaN } },
+    capitol: { ...BUILDINGS.capitol, requires: ['city_hall'], goldIncome: -1 },
+    fort: { ...BUILDINGS.fort, initialStock: 1.5 }
+  };
+  const errors = validateFactionRegistry({ buildings });
+  assert.ok(errors.some(message => message.includes('Building key "town_hall" does not match its id')));
+  assert.ok(errors.some(message => message.includes('requires unknown building "missing_building"')));
+  assert.ok(errors.some(message => message.includes('Building dependency cycle')));
+  assert.ok(errors.some(message => message.includes('invalid cost for "gold"')));
+  assert.ok(errors.some(message => message.includes('invalid goldIncome')));
+  assert.ok(errors.some(message => message.includes('initialStock must be a non-negative integer')));
+});
+
+test('validation rejects duplicate AI priorities and malformed registry containers', () => {
+  const factions = {
+    ...FACTIONS,
+    castle: { ...FACTIONS.castle, ai: { buildingPriority: ['town_hall', 'town_hall', ...FACTIONS.castle.ai.buildingPriority.slice(1)] } }
+  };
+  assert.ok(validateFactionRegistry({ factions }).some(message => message.includes('duplicate AI building priority "town_hall"')));
+  assert.ok(validateFactionRegistry({ creatures: [] }).some(message => message === 'Creature registry must be an object'));
+});

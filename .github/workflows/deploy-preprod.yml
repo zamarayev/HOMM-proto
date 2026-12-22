@@ -35,8 +35,10 @@ jobs:
           set -euo pipefail
           test -n "${VERCEL_ORG_ID}" || { echo "::error::Missing GitHub variable VERCEL_ORG_ID"; exit 1; }
           test -n "${VERCEL_PROJECT_ID}" || { echo "::error::Missing GitHub variable VERCEL_PROJECT_ID"; exit 1; }
+          # Normalize whitespace before validating the pinned CLI version.
+          VERCEL_CLI_VERSION="$(printf '%s' "${VERCEL_CLI_VERSION}" | tr -d '[:space:]')"
           [[ "${VERCEL_CLI_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "::error::Set VERCEL_CLI_VERSION to an exact x.y.z version"
+            echo "::error::Set VERCEL_CLI_VERSION to an exact x.y.z version (for example 69.6.1)"
             exit 1
           }
           mkdir -p .vercel

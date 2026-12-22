@@ -4,6 +4,7 @@ import { RESOURCE_IDS, canAfford, spend, createCreatureStack } from '../data/typ
 import { mergeCreatureStacks, splitCreatureStack } from './army.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { CREATURES } from '../data/creatures.js';
+import { FACTIONS } from '../data/factions.js';
 
 /**
  * Проверяет возможность строительства здания в городе.
@@ -15,8 +16,16 @@ import { CREATURES } from '../data/creatures.js';
 export function canBuild(town, playerResources, buildingId) {
   const def = BUILDINGS[buildingId];
   if (!def) return { ok: false, reason: 'Неизвестное здание' };
-  if (def.faction && town.faction !== def.faction) return { ok: false, reason: 'Здание принадлежит другой фракции' };
-  if (town.faction === 'duskhold' && def.creatureId && !def.faction) return { ok: false, reason: 'Сумрачная крепость использует собственный состав войск' };
+  const creatureDef = def.creatureId ? CREATURES[def.creatureId] : null;
+  if (def.creatureId && !creatureDef) return { ok: false, reason: 'Неизвестное существо для здания' };
+  if (def.faction && creatureDef?.faction && def.faction !== creatureDef.faction) {
+    return { ok: false, reason: 'Фракция здания не совпадает с фракцией существа' };
+  }
+  const effectiveFaction = def.faction ?? creatureDef?.faction;
+  if (def.creatureId && !effectiveFaction) return { ok: false, reason: 'У существа не указана фракция' };
+  if (effectiveFaction && town.faction !== effectiveFaction) {
+    return { ok: false, reason: 'Здание принадлежит другой фракции' };
+  }
   if (town.buildings?.[buildingId]) return { ok: false, reason: 'Уже построено' };
   if (town.builtToday) return { ok: false, reason: 'Сегодня уже велось строительство' };
   const missing = def.requires.filter(req => !town.buildings?.[req]);
@@ -99,8 +108,13 @@ export function maxRecruitCount(town, playerResources, creatureId) {
 export function canRecruit(town, _hero, playerResources, creatureId, count) {
   const def = CREATURES[creatureId];
   if (!def) return { ok: false, reason: 'Неизвестное существо' };
-  if (def.faction && town.faction !== def.faction) return { ok: false, reason: 'Существо принадлежит другой фракции' };
-  if (town.faction === 'duskhold' && !def.faction) return { ok: false, reason: 'Сумрачная крепость нанимает только собственные войска' };
+  const faction = FACTIONS[town.faction];
+  if (!faction || faction.rules?.recruitment !== 'native_roster_only') {
+    return { ok: false, reason: 'Неизвестная фракция города или правила найма' };
+  }
+  if (!def.faction || def.faction !== town.faction) {
+    return { ok: false, reason: 'Город может нанимать только существ своей фракции' };
+  }
   if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'Укажите положительное число' };
   const avail = town.dwellings?.[creatureId] ?? 0;
   if (avail < count) return { ok: false, reason: 'Недостаточно существ для найма' };

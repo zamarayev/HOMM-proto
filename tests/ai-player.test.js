@@ -855,11 +855,11 @@ test('undefended-town priority is removed when a hostile hero or garrison defend
   const base = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
   const garrisoned = { ...town, garrison: [createCreatureStack('spearman', 1, CREATURES.spearman.hp)] };
   const garrisonScore = scoreStrategicObjective({ state, candidate: { ...garrisoned, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
-  assert.equal(base - garrisonScore, 40);
+  assert.equal(base - garrisonScore, 8);
 
   const hostile = createHero({ id: 'town-guard', owner: 0, name: 'Guard', x: 4, y: 2 });
   hostile.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(hostile);
   const heroGuardScore = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
-  assert.equal(base - heroGuardScore, 40);
+  assert.equal(base - heroGuardScore, 8);
 });

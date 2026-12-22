@@ -6,9 +6,29 @@ import { createBattle, createSeededRng, getSurvivingAttackerStacks, getSurviving
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
-import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
-import { scoreStrategicObjective } from './ai-strategy.js';
+import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { RESOURCE_IDS } from '../data/types.js';
+import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
+import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
+import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
+import { buildForceConcentrationPlan } from './ai-force-concentration.js';
+import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
+
+// Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
+const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
+export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
+
+function getObjectiveCommitments(state) {
+  if (!state || typeof state !== 'object') return null;
+  let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
+  if (!commitments) {
+    commitments = new Map();
+    AI_OBJECTIVE_COMMITMENTS.set(state, commitments);
+  }
+  return commitments;
+}
+
 
 /**
  * Runs one bounded AI player turn.
@@ -45,15 +65,134 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
   }
 
+  const recruitedTownIds = new Set();
+  const heroRecruitmentAttemptedTownIds = new Set();
+  const heroRecruitmentAttemptedHeroIds = new Set();
   for (const h of ownHeroes) {
     const town = ownTowns.find(t => t.x === h.x && t.y === h.y);
-    if (town) recruitAtTown(town, h, player, summary);
+    if (!town || heroRecruitmentAttemptedTownIds.has(town.id)) continue;
+    heroRecruitmentAttemptedTownIds.add(town.id);
+    heroRecruitmentAttemptedHeroIds.add(String(h.id));
+    const before = summary.recruited.length;
+    recruitAtTown(town, h, player, summary);
+    if (summary.recruited.length > before) recruitedTownIds.add(town.id);
   }
 
-  for (const h of ownHeroes) {
+  // Towns without a successful hero-stationed purchase can independently
+  // reinforce their garrisons when a reachable enemy presents a High/Critical threat.
+  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    if (recruitedTownIds.has(town.id)) continue;
+    const threat = assessTownThreat(state, town, playerId);
+    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
+    if (recruited) {
+      recruitedTownIds.add(town.id);
+      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
+    }
+  }
+
+  const assignedDefenseTownIds = new Set();
+  const assignedDefenseMineIds = new Set();
+  const assignedObjectiveIds = new Set();
+  // Build one offensive concentration plan before movement. Any hero that can
+  // cover an urgent town or mine defense is excluded; defense always wins.
+  const defenseEligibleHeroIds = new Set();
+  for (const candidate of ownHeroes) {
+    if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
+    if (chooseTownDefenseAssignment(state, candidate, playerId)
+      || chooseMineDefenseAssignment(state, candidate, playerId)) {
+      defenseEligibleHeroIds.add(String(candidate.id));
+    }
+  }
+  const forceConcentrationPlan = buildForceConcentrationPlan(
+    state, playerId, ownHeroes, defenseEligibleHeroIds
+  );
+  for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
+    const h = ownHeroes[heroIndex];
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
-    const target = chooseObjective(state, h, playerId);
+
+    let assignedDefenseTownId = null;
+    let assignedDefenseMineId = null;
+    let fallbackRecruitment = null;
+    const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    if (stationedTown) {
+      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
+      // A hero already holding a town under an imminent credible threat must not
+      // abandon it for a routine economic or offensive objective this turn.
+      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+    }
+
+    const defenseAssignment = chooseTownDefenseAssignment(
+      state, h, playerId, assignedDefenseTownIds
+    );
+    let target;
+    if (defenseAssignment) {
+      assignedDefenseTownId = String(defenseAssignment.town.id);
+      assignedDefenseTownIds.add(assignedDefenseTownId);
+      target = {
+        ...defenseAssignment.town,
+        objectiveType: 'town_defense',
+        defenseAssignment
+      };
+    } else {
+      // Do not let an earlier mine assignment consume a hero while a later
+      // available hero can still cover a High/Critical town threat.
+      const laterHeroCanDefendTown = ownHeroes.slice(heroIndex + 1).some(candidate =>
+        candidate.movementPoints > 0 && armyAlive(candidate)
+        && chooseTownDefenseAssignment(state, candidate, playerId, assignedDefenseTownIds)
+      );
+      const mineAssignment = laterHeroCanDefendTown
+        ? null
+        : chooseMineDefenseAssignment(state, h, playerId, assignedDefenseMineIds);
+      if (mineAssignment) {
+        assignedDefenseMineId = String(mineAssignment.mine.id);
+        assignedDefenseMineIds.add(assignedDefenseMineId);
+        target = { ...mineAssignment.mine, objectiveType: 'mine_defense', mineDefenseAssignment: mineAssignment };
+      } else {
+        const planned = forceConcentrationPlan.get(String(h.id));
+        const plannedTarget = planned?.targetType === 'town'
+          ? state.towns.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
+          : planned?.targetType === 'hero'
+            ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
+            : null;
+        target = plannedTarget
+          ? { ...plannedTarget, objectiveType: planned.targetType }
+          : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        if (!target) {
+          const excludedReceivers = new Set([
+            ...defenseEligibleHeroIds,
+            ...forceConcentrationPlan.keys()
+          ]);
+          const regroup = chooseRegroupAssignment(state, h, playerId, excludedReceivers);
+          if (regroup) {
+            target = {
+              id: 'regroup:' + String(regroup.hero.id),
+              x: regroup.hero.x, y: regroup.hero.y,
+              objectiveType: 'regroup', regroupAssignment: regroup
+            };
+          } else {
+            fallbackRecruitment = chooseRecruitmentFallback(state, h, playerId, player);
+            if (fallbackRecruitment) {
+              target = { ...fallbackRecruitment.town, objectiveType: 'recruitment_fallback' };
+            }
+          }
+          if (!target) {
+            const fallback = chooseTownDefenseFallback(
+              state, h, playerId, assignedDefenseTownIds
+            );
+            if (fallback) {
+              assignedDefenseTownId = String(fallback.town.id);
+              assignedDefenseTownIds.add(assignedDefenseTownId);
+              target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+            }
+          }
+        }
+      }
+    }
     if (!target) continue;
+    if (!['town_defense', 'mine_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
+      assignedObjectiveIds.add(String(target.id));
+    }
     const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
     if (!path?.tiles?.length) continue;
 
@@ -233,9 +372,44 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           if (outcome.winner !== 'attacker') break;
         }
       }
-      const capturedTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
-      if (capturedTown) recruitAtTown(capturedTown, h, player, summary);
+      const reachedOwnTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
+      if (reachedOwnTown && !heroRecruitmentAttemptedHeroIds.has(String(h.id))) {
+        if (fallbackRecruitment) {
+          if (String(fallbackRecruitment.town.id) === String(reachedOwnTown.id)) {
+            heroRecruitmentAttemptedHeroIds.add(String(h.id));
+            recruitFallbackAtTown(reachedOwnTown, h, player, fallbackRecruitment, summary);
+          }
+        } else {
+          heroRecruitmentAttemptedHeroIds.add(String(h.id));
+          recruitAtTown(reachedOwnTown, h, player, summary);
+        }
+      }
       if (h.movementPoints <= 0) break;
+    }
+
+    // Reassess after this hero's movement and any battles. Release the town
+    // reservation if the hero was lost, arrived (so a second hero can be
+    // considered against the updated stationed-defense estimate), or the
+    // threat has fallen below High. A hero still travelling keeps its claim.
+    if (assignedDefenseTownId) {
+      const assignedTown = ownTowns.find(town => String(town.id) === assignedDefenseTownId);
+      const updatedThreat = assignedTown
+        ? assessTownThreat(state, assignedTown, playerId)
+        : null;
+      if (!armyAlive(h)
+        || (assignedTown && h.x === assignedTown.x && h.y === assignedTown.y)
+        || !updatedThreat || (updatedThreat.level !== 'high' && updatedThreat.level !== 'critical')) {
+        assignedDefenseTownIds.delete(assignedDefenseTownId);
+      }
+    }
+    if (assignedDefenseMineId) {
+      const assignedMine = (state.map.objects ?? []).find(object =>
+        object.type === 'mine' && String(object.id) === assignedDefenseMineId && object.owner === playerId
+      );
+      const updatedThreat = assignedMine ? assessMineThreat(state, assignedMine, playerId) : null;
+      if (!armyAlive(h) || !updatedThreat || updatedThreat.level === 'safe') {
+        assignedDefenseMineIds.delete(assignedDefenseMineId);
+      }
     }
   }
 
@@ -318,6 +492,110 @@ function creatureStrength(id) {
   return c ? c.attack + c.defense + c.minDmg + c.maxDmg + c.speed : 0;
 }
 
+export const AI_GARRISON_NORMAL_RESERVE_RATIO = 0.2;
+export const AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO = 0.5;
+export const AI_GARRISON_MIN_DEFENSE_GAIN = 5;
+
+function getGarrisonRecruitmentBudget(town, resources, level) {
+  const priorities = FACTIONS[town.faction]?.ai?.buildingPriority ?? [];
+  const nextBuilding = priorities
+    .map(id => BUILDINGS[id])
+    .find(def => def && !town.buildings?.[def.id]
+      && isBuildingAvailableToTown(town, def.id)
+      && def.requires.every(id => town.buildings?.[id]));
+  const budget = {};
+  for (const resourceId of RESOURCE_IDS) {
+    const balance = Math.max(0, Number(resources?.[resourceId]) || 0);
+    const buildingReserve = Math.min(balance, nextBuilding?.cost?.[resourceId] ?? 0);
+    const normalReserve = Math.max(
+      Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
+      buildingReserve
+    );
+    const retained = level === 'critical'
+      ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
+      : normalReserve;
+    budget[resourceId] = Math.max(0, balance - retained);
+  }
+  return budget;
+}
+
+function getTownDefenseStages(state, town, ownerId, garrison = town.garrison) {
+  const stages = [];
+  const stationedHero = (state.heroes ?? [])
+    .filter(hero => hero.owner === ownerId && hero.x === town.x && hero.y === town.y
+      && hero.army?.some(stack => stack && stack.count > 0))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
+  if (stationedHero) {
+    stages.push({ army: stationedHero.army, options: {
+      defenderAttack: stationedHero.attack ?? 0,
+      defenderDefense: stationedHero.defense ?? 0
+    } });
+  }
+  if (garrison?.some(stack => stack && stack.count > 0)) stages.push({ army: garrison });
+  return stages;
+}
+
+function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count) {
+  const creature = CREATURES[creatureId];
+  const projectedGarrison = Array.from({ length: 7 }, (_, index) => {
+    const stack = town.garrison?.[index];
+    return stack ? { ...stack } : null;
+  });
+  const existingSlot = projectedGarrison.findIndex(stack => stack?.creatureId === creatureId);
+  const emptySlot = projectedGarrison.findIndex(stack => stack === null);
+  const slot = existingSlot >= 0 ? existingSlot : emptySlot;
+  if (slot < 0) return null;
+  if (projectedGarrison[slot]) projectedGarrison[slot].count += count;
+  else projectedGarrison[slot] = { creatureId, count, topHp: creature.hp };
+
+  let gain = 0;
+  const currentStages = getTownDefenseStages(state, town, ownerId);
+  const projectedStages = getTownDefenseStages(state, town, ownerId, projectedGarrison);
+  for (const enemyThreat of threat.threats) {
+    const enemy = state.heroes.find(hero => hero.id === enemyThreat.heroId);
+    if (!enemy) continue;
+    const seed = stableCombatSeed(state.day ?? 1, ownerId, enemy.id, town.id);
+    const options = { attackerAttack: enemy.attack ?? 0, attackerDefense: enemy.defense ?? 0, seed };
+    const before = estimateAiCombatRisk(enemy.army, currentStages, options);
+    const after = estimateAiCombatRisk(enemy.army, projectedStages, options);
+    const urgency = enemyThreat.arrivalTurns === 0 ? 3 : enemyThreat.arrivalTurns <= 1 ? 2 : 1;
+    gain += urgency * (
+      Math.max(0, before.winRate - after.winRate)
+      + Math.max(0, before.averageLossRatio - after.averageLossRatio) * 20
+    );
+  }
+
+  const unitCost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {
+    const weight = resource === 'gold' ? 1 : resource === 'wood' || resource === 'ore' ? 250 : 500;
+    return sum + weight * amount * count;
+  }, 0);
+  return { gain, efficiency: gain / Math.max(1, unitCost) };
+}
+
+function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
+  const candidates = Object.keys(town.dwellings ?? {})
+    .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
+    .sort();
+  let best = null;
+
+  for (const creatureId of candidates) {
+    const count = maxRecruitCount(town, budget, creatureId);
+    if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
+    const score = scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count);
+    if (!score || score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) continue;
+    const candidate = { creatureId, count, ...score };
+    if (!best || candidate.efficiency > best.efficiency
+      || (candidate.efficiency === best.efficiency && candidate.creatureId.localeCompare(best.creatureId) < 0)) {
+      best = candidate;
+    }
+  }
+
+  if (!best) return null;
+  const result = recruitCreature(town, null, player, best.creatureId, best.count);
+  return result.ok ? result : null;
+}
+
 function stableCombatSeed(day, playerId, heroId, targetId) {
   const value = [day, playerId, heroId, targetId].join(':');
   let hash = 2166136261;
@@ -366,7 +644,7 @@ function getObjectiveCombatStages(state, candidate, playerId) {
   return [];
 }
 
-export function chooseObjective(state, hero, playerId) {
+export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set()) {
   const candidates = [];
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
@@ -384,8 +662,15 @@ export function chooseObjective(state, hero, playerId) {
     if (enemy.owner !== playerId) candidates.push({ ...enemy, objectiveType: 'hero' });
   }
 
+  const heroThreatBonuses = getEnemyHeroThreatBonuses(state, playerId);
+  const commitments = getObjectiveCommitments(state);
+  const heroKey = hero?.id == null ? null : String(hero.id);
+  const committedKey = heroKey == null ? null : commitments?.get(heroKey);
+  let committed = null;
   let best = null;
+
   for (const candidate of candidates) {
+    if (excludedObjectiveIds.has(String(candidate.id))) continue;
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
     const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
     if (!path || !path.tiles.length) continue;
@@ -398,12 +683,32 @@ export function chooseObjective(state, hero, playerId) {
       })
       : null;
     const score = scoreStrategicObjective({
-      state, candidate, playerId, pathCost: path.total, combatRisk
+      state, candidate, playerId, pathCost: path.total, combatRisk,
+      heroThreatBonus: candidate.objectiveType === 'hero'
+        ? heroThreatBonuses.get(String(candidate.id)) ?? 0
+        : 0
     });
+    const key = candidate.objectiveType + ':' + String(candidate.id);
+    const evaluated = { ...candidate, distance: path.total, score, commitmentKey: key };
+    if (key === committedKey) committed = evaluated;
     if (!best || score > best.score
       || (score === best.score && String(candidate.id).localeCompare(String(best.id)) < 0)) {
-      best = { ...candidate, distance: path.total, score };
+      best = evaluated;
     }
   }
-  return best;
+
+  if (!best) {
+    if (heroKey != null) commitments?.delete(heroKey);
+    return null;
+  }
+
+  // Keep the current target through small score fluctuations. Switch only when
+  // another reachable objective is materially better or the current target vanishes.
+  const selected = committed && best.commitmentKey !== committed.commitmentKey
+    && best.score <= committed.score + AI_OBJECTIVE_SWITCH_MARGIN
+    ? committed
+    : best;
+  if (heroKey != null) commitments?.set(heroKey, selected.commitmentKey);
+  const { commitmentKey, ...target } = selected;
+  return target;
 }

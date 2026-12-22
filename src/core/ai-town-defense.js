@@ -185,9 +185,9 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
         : [], options);
       const reinforced = estimateAiCombatRisk(enemy.army, projectedStages, options);
       const winRateGain = Math.max(0, current.winRate - reinforced.winRate);
-      const lossReduction = Math.max(0, current.averageLossRatio - reinforced.averageLossRatio);
+      const addedAttackerLoss = Math.max(0, reinforced.averageLossRatio - current.averageLossRatio);
       improvement += (enemyThreat.arrivalTurns === 0 ? 3 : enemyThreat.arrivalTurns <= 1 ? 2 : 1)
-        * (winRateGain + lossReduction * 20);
+        * (winRateGain + addedAttackerLoss * 20);
     }
 
     if (improvement < 15) continue;

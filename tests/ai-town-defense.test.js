@@ -139,14 +139,14 @@ test('hero that cannot arrive before an imminent enemy attack is not assigned', 
 });
 
 test('defense assignment respects turn-local town reservations and deterministic tie breaking', () => {
-  const map = createTileMap(8, 6, 0);
+  const map = createTileMap(7, 4, 0);
   const first = createTown({ id: 'a-town', owner: 1, name: 'A town', x: 5, y: 1 });
-  const second = createTown({ id: 'b-town', owner: 1, name: 'B town', x: 5, y: 4 });
-  const enemyA = hero('enemy-a', 0, 4, 1, 30);
-  const enemyB = hero('enemy-b', 0, 4, 4, 30);
+  const second = createTown({ id: 'b-town', owner: 1, name: 'B town', x: 5, y: 2 });
+  const enemyA = hero('enemy-a', 0, 4, 0, 30);
+  const enemyB = hero('enemy-b', 0, 4, 2, 30);
   enemyA.movementPoints = 0;
   enemyB.movementPoints = 0;
-  const defender = hero('shared-defender', 1, 4, 2, 100);
+  const defender = hero('shared-defender', 1, 4, 1, 100);
   const state = { day: 8, map, towns: [first, second], heroes: [enemyA, enemyB, defender] };
 
   const firstAssignment = chooseTownDefenseAssignment(state, defender, 1);

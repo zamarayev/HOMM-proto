@@ -1073,4 +1073,4 @@
 - **Owner acceptance:** visual check completed in Codespaces; user confirmed town UI is correct.
 - **Merge:** PR #24, merge commit `74d0fc942d9846b61fcb9760819046b6b114d108`.
 - **Production:** Vercel deployment `dpl_9NZ5BDmbsMzRCvAXNiq6YBNNGR3g`, state `READY`, target `production`; canonical URL https://homm-proto.vercel.app.
-- No save schema or `SAVE_VERSION = 4), map, movement, combat or recruitment semantics changes.
+- No save schema or `SAVE_VERSION = 4`, map, movement, combat or recruitment semantics changes.

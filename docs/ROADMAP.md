@@ -20,8 +20,8 @@ Current status snapshot: 2026-12-22. This file lists active work only; historica
 - Audit: `docs/AI_STRATEGY_AUDIT_2026-12-22.md`.
 - Approved direction/specification: `docs/AI_TOWN_DEFENSE_SPEC.md`.
 - Agreed behavior: assess every owned town; autonomously recruit creatures directly into threatened town garrisons even without a stationed hero; coordinate garrison reinforcement with defensive hero assignment.
-- **Slice A in progress:** deterministic, read-only threat assessment and scenario tests. It must not change AI turn behavior.
-- Slice B: bounded autonomous garrison recruitment and resource reserve policy; prevent double recruitment with the existing hero-stationed flow.
+- **Slice A completed:** PR #42 merged to `develop` as `d7b9e0e098f4a3e5983dc418e28dc78e289a3bc6`; deterministic read-only town threat assessment and scenario tests. No AI behavior change.
+- **Slice B in progress:** autonomous garrison recruitment for High/Critical towns, explicit resource reserves, marginal defensive-value scoring, and one successful purchase per town per turn. Hero-stationed recruitment is preserved and coordinated to prevent duplicate purchases.
 - Slice C: deterministic hero defense assignments coordinated with garrison strength.
 - Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
 - Existing hero-less town recruitment API in `town.js` is reused in Slice B; no recruitment behavior is changed in Slice A.

@@ -30,7 +30,7 @@ const resources = () => createResourcePool({
   sulfur: 100, crystal: 100, gems: 100
 });
 
-test('P0-B7-01: a Castle hero army can contain Duskhold-origin creatures', () => {
+test('P0-B7-01: a hero army can contain Duskhold-origin creatures alongside Castle-origin creatures', () => {
   const hero = createHero({ id: 'castle-hero', name: 'Castle hero' });
   hero.army[0] = stack('spearman');
   hero.army[1] = stack('duskguard');
@@ -40,7 +40,7 @@ test('P0-B7-01: a Castle hero army can contain Duskhold-origin creatures', () =>
   assert.equal(CREATURES.duskguard.faction, 'duskhold');
 });
 
-test('P0-B7-02: a Duskhold hero army can contain Castle-origin creatures', () => {
+test('P0-B7-02: a hero army can contain Castle-origin creatures alongside Duskhold-origin creatures', () => {
   const hero = createHero({ id: 'duskhold-hero', name: 'Duskhold hero' });
   hero.army[0] = stack('duskguard');
   hero.army[1] = stack('archer');
@@ -116,19 +116,19 @@ test('P0-B7-06: a town garrison can retain creatures from both factions', () => 
   );
 });
 
-test('P0-B7-07: friendly hero-to-hero transfers preserve foreign creature origin in both directions', () => {
-  const firstArmy = emptyArmy();
-  const secondArmy = emptyArmy();
-  firstArmy[1] = stack('nightstalker', 3, 41);
-  secondArmy[5] = stack('griffin', 2, 20);
+test('P0-B7-07: friendly heroes can exchange foreign-origin creatures in both directions', () => {
+  const firstHero = createHero({ id: 'friendly-hero-a', name: 'Friendly hero A', owner: 0 });
+  const secondHero = createHero({ id: 'friendly-hero-b', name: 'Friendly hero B', owner: 0 });
+  firstHero.army[1] = stack('nightstalker', 3, 41);
+  secondHero.army[5] = stack('griffin', 2, 20);
 
-  const toSecond = transferArmyStack(firstArmy, secondArmy, 1, 3);
-  const toFirst = transferArmyStack(secondArmy, firstArmy, 5, 2);
+  const toSecond = transferArmyStack(firstHero.army, secondHero.army, 1, 3);
+  const toFirst = transferArmyStack(secondHero.army, firstHero.army, 5, 2);
 
   assert.equal(toSecond.ok, true);
   assert.equal(toFirst.ok, true);
-  assert.deepEqual(firstArmy[0], stack('griffin', 2, 20));
-  assert.deepEqual(secondArmy[0], stack('nightstalker', 3, 41));
+  assert.deepEqual(firstHero.army[0], stack('griffin', 2, 20));
+  assert.deepEqual(secondHero.army[0], stack('nightstalker', 3, 41));
   assert.equal(CREATURES.nightstalker.faction, 'duskhold');
   assert.equal(CREATURES.griffin.faction, 'castle');
 });

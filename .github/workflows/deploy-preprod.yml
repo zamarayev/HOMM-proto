@@ -1,0 +1,101 @@
+name: Deploy Stage Preview (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-stage
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy Stage Preview
+    if: ${{ github.ref == 'refs/heads/preprod' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preprod
+
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_CLI_VERSION: ${{ vars.VERCEL_CLI_VERSION }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${VERCEL_ORG_ID}" || { echo "::error::Missing GitHub variable VERCEL_ORG_ID"; exit 1; }
+          test -n "${VERCEL_PROJECT_ID}" || { echo "::error::Missing GitHub variable VERCEL_PROJECT_ID"; exit 1; }
+          [[ "${VERCEL_CLI_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Set VERCEL_CLI_VERSION to an exact x.y.z version"
+            exit 1
+          }
+          mkdir -p .vercel
+          printf '{"projectId":"%s","orgId":"%s"}\n' "${VERCEL_PROJECT_ID}" "${VERCEL_ORG_ID}" > .vercel/project.json
+
+      - name: Validate Vercel token
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          test -n "$VERCEL_TOKEN" || {
+            echo "::error::Missing VERCEL_TOKEN secret in the preprod environment"
+            exit 1
+          }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Install project dependencies
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: Run tests
+        run: npm test
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Install pinned Vercel CLI
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Pull Preview environment
+        run: vercel pull --yes --environment=preview
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build Preview output
+        run: vercel build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy Preview
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          deployment_output="$(vercel deploy --prebuilt --yes)"
+          printf '%s\n' "$deployment_output"
+          deployment_url="$(printf '%s\n' "$deployment_output" | grep -Eo 'https://[^[:space:]]+\.vercel\.app' | tail -n 1)"
+          test -n "$deployment_url" || {
+            echo "::error::Could not extract the Preview deployment URL"
+            exit 1
+          }
+          echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deployment summary
+        run: echo "Stage Preview URL: ${{ steps.deploy.outputs.url }}"

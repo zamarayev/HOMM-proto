@@ -119,3 +119,36 @@ test('rejects a one-player callback that does not advance the day', () => {
   assert.equal(calls, 1);
   assert.equal(state.day, 4);
 });
+
+
+test('canonical endTurn starts and expires town recovery on global day boundaries', async () => {
+  const { endTurn } = await import('../src/core/turn-system.js');
+  const state = {
+    players: [
+      { id: 0, everOwnedTown: true, resources: { wood: 0, ore: 0, mercury: 0, sulfur: 0, crystal: 0, gems: 0, gold: 0 } },
+      { id: 1, isAI: true, resources: { wood: 0, ore: 0, mercury: 0, sulfur: 0, crystal: 0, gems: 0, gold: 0 } }
+    ],
+    currentPlayer: 1,
+    day: 1,
+    heroes: [],
+    towns: [{ id: 'enemy-town', owner: 1, buildings: {}, dwellings: {}, builtToday: false }],
+    map: { objects: [] }
+  };
+
+  let events = endTurn(state);
+  assert.equal(state.day, 2);
+  assert.deepEqual(state.players[0].townRecovery, { startedDay: 1, deadlineDay: 8 });
+  assert.equal(events.some(event => event.type === 'player_defeated'), false);
+
+  for (let expectedDay = 3; expectedDay <= 8; expectedDay++) {
+    state.currentPlayer = 1;
+    events = endTurn(state);
+    assert.equal(state.day, expectedDay);
+    if (expectedDay < 8) {
+      assert.equal(state.players[0].defeated, undefined);
+      assert.equal(events.some(event => event.type === 'player_defeated'), false);
+    }
+  }
+  assert.equal(state.players[0].defeated, true);
+  assert.ok(events.some(event => event.type === 'player_defeated' && event.player === 0 && event.day === 8));
+});

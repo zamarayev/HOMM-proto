@@ -28,7 +28,7 @@ import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTo
 function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
-  if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
+  if (!player?.isAI || player.defeated || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
 
   const ownTowns = state.towns.filter(t => t.owner === playerId);
   const ownHeroes = state.heroes

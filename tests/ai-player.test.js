@@ -591,6 +591,7 @@ test('AI prioritizes resource piles that satisfy the next faction building defic
   const state = fixture();
   state.towns[0].x = 7;
   state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
   state.players[1].resources.wood = 0;
   state.map.objects.push(
     { type: 'resource', id: 'needed-wood', x: 3, y: 2, resource: 'wood', amount: 5 },
@@ -603,6 +604,7 @@ test('AI values mine income and resource demand when selecting between mines', (
   const state = fixture();
   state.towns[0].x = 7;
   state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
   state.players[1].resources.wood = 0;
   state.map.objects.push(
     { type: 'mine', id: 'needed-wood-mine', x: 3, y: 2, resource: 'wood', owner: null, dailyIncome: 2 },

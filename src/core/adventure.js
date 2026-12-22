@@ -3,7 +3,7 @@
 import { addResources, tileIndex } from '../data/types.js';
 import { RESOURCES } from '../data/resources.js';
 import { findPath, reachableSteps } from './pathfinding.js';
-import { syncTownRecoveryState } from './town-recovery.js';
+import { onTownOwnershipChanged } from './town-recovery.js';
 
 /** @returns {null | {tiles:any[], total:number, target:{x:number,y:number}, reach:number}} */
 export function getAdventureBlockers(state, hero) {
@@ -122,8 +122,7 @@ export function visitTile(state, hero) {
       if (town.owner !== hero.owner) {
         const previousOwner = town.owner;
         town.owner = hero.owner;
-        syncTownRecoveryState(state, previousOwner);
-        syncTownRecoveryState(state, hero.owner);
+        onTownOwnershipChanged(state, previousOwner, hero.owner);
         events.push({ type: 'capture_town', townId: town.id, owner: hero.owner, x: hero.x, y: hero.y });
       }
       events.push({ type: 'enter_town', townId: town.id, x: hero.x, y: hero.y });
@@ -267,8 +266,7 @@ export function applyTownBattleResult(state, hero, town, result, attackerSurvivo
     const previousOwner = town.owner;
     town.owner = hero.owner;
     town.garrison = Array(7).fill(null);
-    syncTownRecoveryState(state, previousOwner);
-    syncTownRecoveryState(state, hero.owner);
+    onTownOwnershipChanged(state, previousOwner, hero.owner);
     return { captured: true, owner: town.owner };
   }
   hero.army = Array(7).fill(null);

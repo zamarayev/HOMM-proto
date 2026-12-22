@@ -125,6 +125,20 @@ test('eligible AI hero is assigned to a threatened town when it can arrive in ti
   assert.ok(assignment.improvement >= 15);
 });
 
+test('two-turn town threat does not divert an available hero from normal objectives', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'two-turn-town', owner: 1, name: 'Two-turn town', x: 7, y: 1 });
+  const enemy = hero('enemy-two-turns-away', 0, 3, 1, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  const defender = hero('available-defender', 1, 5, 1, 100);
+  const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'high');
+  assert.equal(assessTownThreat(state, town, 1).threats[0].arrivalTurns, 2);
+  assert.equal(chooseTownDefenseAssignment(state, defender, 1), null);
+});
+
 test('hero that cannot arrive before an imminent enemy attack is not assigned', () => {
   const map = createTileMap(8, 1, 0);
   const town = createTown({ id: 'urgent-town', owner: 1, name: 'Urgent town', x: 7, y: 0 });

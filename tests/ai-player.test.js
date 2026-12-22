@@ -22,7 +22,7 @@ function fixture() {
   const humanHero = createHero({ id: 'human-hero', owner: 0, name: 'Human', x: 1, y: 1, attack: 2, defense: 2 });
   humanHero.movementPoints = 1500;
   humanHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
-  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'tower', x: 1, y: 2,
+  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'castle', x: 1, y: 2,
     buildings: { village_hall: true }, dwellings: { spearman: 10 } });
   return {
     day: 1, currentPlayer: 1,

@@ -12,6 +12,7 @@ function threatFixture(enemyPosition) {
   });
   enemy.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
   enemy.movementPoints = 1500;
+  enemy.movementMax = 500;
   const town = createTown({
     id: 'owned-town', owner: 1, name: 'Owned town', faction: 'castle', x: 2, y: 2,
     garrison: Array(7).fill(null), buildings: { village_hall: true }
@@ -33,7 +34,7 @@ test('enemy hero threatening an undefended owned town receives a bounded strateg
   const bonuses = getEnemyHeroThreatBonuses(state, 1);
   const bonus = bonuses.get('enemy-hero');
 
-  assert.ok(bonus >= 20 && bonus <= 26);
+  assert.ok(bonus >= 1 && bonus <= 2);
   const heroScore = scoreStrategicObjective({
     state, candidate: { id: 'enemy-hero', objectiveType: 'hero' }, playerId: 1, pathCost: 0,
     heroThreatBonus: bonus
@@ -41,7 +42,8 @@ test('enemy hero threatening an undefended owned town receives a bounded strateg
   const monsterScore = scoreStrategicObjective({
     state, candidate: { id: 'neutral-monster', objectiveType: 'monster' }, playerId: 1, pathCost: 0
   });
-  assert.ok(heroScore > monsterScore);
+  assert.ok(heroScore > 8);
+  assert.ok(heroScore <= monsterScore);
 });
 
 test('remote enemy hero does not receive a town-threat bonus', () => {

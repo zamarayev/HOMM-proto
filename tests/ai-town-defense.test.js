@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessTownThreat } from '../src/core/ai-town-defense.js';
+import { assessTownThreat, chooseTownDefenseAssignment } from '../src/core/ai-town-defense.js';
 import { createHero, createTown, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 
@@ -106,4 +106,55 @@ test('approaching enemy with no movement remaining is high threat when attack is
 
   assert.equal(result.level, 'high');
   assert.equal(result.threats[0].arrivalTurns, 1);
+});
+
+
+test('eligible AI hero is assigned to a threatened town when it can arrive in time and materially improve defense', () => {
+  const map = createTileMap(7, 3, 0);
+  const town = createTown({ id: 'priority-town', owner: 1, name: 'Priority town', x: 4, y: 1 });
+  const enemy = hero('approaching-enemy', 0, 3, 1, 30);
+  enemy.movementPoints = 0;
+  const defender = hero('available-defender', 1, 1, 1, 100);
+  const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };
+
+  const assignment = chooseTownDefenseAssignment(state, defender, 1);
+
+  assert.ok(assignment);
+  assert.equal(assignment.town.id, town.id);
+  assert.equal(assignment.arrivalTurns, 0);
+  assert.ok(assignment.improvement >= 15);
+});
+
+test('hero that cannot arrive before an imminent enemy attack is not assigned', () => {
+  const map = createTileMap(8, 1, 0);
+  const town = createTown({ id: 'urgent-town', owner: 1, name: 'Urgent town', x: 7, y: 0 });
+  const enemy = hero('enemy-now', 0, 6, 0, 30);
+  const defender = hero('too-far-defender', 1, 0, 0, 100);
+  defender.movementPoints = 0;
+  const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };
+
+  const assignment = chooseTownDefenseAssignment(state, defender, 1);
+
+  assert.equal(assignment, null);
+});
+
+test('defense assignment respects turn-local town reservations and deterministic tie breaking', () => {
+  const map = createTileMap(7, 4, 0);
+  const first = createTown({ id: 'a-town', owner: 1, name: 'A town', x: 4, y: 1 });
+  const second = createTown({ id: 'b-town', owner: 1, name: 'B town', x: 4, y: 2 });
+  const enemyA = hero('enemy-a', 0, 3, 1, 30);
+  const enemyB = hero('enemy-b', 0, 3, 2, 30);
+  enemyA.movementPoints = 0;
+  enemyB.movementPoints = 0;
+  const defender = hero('shared-defender', 1, 1, 1, 100);
+  const state = { day: 8, map, towns: [first, second], heroes: [enemyA, enemyB, defender] };
+
+  const firstAssignment = chooseTownDefenseAssignment(state, defender, 1);
+  const secondAssignment = chooseTownDefenseAssignment(state, defender, 1, new Set(['a-town']));
+
+  assert.ok(firstAssignment);
+  assert.ok(secondAssignment);
+  assert.notEqual(firstAssignment.town.id, secondAssignment.town.id);
+  assert.equal(firstAssignment.town.id, 'a-town');
+  assert.equal(secondAssignment.town.id, 'b-town');
 });

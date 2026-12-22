@@ -1074,3 +1074,14 @@
 - **Merge:** PR #24, merge commit `74d0fc942d9846b61fcb9760819046b6b114d108`.
 - **Production:** Vercel deployment `dpl_9NZ5BDmbsMzRCvAXNiq6YBNNGR3g`, state `READY`, target `production`; canonical URL https://homm-proto.vercel.app.
 - No save schema or `SAVE_VERSION = 4`, map, movement, combat or recruitment semantics changes.
+
+
+## Project governance and documentation structure (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — documentation-only changes on `docs/project-governance-structure`; review and owner approval pending.
+- Added `docs/PROJECT_CORE.md` as the concise source of stable product constraints and invariants.
+- Added `docs/BRANCHING_STRATEGY.md`: `main` is Production, `develop` is integration, `sandbox` is experiments; feature/fix/docs branches are temporary. No separate `prod` branch.
+- Added `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md` and `docs/SESSION_HANDOFF.md`.
+- Recorded the observed remote branch inventory and the absence of open PRs in the handoff. The branch search may be incomplete; no branch was deleted and no branch was force-updated.
+- No gameplay code, save format, map/movement/combat behavior, Vercel configuration, merge or deployment changed.
+- **Next:** review the documentation PR; then establish `develop` and `sandbox` from verified refs and perform a commit-by-commit branch cleanup audit. Destructive branch deletion requires a separate owner-approved step.

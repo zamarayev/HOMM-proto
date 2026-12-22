@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessTownThreat, chooseTownDefenseAssignment } from '../src/core/ai-town-defense.js';
+import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from '../src/core/ai-town-defense.js';
 import { createHero, createTown, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 
@@ -174,4 +174,49 @@ test('a second hero may reinforce a stationed defender when projected defense ma
   assert.ok(assignment);
   assert.equal(assignment.town.id, town.id);
   assert.ok(assignment.improvement >= 15);
+});
+
+
+test('watch-level town becomes a deterministic fallback destination for an otherwise idle hero', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'watch-town', owner: 1, name: 'Watch town', x: 6, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const enemy = hero('distant-enemy', 0, 1, 1, 1);
+  enemy.movementPoints = 0;
+  const defender = hero('idle-defender', 1, 4, 1, 20);
+  const state = { day: 12, map, towns: [town], heroes: [enemy, defender] };
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'watch');
+  const fallback = chooseTownDefenseFallback(state, defender, 1);
+
+  assert.ok(fallback);
+  assert.equal(fallback.town.id, town.id);
+  assert.equal(fallback.threatLevel, 'watch');
+});
+
+test('adequately defended watch-level town does not attract a normal defense assignment', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'adequate-town', owner: 1, name: 'Adequate town', x: 6, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const enemy = hero('small-enemy', 0, 1, 1, 1);
+  enemy.movementPoints = 0;
+  const defender = hero('available-defender', 1, 4, 1, 20);
+  const state = { day: 12, map, towns: [town], heroes: [enemy, defender] };
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'watch');
+  assert.equal(chooseTownDefenseAssignment(state, defender, 1), null);
+  assert.equal(chooseTownDefenseFallback(state, defender, 1).town.id, town.id);
+});
+
+test('fallback does not duplicate a town already defended by a stationed hero', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'stationed-watch-town', owner: 1, name: 'Stationed watch town', x: 6, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const enemy = hero('distant-enemy', 0, 1, 1, 1);
+  enemy.movementPoints = 0;
+  const stationed = hero('stationed-defender', 1, 6, 1, 10);
+  const incoming = hero('incoming-defender', 1, 4, 1, 20);
+  const state = { day: 12, map, towns: [town], heroes: [enemy, stationed, incoming] };
+
+  assert.equal(chooseTownDefenseFallback(state, incoming, 1), null);
 });

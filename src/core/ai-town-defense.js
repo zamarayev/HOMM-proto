@@ -209,3 +209,49 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
   );
   return candidates[0] ?? null;
 }
+
+
+/**
+ * Last-resort destination when a hero has no reachable offensive objective.
+ * Watch-level towns are considered only here; High/Critical towns are handled
+ * by the material-improvement assignment above.
+ * @param {any} state
+ * @param {any} hero
+ * @param {number} ownerId
+ * @param {Set<string>} assignedTownIds
+ * @returns {{town:any,arrivalTurns:number,threatLevel:string}|null}
+ */
+export function chooseTownDefenseFallback(state, hero, ownerId, assignedTownIds = new Set()) {
+  if (!armyAlive(hero?.army) || !Number.isFinite(hero?.movementPoints) || hero.movementPoints <= 0) return null;
+  const candidates = [];
+
+  for (const town of (state.towns ?? [])
+    .filter(entry => entry.owner === ownerId && !assignedTownIds.has(String(entry.id)))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const threat = assessTownThreat(state, town, ownerId);
+    if (threat.level !== 'watch' || threat.stationedHeroId) continue;
+
+    const path = findPath(
+      state.map,
+      { x: hero.x, y: hero.y },
+      { x: town.x, y: town.y },
+      getAdventureBlockers(state, hero)
+    );
+    if (!path?.tiles?.length) continue;
+
+    const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
+      ? hero.movementMax
+      : 1500;
+    const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
+    const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
+    if (threat.threats.every(item => arrivalTurns > item.arrivalTurns)) continue;
+
+    candidates.push({ town, arrivalTurns, threatLevel: threat.level });
+  }
+
+  candidates.sort((a, b) =>
+    a.arrivalTurns - b.arrivalTurns
+    || String(a.town.id).localeCompare(String(b.town.id))
+  );
+  return candidates[0] ?? null;
+}

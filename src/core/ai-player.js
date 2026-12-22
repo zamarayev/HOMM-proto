@@ -8,7 +8,7 @@ import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
-import { assessTownThreat, chooseTownDefenseAssignment } from './ai-town-defense.js';
+import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
@@ -75,6 +75,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const h of ownHeroes) {
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
 
+    let assignedDefenseTownId = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
@@ -88,7 +89,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     );
     let target;
     if (defenseAssignment) {
-      assignedDefenseTownIds.add(String(defenseAssignment.town.id));
+      assignedDefenseTownId = String(defenseAssignment.town.id);
+      assignedDefenseTownIds.add(assignedDefenseTownId);
       target = {
         ...defenseAssignment.town,
         objectiveType: 'town_defense',
@@ -96,6 +98,16 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       };
     } else {
       target = chooseObjective(state, h, playerId);
+      if (!target) {
+        const fallback = chooseTownDefenseFallback(
+          state, h, playerId, assignedDefenseTownIds
+        );
+        if (fallback) {
+          assignedDefenseTownId = String(fallback.town.id);
+          assignedDefenseTownIds.add(assignedDefenseTownId);
+          target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+        }
+      }
     }
     if (!target) continue;
     const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
@@ -280,6 +292,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       const capturedTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
       if (capturedTown) recruitAtTown(capturedTown, h, player, summary);
       if (h.movementPoints <= 0) break;
+    }
+
+    // Reassess after this hero's movement and any battles. Release the town
+    // reservation if the hero was lost, arrived (so a second hero can be
+    // considered against the updated stationed-defense estimate), or the
+    // threat has fallen below High. A hero still travelling keeps its claim.
+    if (assignedDefenseTownId) {
+      const assignedTown = ownTowns.find(town => String(town.id) === assignedDefenseTownId);
+      const updatedThreat = assignedTown
+        ? assessTownThreat(state, assignedTown, playerId)
+        : null;
+      if (!armyAlive(h)
+        || (assignedTown && h.x === assignedTown.x && h.y === assignedTown.y)
+        || !updatedThreat || (updatedThreat.level !== 'high' && updatedThreat.level !== 'critical')) {
+        assignedDefenseTownIds.delete(assignedDefenseTownId);
+      }
     }
   }
 

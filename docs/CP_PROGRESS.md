@@ -1029,10 +1029,11 @@
 
 ## Package P0-B4 — registry-driven town construction and recruitment
 
-- **Status:** `IN_PROGRESS` — implementation and focused regression tests committed locally; CI verification pending.
+- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed; CI passed; owner review pending.
 - Replaced the Duskhold-only runtime checks in `src/core/town.js` with generic faction rules backed by `FACTIONS`, `CREATURES` and `BUILDINGS`.
 - A dwelling's effective faction is resolved from its explicit building faction or, when absent, its mapped creature faction. Cross-faction dwelling construction is rejected; common buildings remain available to both current factions.
 - Town recruitment now requires a registered town faction using `native_roster_only` and an explicit creature faction equal to the town faction. Unknown town factions and creatures without a native faction cannot pass through a fallback.
 - Added six focused tests covering common buildings, cross-faction dwelling construction, native dwelling stock, native-only recruitment, recruitment into the independent town garrison and unknown town factions.
 - Scope intentionally excludes AI build priorities and town UI integration (follow-up packages), army/garrison transfers, capture, weekly growth, map/combat systems and save data. `SAVE_VERSION = 4` is unchanged.
+- Final-head code/test commit `3526ff38b04da747aa1059181d276a4c71186d87` passed GitHub Actions run `51017492583`: test suite, lint and build all succeeded. The subsequent documentation-only status update does not alter executable code.
 - No merge, deployment or production changes.

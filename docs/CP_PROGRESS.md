@@ -1058,4 +1058,16 @@
 - Castle AI priorities now include its own four dwellings, after shared economy and fortification priorities. Duskhold retains only its own four dwellings. Shared economic/fortification buildings remain eligible to both factions.
 - `validateFactionRegistry()` now rejects foreign dwelling priorities and missing native dwelling priorities. Tests cover both faction rosters and confirm Castle AI actually builds its native first dwelling.
 - No building definitions, creature stats, recruitment rules, town ownership, save schema, `SAVE_VERSION = 4`, map, movement, combat, UI, merge or deployment changes.
-- GitHub Actions validation: pending final branch-head run.
+- GitHub Actions validation: run `51019259918` completed successfully on code/test HEAD `8c8031de28f68df5257164c12d6f8d1ea8784a33` (251/251 tests PASS, lint PASS, build PASS).
+
+
+## Package P0-B6 — faction-aware town UI
+
+- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed on `feature/p0-b6-town-ui-faction-rules`; automated validation passed; owner browser acceptance pending.
+- Added shared core helpers `isBuildingAvailableToTown()` and `getTownRecruitableCreatureIds()` so the town screen no longer maintains a separate Duskhold-only faction filter.
+- The building list keeps common buildings available to both factions and shows only dwellings belonging to the town's faction, deriving dwelling ownership from the mapped creature when the building has no explicit faction.
+- The recruitment list now contains only native creatures for the registered town faction. Stale foreign dwelling stock is not presented as recruitable.
+- Hire/build buttons continue to use the core `canRecruit()` and `canBuild()` checks as the final authority. Mixed-faction armies, garrisons and transfers are unchanged.
+- Added tests for shared buildings, all eight native dwellings, cross-faction exclusions, stale foreign stock and unknown factions.
+- Validation on code/test HEAD `19d5bd9f75cf49961aa62b0b5eb070923d1a4e54`: GitHub Actions run `51019456119` — tests PASS, lint PASS, build PASS.
+- No save schema or `SAVE_VERSION = 4`, map, movement, combat, recruitment semantics, merge or deployment changes. Browser/mobile visual acceptance remains pending.

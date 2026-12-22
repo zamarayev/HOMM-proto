@@ -63,7 +63,7 @@ These 20 branches have one or more commits not reachable from `main`. Do **not**
 ## Important interpretation
 
 - GitHub reports 10 legacy branches with zero commits ahead of `main`; these are the strongest cleanup candidates.
-- The other 19 branches are not necessarily 19 unfinished features. Squash merges and later follow-up changes create commit-graph divergence even when the feature is already represented in Production.
+- The other 20 branches are not necessarily 19 unfinished features. Squash merges and later follow-up changes create commit-graph divergence even when the feature is already represented in Production.
 - `release/2026-12-21-mainline` contains a documented integration snapshot at HEAD `0f4cc57e34450a09ca75f13ecf1bff3e6d447d7a`, based on an older `main`. Its report records P0.1–P0.4, P0.6 and shoreline work, automated validation, and explicit non-Production status at that time. Keep it until its historical value is safely archived.
 - PR history confirms PR #25 is merged; PR #22 is merged; PR #17 was closed without a merge timestamp. Closed PR status alone is not proof that a branch's work was integrated.
 

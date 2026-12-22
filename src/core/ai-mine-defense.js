@@ -90,7 +90,11 @@ export function assessMineThreat(state, mine, ownerId) {
   let level = 'safe';
   for (const threat of threats) {
     let candidate = 'safe';
-    if (threat.arrivalTurns === 0 && threat.attackWinRate >= 50) candidate = 'critical';
+    if (!defense.stages.length) {
+      if (threat.arrivalTurns === 0) candidate = 'critical';
+      else if (threat.arrivalTurns === 1) candidate = 'high';
+      else if (threat.arrivalTurns === 2) candidate = 'watch';
+    } else if (threat.arrivalTurns === 0 && threat.attackWinRate >= 50) candidate = 'critical';
     else if (threat.arrivalTurns <= 1 && threat.attackWinRate >= 30) candidate = 'high';
     else if (threat.arrivalTurns <= 2 && threat.attackWinRate >= 70) candidate = 'high';
     else if (threat.arrivalTurns <= 2) candidate = 'watch';

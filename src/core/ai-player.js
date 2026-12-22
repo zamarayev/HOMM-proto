@@ -355,10 +355,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
       const reachedOwnTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
       if (reachedOwnTown && !heroRecruitmentAttemptedHeroIds.has(String(h.id))) {
-        heroRecruitmentAttemptedHeroIds.add(String(h.id));
-        if (fallbackRecruitment && String(fallbackRecruitment.town.id) === String(reachedOwnTown.id)) {
-          recruitFallbackAtTown(reachedOwnTown, h, player, fallbackRecruitment, summary);
+        if (fallbackRecruitment) {
+          if (String(fallbackRecruitment.town.id) === String(reachedOwnTown.id)) {
+            heroRecruitmentAttemptedHeroIds.add(String(h.id));
+            recruitFallbackAtTown(reachedOwnTown, h, player, fallbackRecruitment, summary);
+          }
         } else {
+          heroRecruitmentAttemptedHeroIds.add(String(h.id));
           recruitAtTown(reachedOwnTown, h, player, summary);
         }
       }

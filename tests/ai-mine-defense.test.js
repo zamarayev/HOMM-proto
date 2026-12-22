@@ -47,7 +47,7 @@ test('undefended mine threat bands distinguish next turn and two turns', () => {
   const high = stateWithMine({ mineX: 6, enemyX: 5, enemyMovement: 0 });
   assert.equal(assessMineThreat(high, high.mine, 1).level, 'high');
 
-  const watch = stateWithMine({ mineX: 6, enemyX: 3, enemyMovement: 0 });
+  const watch = stateWithMine({ mineX: 6, enemyX: 4, enemyMovement: 0 });
   watch.enemy.movementMax = 100;
   assert.equal(assessMineThreat(watch, watch.mine, 1).level, 'watch');
 });
@@ -86,6 +86,7 @@ test('hero is assigned only when it can arrive strictly before the enemy and imp
   const fixture = stateWithMine({ mineX: 4, enemyX: 3, enemyMovement: 0 });
   fixture.defender.x = 3;
   fixture.defender.y = 0;
+  fixture.defender.army[0].count = 300;
   fixture.defender.movementPoints = 1500;
 
   const assignment = chooseMineDefenseAssignment(fixture, fixture.defender, 1);

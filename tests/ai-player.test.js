@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
+import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
 
 function resolveAiBattle(step) {
@@ -464,4 +465,46 @@ test('AI refuses to auto-resolve a player-owned town battle when the tactical ha
   );
   assert.equal(humanTown.owner, 0, 'missing UI result must never transfer town ownership');
   assert.equal(humanTown.garrison[0].count, 20, 'missing UI result must preserve the garrison');
+});
+
+
+test('AI uses the Duskhold faction registry to continue its construction priorities', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.faction = 'duskhold';
+  town.buildings = {
+    village_hall: true,
+    town_hall: true,
+    city_hall: true,
+    capitol: true,
+    fort: true,
+    citadel: true
+  };
+  town.dwellings = {};
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:dwelling_duskguard']);
+  assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
+});
+
+test('AI safely skips towns whose faction has no registered build priorities', () => {
+  const state = fixture();
+  state.heroes = [];
+  state.towns[0].faction = 'unregistered_faction';
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, []);
+  assert.equal(state.towns[0].buildings.town_hall, undefined);
+});
+
+test('AI skips invalid faction priority IDs and continues to the next valid candidate', () => {
+  const state = fixture();
+  state.heroes = [];
+  const original = FACTIONS.castle.ai.buildingPriority;
+  try {
+    FACTIONS.castle.ai.buildingPriority = ['missing_building', 'town_hall'];
+    const result = runAiTurn(state, 1);
+    assert.deepEqual(result.built, ['ai-town:town_hall']);
+  } finally {
+    FACTIONS.castle.ai.buildingPriority = original;
+  }
 });

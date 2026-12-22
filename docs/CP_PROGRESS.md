@@ -1036,12 +1036,13 @@
 - Added six focused tests covering common buildings, cross-faction dwelling construction, native dwelling stock, native-only recruitment, recruitment into the independent town garrison and unknown town factions.
 - Scope intentionally excludes AI build priorities and town UI integration (follow-up packages), army/garrison transfers, capture, weekly growth, map/combat systems and save data. `SAVE_VERSION = 4` is unchanged.
 - Final-head code/test commit `3526ff38b04da747aa1059181d276a4c71186d87` passed GitHub Actions run `51017492583`: test suite, lint and build all succeeded. The subsequent documentation-only status update does not alter executable code.
+- Final branch-head commit `b716cbe56d3fc8dc3b2e6b8e7423d17cb166b4ce` passed GitHub Actions run `51017950322`: test suite, lint and build all succeeded.
 - No merge, deployment or production changes.
 
 
 ## Package P0-B5 — faction-registry-driven AI building priorities
 
-- **Status:** `IN_PROGRESS` — runtime integration and regression tests committed; final CI verification pending.
+- **Status:** `COMPLETED_LOCAL` — runtime integration and regression tests committed; final-head CI passed; owner review pending.
 - Replaced the hard-coded `town.faction === 'duskhold'` construction branch in `src/core/ai-player.js` with `FACTIONS[town.faction].ai.buildingPriority`.
 - Each listed candidate still passes through `buildStructure()` and the shared `canBuild()` checks. Unknown building IDs, malformed entries, already-built structures, unaffordable structures and currently illegal faction-specific buildings are skipped; the AI continues to the next candidate.
 - Towns with missing/unknown faction definitions or missing priority arrays are skipped without a Castle/Duskhold fallback.

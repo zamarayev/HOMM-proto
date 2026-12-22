@@ -8,7 +8,7 @@ import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
-import { assessTownThreat } from './ai-town-defense.js';
+import { assessTownThreat, chooseTownDefenseAssignment } from './ai-town-defense.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
@@ -71,9 +71,32 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
   }
 
+  const assignedDefenseTownIds = new Set();
   for (const h of ownHeroes) {
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
-    const target = chooseObjective(state, h, playerId);
+
+    const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    if (stationedTown) {
+      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
+      // A hero already holding a town under an imminent decisive threat must not
+      // abandon it for a routine economic or offensive objective this turn.
+      if (stationedThreat.level === 'critical') continue;
+    }
+
+    const defenseAssignment = chooseTownDefenseAssignment(
+      state, h, playerId, assignedDefenseTownIds
+    );
+    let target;
+    if (defenseAssignment) {
+      assignedDefenseTownIds.add(String(defenseAssignment.town.id));
+      target = {
+        ...defenseAssignment.town,
+        objectiveType: 'town_defense',
+        defenseAssignment
+      };
+    } else {
+      target = chooseObjective(state, h, playerId);
+    }
     if (!target) continue;
     const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
     if (!path?.tiles?.length) continue;

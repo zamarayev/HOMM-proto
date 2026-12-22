@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-Audited all remote branches returned by GitHub branch search (32 total, including `main`, `develop`, and `sandbox`; no further page was returned). Compared each legacy branch against current `main` using GitHub's commit comparison endpoint.
+Audited all remote branches returned by GitHub branch search (33 total, including `main`, `develop`, and `sandbox`; no further page was returned). Compared each legacy branch against current `main` using GitHub's commit comparison endpoint.
 
 This is a **preservation audit**, not a deletion operation. Commit-graph divergence is not proof that the code is still needed: several historical PRs were squash-merged, so their original commits remain unique even when equivalent work reached `main`. Conversely, a branch that is merely behind `main` has no commits that are absent from `main`.
 
@@ -35,7 +35,7 @@ No branch in this group has been deleted. Before deletion, confirm none is the u
 
 ## Group B — unique commit history; preserve pending content review
 
-These 19 branches have one or more commits not reachable from `main`. Do **not** delete them based on age or branch name.
+These 20 branches have one or more commits not reachable from `main`. Do **not** delete them based on age or branch name.
 
 | Branch | Unique commits | Comparison | Initial assessment |
 | --- | ---: | --- | --- |

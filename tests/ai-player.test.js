@@ -756,3 +756,51 @@ test('AI never discards a full town garrison to make room for emergency recruits
   assert.deepEqual(town.garrison, before);
   assert.equal(town.dwellings.spearman, 10);
 });
+
+
+test('AI hero reinforces a reachable threatened town instead of pursuing a routine resource objective', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
+  state.towns[0].x = 4;
+  state.towns[0].y = 2;
+  state.towns[0].garrison = Array(7).fill(null);
+  state.towns[0].dwellings = {};
+  defender.x = 1;
+  defender.y = 2;
+  defender.movementPoints = 1500;
+  state.heroes.push(Object.assign(createHero({
+    id: 'urgent-enemy', owner: 0, name: 'Urgent enemy', x: 3, y: 2, attack: 2, defense: 2
+  }), {
+    army: [createCreatureStack('spearman', 30, CREATURES.spearman.hp), null, null, null, null, null, null],
+    movementPoints: 0
+  }));
+  state.map.objects.push({ type: 'resource', id: 'routine-gold', x: 1, y: 1, resource: 'gold', amount: 500 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved > 0);
+  assert.equal(defender.x, state.towns[0].x);
+  assert.equal(defender.y, state.towns[0].y);
+  assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), true);
+});
+
+test('AI hero already defending a critical town does not abandon it for an economic objective', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
+  state.towns[0].garrison = Array(7).fill(null);
+  state.towns[0].dwellings = {};
+  defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Critical enemy', x: 1, y: 1, attack: 2, defense: 2 });
+  enemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 3, y: 2, resource: 'gold', amount: 500 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(defender.x, state.towns[0].x);
+  assert.equal(defender.y, state.towns[0].y);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.equal(result.moved, 0);
+});

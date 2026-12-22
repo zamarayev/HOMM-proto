@@ -15,6 +15,21 @@ import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 
+// Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
+const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
+export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
+
+function getObjectiveCommitments(state) {
+  if (!state || typeof state !== 'object') return null;
+  let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
+  if (!commitments) {
+    commitments = new Map();
+    AI_OBJECTIVE_COMMITMENTS.set(state, commitments);
+  }
+  return commitments;
+}
+
+
 /**
  * Runs one bounded AI player turn.
  * Priorities: town economy, recruit at a town containing an owned hero, then
@@ -648,7 +663,12 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   }
 
   const heroThreatBonuses = getEnemyHeroThreatBonuses(state, playerId);
+  const commitments = getObjectiveCommitments(state);
+  const heroKey = hero?.id == null ? null : String(hero.id);
+  const committedKey = heroKey == null ? null : commitments?.get(heroKey);
+  let committed = null;
   let best = null;
+
   for (const candidate of candidates) {
     if (excludedObjectiveIds.has(String(candidate.id))) continue;
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
@@ -668,10 +688,27 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0
     });
+    const key = candidate.objectiveType + ':' + String(candidate.id);
+    const evaluated = { ...candidate, distance: path.total, score, commitmentKey: key };
+    if (key === committedKey) committed = evaluated;
     if (!best || score > best.score
       || (score === best.score && String(candidate.id).localeCompare(String(best.id)) < 0)) {
-      best = { ...candidate, distance: path.total, score };
+      best = evaluated;
     }
   }
-  return best;
+
+  if (!best) {
+    if (heroKey != null) commitments?.delete(heroKey);
+    return null;
+  }
+
+  // Keep the current target through small score fluctuations. Switch only when
+  // another reachable objective is materially better or the current target vanishes.
+  const selected = committed && best.commitmentKey !== committed.commitmentKey
+    && best.score <= committed.score + AI_OBJECTIVE_SWITCH_MARGIN
+    ? committed
+    : best;
+  if (heroKey != null) commitments?.set(heroKey, selected.commitmentKey);
+  const { commitmentKey, ...target } = selected;
+  return target;
 }

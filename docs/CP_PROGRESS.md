@@ -1003,7 +1003,7 @@
 ## Package P0.6.6 — defender-side tactical AI turn scheduling
 
 - **Status:** `IN_PROGRESS` — targeted correction on `fix/p0-6-6-defender-ai-turn`.
-- **Reported defect:** during the first AI hero-vs-player-hero tactical battle, the player could act only after enabling auto-battle; manual controls remained unavailable.
-- **Root cause:** `CombatView.scheduleNextAi()` correctly identifies the human side through `playerSide`, but its delayed callback still hard-coded `attacker` when deciding whether to stop for a human turn. With the player assigned to `defender`, the AI attacker callback returned without taking its turn, leaving the battle stuck until auto mode was enabled.
-- **Correction:** the callback now compares the active side to `this.playerSide`, matching the scheduling and control logic. This preserves manual control for either player side and does not change combat calculations or automatic AI/neutral battle behavior.
+- **Reported defect:** during both AI attacks on a player hero and AI attacks on a town garrison, the player could only watch or enable auto-battle; manual controls remained unavailable.
+- **Root cause:** `CombatView.scheduleNextAi()` correctly identifies the human side through `playerSide`, but its delayed callback still hard-coded `attacker` when deciding whether to stop for a human turn. In both defense battles the player is assigned to `defender`, so the AI attacker callback returned without taking its turn, leaving the battle stuck until auto mode was enabled.
+- **Correction:** the callback now compares the active side to `this.playerSide`, matching the scheduling and control logic. This covers both hero defense and garrison defense, preserves manual control for either player side, and does not change combat calculations or automatic AI/neutral battle behavior.
 - **Validation:** pending automated checks and owner retest. No save-format, map, movement, or production changes.

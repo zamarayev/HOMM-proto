@@ -526,3 +526,18 @@ test('AI shared construction rules reject a cross-faction dwelling and continue 
     FACTIONS.duskhold.ai.buildingPriority = original;
   }
 });
+
+
+test('AI uses the Castle faction registry to build its own first dwelling', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.buildings = {
+    village_hall: true, town_hall: true, city_hall: true, capitol: true, fort: true, citadel: true
+  };
+  town.dwellings = {};
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:dwelling_spearman']);
+  assert.equal(town.dwellings.spearman, CREATURES.spearman.growth);
+  assert.equal(town.buildings.dwelling_duskguard, undefined);
+});

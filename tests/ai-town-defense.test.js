@@ -4,6 +4,7 @@ import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallbac
 import { createHero, createTown, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { findPath } from '../src/core/pathfinding.js';
+import { getAdventureBlockers } from '../src/core/adventure.js';
 
 function hero(id, owner, x, y, count = 20) {
   const value = createHero({ id, name: id, owner, x, y, attack: 2, defense: 2 });
@@ -131,10 +132,10 @@ test('two-turn town threat does not divert an available hero from normal objecti
   const town = createTown({ id: 'two-turn-town', owner: 1, name: 'Two-turn town', x: 7, y: 1 });
   const enemy = hero('enemy-two-turns-away', 0, 3, 1, 100);
   enemy.movementPoints = 0;
-  const path = findPath(map, { x: enemy.x, y: enemy.y }, town, new Set());
-  enemy.movementMax = Math.ceil(path.total / 2);
   const defender = hero('available-defender', 1, 5, 1, 100);
   const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };
+  const path = findPath(map, { x: enemy.x, y: enemy.y }, town, getAdventureBlockers(state, enemy));
+  enemy.movementMax = Math.ceil(path.total / 2);
 
   assert.equal(assessTownThreat(state, town, 1).level, 'high');
   assert.equal(assessTownThreat(state, town, 1).threats[0].arrivalTurns, 2);

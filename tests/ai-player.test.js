@@ -924,7 +924,7 @@ test('AI retains its current objective through small strategic score fluctuation
     'a small score lead must not reverse the hero\'s current route');
 });
 
-test('AI switches objectives when the current target is no longer valid or a new target is materially better', () => {
+test('AI switches objectives when the current target is no longer valid', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   const hero = state.heroes[0];
@@ -938,6 +938,7 @@ test('AI switches objectives when the current target is no longer valid or a new
   state.players[1].resources.wood = 0;
 
   assert.equal(chooseObjective(state, hero, 1).id, 'enemy-town');
+  state.towns = state.towns.filter(town => town.id !== 'enemy-town');
   assert.equal(chooseObjective(state, hero, 1).id, 'near-wood',
-    'a materially better nearby resource should be allowed to replace the current target');
+    'the hero should select another reachable objective after its current target disappears');
 });

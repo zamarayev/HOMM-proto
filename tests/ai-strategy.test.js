@@ -4,14 +4,14 @@ import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from '../src/core/
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 
-function threatFixture(enemyPosition) {
+function threatFixture(enemyPosition, movementPoints = 1500) {
   const map = createTileMap(8, 5, 0);
   const enemy = createHero({
     id: 'enemy-hero', owner: 0, name: 'Enemy', x: enemyPosition.x, y: enemyPosition.y,
     attack: 3, defense: 3
   });
   enemy.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
-  enemy.movementPoints = 1500;
+  enemy.movementPoints = movementPoints;
   enemy.movementMax = 500;
   const town = createTown({
     id: 'owned-town', owner: 1, name: 'Owned town', faction: 'castle', x: 2, y: 2,
@@ -47,7 +47,7 @@ test('enemy hero threatening an undefended owned town receives a bounded strateg
 });
 
 test('remote enemy hero does not receive a town-threat bonus', () => {
-  const state = threatFixture({ x: 7, y: 4 });
+  const state = threatFixture({ x: 7, y: 4 }, 0);
   const bonuses = getEnemyHeroThreatBonuses(state, 1);
   assert.equal(bonuses.has('enemy-hero'), false);
 

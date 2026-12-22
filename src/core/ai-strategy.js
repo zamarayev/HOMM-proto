@@ -87,7 +87,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
       && hero.army?.some(stack => stack && stack.count > 0)
     );
     // An undefended town is a high-value, immediately capturable strategic objective.
-    if (!hasGarrison && !hasStationedHero) value += 40;
+    if (!hasGarrison && !hasStationedHero) value += 8;
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {

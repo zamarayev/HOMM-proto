@@ -900,3 +900,46 @@ test('empty town scoring does not receive an undefended-town priority bonus', as
   });
   assert.equal(emptyScore, guardedScore);
 });
+
+
+test('AI retains its current objective through small strategic score fluctuations', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  hero.x = 1;
+  hero.y = 2;
+  state.towns[0].x = 2;
+  state.towns[0].y = 2;
+  state.towns[0].buildings = { village_hall: true };
+  state.map.objects.push({
+    type: 'resource', id: 'distant-wood', x: 6, y: 2, resource: 'wood', amount: 10
+  });
+
+  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town',
+    'the nearby town should be selected while the wood pile has low strategic value');
+
+  // A new building deficit makes the resource more attractive, but not enough
+  // to justify abandoning the already selected town.
+  state.players[1].resources.wood = 0;
+  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town',
+    'a small score lead must not reverse the hero\'s current route');
+});
+
+test('AI switches objectives when the current target is no longer valid or a new target is materially better', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  hero.x = 1;
+  hero.y = 2;
+  state.towns[0].x = 2;
+  state.towns[0].y = 2;
+  state.towns[0].buildings = { village_hall: true };
+  state.map.objects.push({
+    type: 'resource', id: 'near-wood', x: 2, y: 3, resource: 'wood', amount: 10
+  });
+  state.players[1].resources.wood = 0;
+
+  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town');
+  assert.equal(chooseObjective(state, hero, 1).id, 'near-wood',
+    'a materially better nearby resource should be allowed to replace the current target');
+});

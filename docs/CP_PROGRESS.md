@@ -1049,3 +1049,13 @@
 - Added four AI regressions: Duskhold's configured priority list drives the next dwelling, unknown town factions do not build, invalid priority IDs are skipped, and cross-faction dwelling candidates are rejected by shared construction rules while later legal candidates remain available.
 - Existing Castle AI economy expectation remains unchanged. No changes to movement, combat, recruitment selection, town UI, save data or `SAVE_VERSION = 4`.
 - No merge, deployment or production changes.
+
+
+## P0-B5.1 — complete faction-native AI dwelling priorities
+
+- **Status:** `COMPLETED_LOCAL` — targeted correction on `feature/p0-b5-ai-faction-priorities`.
+- Audit confirmed that Castle has four native creature dwellings (`dwelling_spearman`, `dwelling_archer`, `dwelling_griffin`, `dwelling_swordsman`), while Duskhold has its own four (`dwelling_duskguard`, `dwelling_shadebow`, `dwelling_wraith`, `dwelling_nightstalker`). Dwelling ownership is resolved from the mapped creature faction when a building has no explicit faction.
+- Castle AI priorities now include its own four dwellings, after shared economy and fortification priorities. Duskhold retains only its own four dwellings. Shared economic/fortification buildings remain eligible to both factions.
+- `validateFactionRegistry()` now rejects foreign dwelling priorities and missing native dwelling priorities. Tests cover both faction rosters and confirm Castle AI actually builds its native first dwelling.
+- No building definitions, creature stats, recruitment rules, town ownership, save schema, `SAVE_VERSION = 4`, map, movement, combat, UI, merge or deployment changes.
+- GitHub Actions validation: pending final branch-head run.

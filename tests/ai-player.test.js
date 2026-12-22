@@ -395,6 +395,9 @@ test('AI defeats a 10-spearman hero in a captured town, then opens a separate 10
   const aiHero = state.heroes.find(hero => hero.owner === 1);
   aiHero.x = 1;
   aiHero.y = 2;
+  // This test isolates sequential hero/town combat ordering; remove the remote
+  // AI town so town-defense assignment cannot become a competing strategic goal.
+  state.towns = [];
 
   const capturedTown = createTown({ id: 'captured-town', owner: 1, name: 'Captured Town', x: 2, y: 2 });
   state.towns.push(capturedTown);

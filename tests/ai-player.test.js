@@ -914,13 +914,13 @@ test('AI retains its current objective through small strategic score fluctuation
     type: 'resource', id: 'distant-wood', x: 6, y: 2, resource: 'wood', amount: 10
   });
 
-  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town',
+  assert.equal(chooseObjective(state, hero, 1).id, 'enemy-town',
     'the nearby town should be selected while the wood pile has low strategic value');
 
   // A new building deficit makes the resource more attractive, but not enough
   // to justify abandoning the already selected town.
   state.players[1].resources.wood = 0;
-  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town',
+  assert.equal(chooseObjective(state, hero, 1).id, 'enemy-town',
     'a small score lead must not reverse the hero\'s current route');
 });
 

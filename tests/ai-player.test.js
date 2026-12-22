@@ -809,7 +809,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
     id: 'two-turn-enemy', owner: 0, name: 'Distant enemy', x: 4, y: 4,
     attack: 2, defense: 2, movementPoints: 0, movementMax: 300
   });
-  const enemyPath = findPath(state.map, { x: distantEnemy.x, y: distantEnemy.y }, town, []);
+  const enemyPath = findPath(state.map, { x: distantEnemy.x, y: distantEnemy.y }, town, new Set());
   distantEnemy.movementMax = Math.ceil(enemyPath.total / 2);
   distantEnemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(distantEnemy);

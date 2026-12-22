@@ -15,10 +15,10 @@ function fixture() {
   const first = createHero({ id: 'ai-a', owner: 1, x: 1, y: 1, attack: 5, defense: 5 });
   const second = createHero({ id: 'ai-b', owner: 1, x: 1, y: 3, attack: 5, defense: 5 });
   first.movementPoints = second.movementPoints = 1500;
-  first.army = army(100);
-  second.army = army(100);
+  first.army = army(40);
+  second.army = army(40);
   const enemyTown = createTown({ id: 'enemy-town', owner: 0, name: 'Enemy', faction: 'castle', x: 5, y: 2 });
-  enemyTown.garrison[0] = createCreatureStack('spearman', 180, CREATURES.spearman.hp);
+  enemyTown.garrison[0] = createCreatureStack('spearman', 60, CREATURES.spearman.hp);
   return {
     day: 3,
     players: [

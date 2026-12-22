@@ -125,8 +125,8 @@ test('canonical endTurn starts and expires town recovery on global day boundarie
   const { endTurn } = await import('../src/core/turn-system.js');
   const state = {
     players: [
-      { id: 0, everOwnedTown: true },
-      { id: 1, isAI: true }
+      { id: 0, everOwnedTown: true, resources: { wood: 0, ore: 0, mercury: 0, sulfur: 0, crystal: 0, gems: 0, gold: 0 } },
+      { id: 1, isAI: true, resources: { wood: 0, ore: 0, mercury: 0, sulfur: 0, crystal: 0, gems: 0, gold: 0 } }
     ],
     currentPlayer: 1,
     day: 1,

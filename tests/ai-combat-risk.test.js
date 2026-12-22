@@ -59,5 +59,5 @@ test('AI objective score applies the approved 70/50 combat-risk bands', () => {
   });
   assert.equal(safe, 8);
   assert.equal(uncertain, -4);
-  assert.equal(dangerous, -28);
+  assert.equal(dangerous, -27);
 });

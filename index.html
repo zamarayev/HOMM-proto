@@ -70,6 +70,13 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .loss-row{display:flex;align-items:center;gap:8px}
 .loss-info{display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
 .modal-overlay{position:fixed;inset:0;background:rgba(10,8,7,0.84);display:flex;align-items:center;justify-content:center;padding:12px;z-index:20}
+#defeat-screen{z-index:40;background:rgba(8,6,5,0.94)}
+.defeat-card{width:100%;max-width:440px;background:linear-gradient(180deg,#34251e 0%,#211915 100%);border:2px solid #c8a45a;border-radius:12px;padding:24px 18px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.65)}
+.defeat-emblem{width:64px;height:64px;border:2px solid #c8a45a;border-radius:50%;display:grid;place-items:center;color:#e6c981;font-size:32px;font-weight:700}
+.defeat-card h1{margin:0;color:#e6c981;font-size:25px}
+.defeat-card p{margin:0;color:#cbbba0;font-size:15px;line-height:1.5}
+.defeat-meta{color:#e6c981;font-size:13px;font-variant-numeric:tabular-nums}
+.defeat-card button{width:100%;max-width:280px}
 .enc-versus{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .enc-side{background:#14110f;border:1px solid #3a322b;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .enc-side-head{display:flex;align-items:center;gap:8px}
@@ -137,6 +144,7 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <section id="combat-screen" hidden aria-label="Тактический бой"></section>
 <div id="encounter-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Встреча с отрядом"></div>
 <div id="hero-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Меню героя"></div>
+<div id="defeat-screen" class="modal-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="defeat-title" aria-describedby="defeat-description"><div class="defeat-card"><div class="defeat-emblem" aria-hidden="true">×</div><h1 id="defeat-title">Поражение</h1><p id="defeat-description">Ты потерял все города и не смог захватить новый в течение семи дней. Твоя фракция больше не может продолжать борьбу.</p><div class="defeat-meta"><span id="defeat-player">Игрок</span> · <span id="defeat-day">День</span></div><button id="defeat-new-game" class="primary" type="button">Начать новую игру</button></div></div>
 <div id="msg" aria-live="polite"></div>
 <div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
 <script type="module" src="src/main.js"></script>

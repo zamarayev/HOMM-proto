@@ -764,16 +764,12 @@
 
 ## Package P0.2 — Bounded End-of-Day Turn Cycle
 
-- **Статус:** `NEEDS_REVIEW`; реализация отправлена в отдельную feature branch, не слита в `main`.
-- **База:** `9c478e1fb83f420d85ec741e046bcb83dfb34dc2`.
-- **Ветка:** `fix/p0-2-end-day-cycle-guard`.
-- **Аудит:** `endDayCycle()` ранее использовал неограниченный `do/while` до `currentPlayer === 0`. При пустом/повреждённом составе игроков, недопустимом индексе или callback без продвижения цикл мог зависнуть.
-- **Реализация:** проверяется непустой массив игроков и начальный `currentPlayer`; каждый результат `endTurn()` проверяется; цикл ограничен числом игроков; отсутствие прогресса и выход за допустимый диапазон завершаются диагностической ошибкой вместо бесконечного цикла. Штатная последовательность ходов не меняется. Отдельно проверяется отсутствие прогресса: для нескольких игроков нельзя остаться на игроке 0 без перехода; для одного игрока день обязан увеличиться.
-- **Тесты:** добавлен `tests/end-day-cycle.test.js` (10 сценариев): 1 игрок, 2 игрока, несколько игроков со стартом не с нуля, пустой список, некорректный индекс, отсутствие прогресса, некорректный индекс после callback и зацикливание без возврата к игроку 0.
-- **Проверки:** тесты и полный набор проекта пока не запускались в контейнере; требуется проверка точных файлов из ветки. `npm test`, lint и build не заявляются как пройденные.
-- **Область изменений:** только `src/core/adventure.js`, новый тест и документация. `turn-system.js`, модель игроков, AI, владельцы демонстрационных сущностей, сохранения и карта не изменялись.
-- **Git:** исходный код — commit `aeb10f156d09e2a3cd01ab9de2fee180ebfa38d4`; тест — commit `2e369fed9800096ec94fd032baa81f64c02456b8`. Документация обновляется отдельно.
-- **Публикация:** не слито в `main`, деплой не выполнялся.
+- **Статус:** реализация и регрессионный тест присутствуют в текущем `main` (`16bad2d6bc2b8b8771501e8c3637e06ea7553c72`). Ранее записанное утверждение «не слито в main» устарело.
+- **Реализация:** `endDayCycle()` проверяет непустой массив игроков и допустимый начальный `currentPlayer`; проверяет продвижение после каждого `endTurn()`; ограничивает число итераций числом игроков. Некорректное состояние завершается диагностической ошибкой вместо бесконечного цикла.
+- **Тесты:** `tests/end-day-cycle.test.js` присутствует в `main` и покрывает 10 сценариев, включая штатные циклы для одного/нескольких игроков, некорректные индексы, отсутствие прогресса и ограничение цикла.
+- **Проверка текущего main:** GitHub Actions Quality Checks для `16bad2d` завершился успешно. Отдельный запуск именно теста P0.2 в рамках этого аудита не выполнялся.
+- **Область:** не меняет формат сохранений, `SAVE_VERSION`, генерацию карты или правила перемещения.
+- **Приёмка:** отдельного подтверждения владельца по этому пакету в текущей записи нет; статус визуальной/игровой приёмки не повышается автоматически.
 
 
 ---
@@ -813,28 +809,26 @@
 
 ## Package P0.4 — Independent Town Garrisons (2026-12-21)
 
-- **Status:** `NEEDS_REVIEW` — implementation complete locally on the consolidated release branch; visual acceptance pending.
-- **Rules:** seven independent garrison slots per town; recruit directly into garrison without a hero; hero can move full or partial stacks both ways; split/merge preserves aggregate HP.
-- **Town capture:** enemy garrison present → existing tactical battle; attacker victory captures and clears garrison; defender victory preserves town owner and surviving garrison. Empty garrison → immediate capture without battle.
-- **Compatibility:** old saves receive an empty seven-slot garrison in memory; `SAVE_VERSION = 4` unchanged.
-- **AI:** AI recruits to town garrison and transfers recruited stacks to a hero stationed in that town.
-- **Tests:** GitHub Actions run `50770665644` — 208/208 tests PASS; lint PASS; build PASS.
-- **Visual acceptance:** not yet performed. Check mobile town screen, slot controls, transfer quantities, battle handoff, capture/retreat and save reload.
-- **Production:** `main` unchanged; PR #20 remains Draft; no Vercel deployment.
+- **Status:** implementation is present in current `main`; the earlier note that it remained only on a consolidated release branch / PR #20 is stale.
+- **Rules:** seven independent garrison slots per town; recruitment directly into a garrison without a stationed hero; full/partial stack transfer in both directions; split/merge preserves aggregate HP.
+- **Town capture:** an enemy town with a living garrison triggers a battle; attacker victory captures and clears the garrison; defender victory preserves ownership and surviving defenders. An empty garrison permits immediate capture.
+- **Compatibility:** legacy saves receive an empty seven-slot garrison in memory; `SAVE_VERSION = 4` remains unchanged.
+- **AI:** recruitment and garrison/hero transfer behavior are implemented in the integrated AI flow.
+- **Regression coverage:** `tests/town-garrison.test.js` is present in current `main`, including recruitment, transfer, capture and battle-result cases.
+- **Owner acceptance:** the owner later confirmed the hero-defense then separate garrison-defense sequence and manual control in both battles. This confirms that battle handoff/control, not every town-screen visual detail or every save-reload edge case, has been accepted.
+- **Remaining review:** mobile town screen, all slot controls, transfer quantities and save reload have no separately recorded full visual acceptance. Do not mark those as visually verified.
 
 
 ---
 
 ## Package P0.5 — Explicit map interactions and obstacle-aware movement (2026-12-21)
 
-- Status: `NEEDS_REVIEW`; implementation added to consolidated release branch; CI and browser/mobile acceptance pending.
-- Map objects, towns and other heroes block ordinary transit; selected object is permitted only as the path endpoint. Applied to player and AI path planning.
-- Mines, towns and neutral stacks trigger interaction only when they are the route destination; routes passing nearby must go around them.
-- Endpoint markers: crossed swords for combat/hostile town, raised mounted hero for town/mine interaction, exchange symbol for friendly-hero meeting.
-- Friendly heroes can meet and transfer full/partial stacks in either direction using existing HP-preserving transfer logic.
-- No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` changes. Enemy-hero combat remains outside this package.
-- Added route regression test; full CI pending. Browser/mobile acceptance pending.
-- `main` unchanged; PR #20 Draft; no Vercel deployment.
+- **Status:** implementation and route-related code are present in current `main`; earlier wording that the work remained only on a release branch / PR #20 is stale.
+- Map objects, towns and other heroes are represented as blocked transit cells, while a selected destination can remain a permitted path endpoint. The pathfinder supports the blocked-cell set; the adventure flow supplies interaction and movement behavior.
+- Mines, towns and neutral stacks are intended to trigger interaction only at the route destination; friendly-hero meetings support full/partial army transfer using existing HP-preserving logic.
+- Endpoint markers distinguish combat, town/mine interaction and friendly-hero exchange.
+- No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` change is part of this package.
+- **Validation gap:** current-main CI is green, but a dedicated end-to-end browser/mobile acceptance record for all obstacle and interaction cases is not present in this progress log. Keep visual/gameplay acceptance pending until explicitly checked.
 
 ## Package P0.6.2 — Hero encounter lifecycle correction
 - Status: IN_PROGRESS — correcting live playtest defects before owner acceptance.
@@ -1002,9 +996,20 @@
 
 ## Package P0.6.6 — defender-side tactical AI turn scheduling
 
-- **Status:** `IN_PROGRESS` — targeted correction on `fix/p0-6-6-defender-ai-turn`.
-- **Reported defect:** during both AI attacks on a player hero and AI attacks on a town garrison, the player could only watch or enable auto-battle; manual controls remained unavailable.
-- **Root cause:** `CombatView.scheduleNextAi()` correctly identifies the human side through `playerSide`, but its delayed callback still hard-coded `attacker` when deciding whether to stop for a human turn. In both defense battles the player is assigned to `defender`, so the AI attacker callback returned without taking its turn, leaving the battle stuck until auto mode was enabled.
-- **Correction:** the callback now compares the active side to `this.playerSide`, matching the scheduling and control logic. This covers both hero defense and garrison defense, preserves manual control for either player side, and does not change combat calculations or automatic AI/neutral battle behavior.
-- **Regression coverage:** extracted `isManualPlayerTurn()` and use it for both AI-turn yielding and button availability; added tests for attacker/defender ownership, auto mode, and finished battles. The same defender-side path is used by both hero-defense and town-garrison defense.
-- **Validation:** automated checks pending; owner retest still required. No save-format, map, movement, or production changes.
+- **Status:** `PUBLISHED` — merged to `main` and deployed to Vercel Production.
+- **Branch / PR:** `fix/p0-6-6-defender-ai-turn`, PR #22 (merged).
+- **Correction:** defender-side human turns are now recognized consistently by both `CombatView.scheduleNextAi()` and `updateControls()` through the shared `isManualPlayerTurn()` helper. This restores manual control in both player-hero defense and town-garrison defense while preserving automatic mode behavior.
+- **Regression coverage:** `tests/combat-view-control.test.js` covers manual attacker/defender turns, opponent turns, auto mode and finished battles.
+- **Owner acceptance:** the owner tested both sequential defense battles and explicitly confirmed that manual control worked for both.
+- **CI:** Quality Checks passed on the merged commit; the complete workflow finished successfully.
+- **Merge:** main SHA `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`.
+- **Production:** deployment `dpl_Ke3p8dzZnQXH5GDHjQvhT66ust7t`, state `READY`; canonical URL https://homm-proto.vercel.app. Runtime error check for the selected last-hour window returned no errors.
+- **Protected scope:** no save schema / `SAVE_VERSION = 4`, map generation, movement rules or combat calculations changed.
+
+
+## Mainline audit — 2026-12-22
+
+- Audited the current `main` at `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; GitHub reports no open pull requests or open issues at audit time.
+- Current-main Quality Checks workflow completed with conclusion `success` (run `50935029235`).
+- Corrected stale package records above where source/tests are demonstrably present in current `main`. Presence in `main` and green CI do not imply unrecorded owner visual acceptance; those gaps remain explicit.
+- No gameplay code, save format, map, movement or deployment configuration changed in this documentation-only update.

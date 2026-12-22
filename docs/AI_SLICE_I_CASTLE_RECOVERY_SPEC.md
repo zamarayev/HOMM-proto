@@ -4,12 +4,12 @@
 
 - Scope: specification only; no gameplay implementation.
 - Base: `develop` at `0aa43568550e60f84ff5e5cdcffb53940b5c8ae2` (after Slice H / PR #53).
-- This document formalizes the previously owner-stated requirement that an AI player which loses its castle must recover a castle within seven turns or be defeated.
+- This document formalizes the owner-confirmed requirement that any player (human or AI) who loses their last town must capture any town within seven in-game days or be defeated.
 - No Production changes.
 
 ## Goal
 
-Prevent an AI player from treating castle recovery as an ordinary optional objective after losing its last castle. Recovery must become its overriding strategic objective, including when the route or expected battle is risky, because a castle is needed to replenish troops.
+Prevent an AI player from treating castle recovery as an ordinary optional objective after losing its last town. Recovery must become its overriding strategic objective, including when the route or expected battle is risky, because a town is needed to replenish troops. The same seven-day defeat rule applies to human and AI players.
 
 The seven-turn rule and AI recovery behavior are related but distinct:
 - the defeat countdown is a game-rule/state concern;
@@ -19,9 +19,9 @@ They must use one shared, deterministic definition of when the player is in the 
 
 ## Proposed scope
 
-The first implementation should cover AI players only unless the owner explicitly requests a human-player rule change. Do not change existing human defeat/elimination behavior incidentally.
+The seven-day recovery/defeat rule applies equally to human and AI players. AI-specific strategic prioritization applies only to AI; human players retain direct control.
 
-A recovery target must be a town that the game rules recognize as a valid castle for the recovering player. Do not assume that every town, every faction town, or any town with a particular building qualifies until the existing town model and owner decision establish the exact predicate.
+**Any town counts as a castle**, including a captured town of another faction. No original-faction, native-town, or special-building requirement applies. A player is in recovery only when they own no towns at all; capturing any town immediately ends recovery.
 
 The AI may pursue a valid recovery target even when:
 - ordinary objective scoring would reject the target;
@@ -35,22 +35,22 @@ However, this is a strategic priority override, not permission to alter pathfind
 Before implementation, identify the smallest compatible state representation for:
 - whether an AI player currently owns a valid castle;
 - whether its recovery countdown is active;
-- how many complete player-turn opportunities remain;
+- the seven-day window, measured inclusively from the in-game day on which the player's last town is lost;
 - whether recovery has succeeded and the countdown must be cleared.
 
 Prefer deriving castle ownership from existing town ownership/state. Add persistent state only if no reliable existing representation can support the rule. Any new field must be backward-compatible with existing saves and must not change `SAVE_VERSION = 4` without a separately approved migration plan.
 
-The countdown must be deterministic and must advance on the recovering AI player's own turn boundary, not on every global day callback or animation step. It must not decrement twice if an AI turn is resumed or an animated turn is interrupted.
+The timer is a shared game rule for human and AI players. The day on which the last town is lost is day 1; six further in-game days follow. Defeat is applied only after all seven days have elapsed without capturing any town. Implement against the game's canonical day progression, not per-player animation callbacks, and ensure each day is counted exactly once across save/load or interrupted turns.
 
 ## Proposed lifecycle (owner confirmation required)
 
-1. **Trigger:** when the AI player transitions from owning at least one valid castle to owning none, start the recovery window.
-2. **Duration:** the player receives seven complete AI turn opportunities to recover. The exact first counted turn and defeat boundary must be fixed in tests before implementation.
+1. **Trigger:** when any player (human or AI) loses their last town, start the recovery window immediately.
+2. **Duration:** the loss day counts as day 1, followed by six more in-game days. The player has until the end of day 7 to capture any town. Defeat occurs after day 7 has elapsed if they still own no towns.
 3. **Persistence:** the active countdown survives reload/save-load without being reset or decremented twice.
-4. **Recovery:** capturing any town that satisfies the confirmed valid-castle predicate immediately ends the recovery state.
+4. **Recovery:** capturing any town, regardless of faction/origin/buildings, immediately ends the recovery state.
 5. **Re-loss:** if the player later loses its last valid castle again, start a fresh seven-turn window.
 6. **No valid route:** inability to find a path does not silently pause or reset the countdown. The AI should still select the best legal recovery attempt if one exists; defeat timing remains governed by the countdown.
-7. **Defeat:** when the seven-turn opportunity window is exhausted without recovery, apply the existing player defeat/elimination flow. Do not invent a second elimination mechanism.
+7. **Defeat:** after the seventh day has fully elapsed without recovery, apply the existing player defeat/elimination flow equally to human and AI players. Do not invent a second elimination mechanism.
 
 ## AI priority while recovery is active
 
@@ -68,30 +68,34 @@ The recovery override must not:
 - consume a hero assigned to an immediate High/Critical defense if doing so would cause an otherwise avoidable loss of another valid castle, unless the owner explicitly approves that trade-off;
 - change mine-defense, ordinary objective, or fallback behavior when recovery is inactive.
 
-## Required owner decisions — block implementation until answered
+## Confirmed owner decisions
 
-1. **What counts as a castle?** Is it any town owned by the player, only the player's original/faction town, or a town with a specific building/state? Confirm whether a captured town of another faction qualifies.
-2. **Who is subject to the seven-turn defeat rule?** AI only, or human and AI players alike?
-3. **When does the clock start?** Immediately when the last valid castle is captured, at the start of the next owner turn, or after that turn ends?
-4. **What exactly is seven turns?** Seven full opportunities beginning with the next AI turn, or the capture turn counts as turn one? Confirm the exact defeat boundary.
-5. **Does recovery reset the clock permanently?** Proposed: yes; losing the last valid castle again starts a new seven-turn window.
-6. **What happens if no valid castle is reachable?** Proposed: countdown continues and the existing defeat flow triggers at the deadline.
-7. **May the AI abandon another threatened castle to pursue recovery?** Proposed: only when recovery is already active and no safer recovery plan exists; otherwise preserve higher-priority defense.
+- Any owned town qualifies, including a captured town of another faction; no special building is required.
+- The seven-day rule applies equally to human and AI players.
+- The day on which the last town is lost counts as day 1, followed by six additional in-game days.
+- The player must capture any town by the end of day 7. If day 7 fully elapses and the player still owns no town, defeat is triggered.
+- Capturing any town immediately clears recovery; losing the last town again later starts a fresh seven-day window.
+
+## Remaining implementation decisions
+
+- Confirm the exact existing game event/day boundary where the day-7 deadline should be evaluated, so a capture on day 7 is always allowed before defeat.
+- If no valid route exists, the countdown still continues; defeat occurs at the deadline.
+- AI defense trade-off: recovery should override ordinary objectives, but do not sacrifice another owned town to an avoidable loss unless recovery cannot otherwise proceed.
 
 ## Required tests before implementation
 
-- Losing the last valid castle starts exactly one recovery window.
-- Losing a non-last castle does not start or reset the window.
-- Capturing a qualifying castle ends the window immediately.
-- Capturing a non-qualifying town does not end it.
+- Losing the last town starts exactly one recovery window for both human and AI.
+- Losing a town while at least one other town remains does not start or reset the window.
+- Capturing any town, including another faction's town, ends the window immediately.
+- The loss day is day 1; six subsequent days complete the seven-day window.
 - Losing the last castle again after recovery starts a fresh window.
 - Save/load preserves the exact remaining opportunity count.
-- The counter advances exactly once per AI owner turn, including interrupted/resumed animated turns.
+- The day counter advances exactly once per in-game day for human and AI players, including interrupted/resumed turns.
 - Seven complete opportunities are available according to the owner-confirmed boundary; defeat occurs exactly once at the specified deadline.
 - No-path and unreachable-target scenarios do not reset or pause the counter.
 - Active recovery outranks normal objectives and Slice H fallback.
 - Existing urgent defense, mine defense, force concentration, and combat execution remain unchanged when recovery is inactive.
-- Human-player behavior remains unchanged if the rule is AI-only.
+- Human and AI players follow the same countdown and defeat boundary.
 - Existing saves without recovery state load safely.
 
 ## Protected invariants and non-goals
@@ -105,4 +109,4 @@ The recovery override must not:
 
 ## Approval boundary
 
-This PR records the proposed rules and the unresolved owner decisions only. It does not implement a countdown, defeat rule, recovery override, or save migration. Implementation must wait until the required owner decisions are confirmed.
+This PR records the owner-confirmed rules and remaining technical boundary decisions. It does not implement a countdown, defeat rule, AI recovery override, or save migration.

@@ -933,7 +933,7 @@ test('AI switches objectives when the current target is no longer valid or a new
   state.towns[0].buildings = { village_hall: true };
   state.towns.push(createTown({ id: 'enemy-town', owner: 0, name: 'Enemy town', x: 2, y: 2 }));
   state.map.objects.push({
-    type: 'resource', id: 'near-wood', x: 2, y: 3, resource: 'wood', amount: 10
+    type: 'resource', id: 'near-wood', x: 1, y: 3, resource: 'wood', amount: 10
   });
   state.players[1].resources.wood = 0;
 

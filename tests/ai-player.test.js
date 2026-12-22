@@ -844,6 +844,8 @@ test('AI prioritizes a reachable undefended human town over a nearby economic ob
     resource: 'gold', owner: null, dailyIncome: 8
   });
   assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'empty-human-town');
+  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['empty-human-town'])).id, 'tempting-mine',
+    'a second available hero must be able to select a different strategic objective');
 });
 
 test('undefended-town priority is removed when a hostile hero or garrison defends it', async () => {
@@ -853,11 +855,11 @@ test('undefended-town priority is removed when a hostile hero or garrison defend
   const base = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
   const garrisoned = { ...town, garrison: [createCreatureStack('spearman', 1, CREATURES.spearman.hp)] };
   const garrisonScore = scoreStrategicObjective({ state, candidate: { ...garrisoned, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
-  assert.equal(base - garrisonScore, 40);
+  assert.equal(base - garrisonScore, 8);
 
   const hostile = createHero({ id: 'town-guard', owner: 0, name: 'Guard', x: 4, y: 2 });
   hostile.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(hostile);
   const heroGuardScore = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
-  assert.equal(base - heroGuardScore, 40);
+  assert.equal(base - heroGuardScore, 8);
 });

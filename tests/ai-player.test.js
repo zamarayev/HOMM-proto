@@ -796,7 +796,6 @@ test('AI hero reinforces a reachable threatened town instead of pursuing a routi
 test('AI pursues a nearby mine instead of reacting to a town threat two turns away', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
-  state.heroes = state.heroes.filter(hero => hero.id !== 'ai-hero');
   const town = state.towns[0];
   town.x = 7;
   town.y = 4;
@@ -807,7 +806,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
 
   const distantEnemy = createHero({
     id: 'two-turn-enemy', owner: 0, name: 'Distant enemy', x: 4, y: 4,
-    attack: 2, defense: 2, movementPoints: 0, movementMax: 200
+    attack: 2, defense: 2, movementPoints: 0, movementMax: 300
   });
   distantEnemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(distantEnemy);

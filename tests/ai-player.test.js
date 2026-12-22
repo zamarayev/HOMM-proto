@@ -823,7 +823,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(assessTownThreat(state, town, 1).level, 'high');
+  assert.equal(assessTownThreat(state, town, 1).level, 'watch');
   assert.equal(mine.owner, 1);
   assert.ok(result.captured > 0);
 });

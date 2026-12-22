@@ -14,6 +14,7 @@ export function getEnemyHeroThreatBonuses(state, playerId) {
   for (const town of towns) {
     const assessment = assessTownThreat(state, town, playerId);
     for (const threat of assessment.threats) {
+      if (threat.arrivalTurns > 2) continue;
       let bonus = HERO_THREAT_BONUS[assessment.level] ?? 0;
       if (threat.arrivalTurns === 0) bonus += 4;
       else if (threat.arrivalTurns === 1) bonus += 2;

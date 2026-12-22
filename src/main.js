@@ -1038,9 +1038,9 @@ $('end').onclick = async () => {
         260
       );
       return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
-    });
+    }, save);
     const c = calendar(state.day);
-    save(state); hud();
+    hud();
     if (pending) {
       const currentHero = hero();
       if (currentHero) setPending(planMove(state, currentHero, pending.target.x, pending.target.y));

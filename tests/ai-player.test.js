@@ -811,3 +811,22 @@ test('AI hero already defending a critical town does not abandon it for an econo
   assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
   assert.equal(result.moved, 0);
 });
+
+
+test('AI uses Slice H recruitment fallback only after normal objectives are exhausted', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns[0].dwellings = { spearman: 10 };
+  state.towns[0].buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+
+  const result = runAiTurn(state, 1);
+  assert.ok(result.moved > 0, 'the hero should travel to the useful recruitment town');
+  assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
+  assert.equal(hero.x, 7);
+  assert.equal(hero.y, 4);
+  assert.equal(hero.army[0].count, 110);
+  assert.equal(state.towns[0].garrison.every(stack => stack === null), true);
+});

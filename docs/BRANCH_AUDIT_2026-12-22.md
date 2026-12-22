@@ -135,3 +135,26 @@ The three selected documents have now been preserved on `develop`:
 - `docs/archive/CP_PACKAGE_P0_3_PLAYER_OWNERSHIP_AI_AUDIT_2026-12-22.md` — full historical audit preserved with an explicit warning that its findings describe base `9c478e1...` and require re-audit before implementation.
 
 The three source branches have not been deleted. The baseline-validation workflow was not copied; it should be discarded only after the current CI workflow coverage is checked. The temporary connector-test note was not archived.
+
+
+## CI coverage verification — 2026-12-22
+
+The current `.github/workflows/` directory on `develop` contains:
+
+- `quality-checks.yml`
+- `p0-1-validation.yml`
+- `p0-2-validation.yml`
+- `p0-3-validation.yml`
+
+### Trigger coverage
+
+- `quality-checks.yml` runs for pull requests targeting `main` or `release/2026-12-21-mainline`; push triggers cover `main`, that release branch, and `feature/**` / `fix/**`. It does **not** trigger on pushes to `develop`, nor on pull requests targeting `develop`.
+- The P0.1 / P0.2 / P0.3 workflows run on pushes to their named historical feature branches and on pull requests targeting `main`. They do not provide push validation for `develop`.
+- GitHub Actions currently reports zero workflow runs for branch `develop`.
+- The latest inspected Quality Checks run (on `feature/p0-b4-town-faction-rules`) completed successfully, but that is not evidence that the current `develop` head was validated.
+
+### CI conclusion
+
+The retained `audit/p0-baseline-validation` workflow is correctly rejected as-is: its trigger is branch-specific and its checks duplicate the existing test/lint/build suite. However, the current CI has a real integration-branch coverage gap: `develop` is not validated automatically on push or pull request. This gap should be fixed in a separate, explicitly scoped CI change by adding `develop` to the appropriate Quality Checks triggers (and deciding whether feature PRs should target `develop` rather than `main`). Do not copy the old baseline workflow.
+
+**Branch disposition:** the contents of `audit/p0-baseline-validation` are not needed; the branch can be deleted after owner approval. Its discovery did reveal the independent `develop` trigger gap, which is recorded above. No workflow files were changed in this audit.

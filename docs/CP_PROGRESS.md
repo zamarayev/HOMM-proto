@@ -2,15 +2,17 @@
 
 This summary supersedes older status notes below when they conflict. Detailed package history is retained as historical evidence.
 
-- **Production:** `main` at `f69117960e6b4239853cabe0aceded5d8e1c78d6`; Vercel Production deployment `dpl_235AFUAPpbiq9FxuiU67sJerkmCd` is `READY`.
+- **Production:** `main` at `f69117960e6b4239853cabe0aceded5d8e1c78d6`; Production was not changed by the latest documentation or test-only work.
 - **Latest published gameplay package:** P0.6.6, PR #22, merge commit `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; owner confirmed manual control in both defender-side battles.
-- **Integration:** `develop` at `058b996c6c0cc6ceb22e8ca153f704811dac603a`; post-merge Quality Checks run `51037467578` succeeded.
-- **Branch comparison:** `develop` is 18 commits ahead of `main`, with no unique commits on `main`. The difference is documentation and CI workflow changes; no gameplay source changes are in this comparison.
-- **Branches:** permanent refs are `main`, `develop`, and `sandbox`; `fix/develop-ci-coverage` is retained pending review of its unique commits. PR #27 was merged as `058b996c6c0cc6ceb22e8ca153f704811dac603a`; its source branch remains on GitHub and has not been deleted. `sandbox` is 3 commits ahead and 1 behind `develop` (its ahead commits are documentation-only); the CI fix branch is 2 commits ahead and 2 behind `develop`.
-- **Faction packages:** PR #24 states that P0-B3 through P0-B6 implementation and regression coverage are included. P0-B6 is merged, visually accepted, and deployed. This does not establish that every P0-B7 mixed-faction scenario has been tested.
-- **Next gameplay package:** none approved or started. P0-B7 is a candidate requiring a defined test matrix and owner approval; P0-B8 / a third full faction remains undecided.
+- **Integration:** `develop` at `fda90c2964de635c391d6be0d51d08b3ab0f9224`; PR #27 and PR #28 documentation updates are merged. PR #28 post-merge Quality Checks run `51037945286` succeeded.
+- **Branch comparison:** `develop` is 19 commits ahead of `main`, with no unique commits on `main`. The current difference from Production remains documentation/CI only; P0-B7 tests are isolated on their feature branch.
+- **Branches:** permanent refs are `main`, `develop`, and `sandbox`; `fix/develop-ci-coverage` is retained pending review of its unique commits. PR #27 and PR #28 source branches remain on GitHub; no branch cleanup was performed.
+- **Faction packages:** PR #24 includes P0-B3 through P0-B6 implementation and regression coverage. P0-B6 is merged, visually accepted, and deployed.
+- **P0-B7:** owner-approved 12-scenario matrix is being implemented as tests only. PR #29 (`feature/p0-b7-mixed-army-regressions`) adds `tests/faction-mixed-armies.test.js`; push CI run `51039206115` passed all 265 tests, lint, and build. PR validation run is still pending/in progress at this snapshot. No gameplay implementation has been changed or merged.
+- **P0-B7 coverage limitation:** current runtime Hero type has no faction field / canonical HEROES registry, so the new tests verify mixed army composition and stack operations, not faction assignment of individual hero definitions. Hero faction identity remains a separate future registry concern under the P0-B2 contract.
+- **Next:** finish PR #29 CI review, then assess whether any approved scenario exposes a gameplay defect. P0-B3 validator gaps and P0-B5 AI diagnostics remain separate follow-up work; P0-B8 / a third full faction remains undecided.
 - **Visual debt:** bridge / shorewalk work C5 and C5.1 remains not visually accepted. Do not treat geometry tests or old commits as proof of visual resolution.
-- **Workspace:** current uncommitted Codespaces/local state is unknown; no current `git status` was available during this audit.
+- **Workspace:** no live Codespaces `git status` was available; repository changes in this package were made directly on the feature branch.
 
 > **Historical note:** The two early P0.6.3 notes that previously appeared above the main progress log were preliminary pre-release statuses. They are superseded by the later release records for PR #20, PR #21 and PR #22; do not read their old `IN_PROGRESS` wording as the current project status.
 

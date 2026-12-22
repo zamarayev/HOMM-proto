@@ -7,6 +7,37 @@ import { CREATURES } from '../data/creatures.js';
 import { FACTIONS } from '../data/factions.js';
 
 /**
+ * Determines whether a building belongs to this town's faction.
+ * Common buildings are available to every registered or future faction.
+ * @param {import('../data/types.js').Town} town
+ * @param {string} buildingId
+ * @returns {boolean}
+ */
+export function isBuildingAvailableToTown(town, buildingId) {
+  const def = BUILDINGS[buildingId];
+  if (!def) return false;
+  const creatureDef = def.creatureId ? CREATURES[def.creatureId] : null;
+  if (def.creatureId && !creatureDef) return false;
+  if (def.faction && creatureDef?.faction && def.faction !== creatureDef.faction) return false;
+  const effectiveFaction = def.faction ?? creatureDef?.faction;
+  if (def.creatureId && !effectiveFaction) return false;
+  return !effectiveFaction || effectiveFaction === town.faction;
+}
+
+/**
+ * Lists only native creatures with a dwelling or stored recruitment stock.
+ * Foreign troops already in a mixed garrison/army are deliberately unaffected.
+ * @param {import('../data/types.js').Town} town
+ * @returns {string[]}
+ */
+export function getTownRecruitableCreatureIds(town) {
+  const faction = FACTIONS[town.faction];
+  if (!faction || faction.rules?.recruitment !== 'native_roster_only') return [];
+  return Object.keys(CREATURES).filter(id => CREATURES[id].faction === town.faction
+    && ((town.dwellings?.[id] !== undefined) || town.buildings?.[`dwelling_${id}`]));
+}
+
+/**
  * Проверяет возможность строительства здания в городе.
  * @param {import('../data/types.js').Town} town
  * @param {import('../data/types.js').ResourcePool} playerResources

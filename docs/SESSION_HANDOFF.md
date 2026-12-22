@@ -12,11 +12,11 @@
 - `develop`: `7e52426ef9573f10fd42ad4686961854b8bdd315`.
 - `sandbox`: 3 documentation-only commits ahead of `develop`; no gameplay code in that delta.
 - `fix/develop-ci-coverage`: 2 commits ahead and 1 behind `develop`; it contains differences in the CI workflow and branch audit document. Preserve pending explicit review; do not delete automatically.
-- No open pull requests were returned by the latest repository query.
+- PR #27 (`docs: synchronize project status and handoff`) is currently open and targets `develop`; it is the documentation-only synchronization described in this handoff.
 - `develop` is 17 commits ahead of `main`, with no unique commits on `main`. The compared file changes are documentation and CI workflow only.
 
 ## Current task and next steps
-- Documentation status synchronization is being prepared on a short-lived `docs/*` branch and should be reviewed through a PR into `develop`.
+- Documentation status synchronization is open as PR #27 from `docs/sync-project-status-2026-12-22` into `develop`; no merge has been performed.
 - No gameplay package is currently approved or in progress.
 - P0-B3–B6 implementation and regression coverage are included in PR #24; P0-B6 owner visual acceptance is explicitly recorded. Do not infer that every P0-B7 mixed-faction scenario is already tested.
 - P0-B7 is a candidate test package. Define its exact matrix and obtain owner approval before implementation.

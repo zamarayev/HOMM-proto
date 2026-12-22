@@ -1,33 +1,35 @@
-# Production deployment and release selection policy
+# Branch, release and deployment policy
 
 ## Branch roles
 
-- `main` is Production.
-- `develop` is the integration branch and may contain approved, experimental, incomplete, or not-yet-selected work.
-- `release/*` branches are assembled from `main` and contain only explicitly allow-listed changes.
+- `develop` — Development. All active implementation, fixes and experiments land here first. CI runs on pushes and pull requests. Vercel Git deployments are disabled.
+- `preprod` — Stage. Contains the Production baseline plus only the changes explicitly selected for the next candidate. CI runs on pushes and pull requests. Vercel Preview deployment is manual.
+- `main` — Production. The only branch enabled for automatic Vercel Production deployment. Merging an approved PR into `main` triggers the Production deployment automatically.
 
-## Never deploy by branch accumulation
+## Promotion flow
 
-Do not merge all of `develop` into `main` merely because its CI is green or because its PRs have already been merged into `develop`. A green CI proves that a tested branch passes its checks; it does not mean every feature on that branch belongs in Production.
+1. Implement and integrate work in `develop`.
+2. Select only completed changes for Stage. Never merge all of `develop` into `preprod` merely because CI is green.
+3. For a selective promotion, create a short-lived promotion branch from the current `preprod` and cherry-pick/copy only the approved commits from `develop`. Open a PR from that branch into `preprod`. This is a temporary working branch, not a persistent `release/*` branch.
+4. Review the complete PR diff and dependency closure. Unapproved or unrelated changes block promotion.
+5. After merging into `preprod`, run the manual Stage Preview deployment and test the resulting URL.
+6. When the candidate is accepted, open a PR from `preprod` into `main`. Review the exact diff and CI results.
+7. Merge into `main` only after explicit owner approval. That merge itself triggers the automatic Vercel Production deployment; there is no separate manual Production deployment step.
+8. After Production release, synchronize `main` back into `develop` through a reviewed PR. Keep `preprod` aligned with the Production baseline before selecting the next candidate.
 
-Do not deploy `develop` directly. Do not assume a merged PR is automatically approved for Production.
+## Vercel deployment controls
 
-## Required release procedure
-
-1. Start from the current `main` commit.
-2. Create a dedicated `release/*` branch from `main`.
-3. Maintain `docs/PRODUCTION_RELEASE_MANIFEST.md` as the explicit allow-list and exclusion register for the candidate.
-4. Copy/cherry-pick only selected, reviewed changes. Avoid pulling in unrelated commits or dependent features that have not been approved.
-5. Compare the candidate against `main`; inspect every changed file and dependency.
-6. Run full tests, lint, build, and review CI on the candidate.
-7. Open a PR from the release branch to `main`; describe included features, excluded features, test results, and risks.
-8. Merge to `main` only after explicit owner approval.
-9. Deploy Production only after a separate explicit owner approval.
+- `vercel.json` must keep Git deployments disabled for every branch except `main`.
+- Do not enable automatic Preview deployments for feature branches, PRs, `develop`, or `preprod`.
+- Stage Preview is initiated only by the manual workflow from the `preprod` ref and uses the GitHub Environment named `preprod`.
+- Required GitHub Environment configuration:
+  - Secret: `VERCEL_TOKEN`.
+  - Variables: `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and `VERCEL_CLI_VERSION` as an exact `x.y.z` version.
+- If any required value is missing, the workflow must fail before attempting deployment. Never put tokens in repository files or workflow inputs.
+- The Stage workflow uses Preview environment variables and must never use `--prod`, promote a deployment, or modify Production domains.
 
 ## Exclusion discipline
 
-A feature remains excluded even if it is implemented, tested, documented, or merged into `develop`. If an included change depends on excluded code, either remove that dependency safely or stop and request a separate scope decision. Never silently expand the release scope.
+A change remains excluded from Stage/Production until explicitly selected. If an included change depends on excluded code, stop and resolve the dependency rather than silently expanding the scope.
 
-## Current candidate
-
-See [PRODUCTION_RELEASE_MANIFEST.md](./PRODUCTION_RELEASE_MANIFEST.md) for the exact AI package allow-list and exclusions. In particular, the town/castle recovery lifecycle and seven-day defeat timer are excluded from the current AI Production candidate.
+The current AI Production candidate's allow-list and exclusions are recorded in `PRODUCTION_RELEASE_MANIFEST.md`; that document describes candidate content, not a required branch naming convention.

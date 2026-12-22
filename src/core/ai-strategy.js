@@ -4,7 +4,7 @@ import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
 
-const HERO_THREAT_BONUS = Object.freeze({ high: 14, critical: 20 });
+const HERO_THREAT_BONUS = Object.freeze({ high: 2, critical: 3 });
 
 /** Build one bounded turn-local bonus per enemy hero, assessing each owned town once. */
 export function getEnemyHeroThreatBonuses(state, playerId) {
@@ -14,12 +14,11 @@ export function getEnemyHeroThreatBonuses(state, playerId) {
   for (const town of towns) {
     const assessment = assessTownThreat(state, town, playerId);
     for (const threat of assessment.threats) {
-      if (threat.arrivalTurns > 1) continue;
+      if (threat.arrivalTurns > 0) continue;
       let bonus = HERO_THREAT_BONUS[assessment.level] ?? 0;
-      if (threat.arrivalTurns === 0) bonus += 4;
-      if (threat.attackWinRate >= 70) bonus += 2;
+      if (threat.attackWinRate >= 70) bonus += 1;
       const id = String(threat.heroId);
-      bonuses.set(id, Math.max(bonuses.get(id) ?? 0, Math.min(26, bonus)));
+      bonuses.set(id, Math.max(bonuses.get(id) ?? 0, Math.min(4, bonus)));
     }
   }
   return bonuses;

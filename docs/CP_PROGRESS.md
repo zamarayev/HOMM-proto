@@ -1017,11 +1017,11 @@
 
 ## Package P0-B3 — faction registry foundation (2026-12-22)
 
-- **Status:** `IN_PROGRESS` — registry and focused tests are committed on `feature/p0-b3-faction-registry-current`; final CI verification pending.
+- **Status:** `COMPLETED_LOCAL` — implementation and focused tests are committed on `feature/p0-b3-faction-registry-current`; owner review/acceptance pending.
 - Added `src/data/factions.js` with Castle and Duskhold definitions, RU/UK/EN identities, visual metadata, AI building priorities, native-only recruitment declaration, mixed-army/garrison declarations, and stable handler-ID list.
 - Added explicit faction IDs to the four Castle creatures while preserving all existing creature stats, costs, IDs, and the four existing Duskhold creature definitions.
 - Added `validateFactionRegistry()` checks for faction identity/visual metadata, AI building references, creature faction references, dwelling creature references and faction consistency.
 - Added `tests/factions.test.js` covering localized definitions, all eight creature faction references, AI building references, approved declarative rules, and invalid references.
-- CI run `51016426080` initially failed two existing AI economy tests because their shared fixture declared the AI town as faction `tower` while recruiting Castle spearmen. Updated that fixture to `castle`; no AI runtime logic was changed. A fresh final-head CI run is required.
+- CI run `51016426080` initially failed two existing AI economy tests because their shared fixture declared the AI town as faction `tower` while recruiting Castle spearmen. Updated that fixture to `castle`; no AI runtime logic was changed. Rerun `51016822686` attempt 2 completed successfully on code/test commit `44e2425db5e6387d6ef680990268dcc927582864`: test suite, lint and build all passed. The later documentation-only commit does not alter executable code.
 - **Scope:** no save schema / `SAVE_VERSION = 4`, map, movement, combat, production deployment or UI changes. Native recruitment and cross-faction army/garrison behavior remain declarative in this package; runtime integration is deferred to subsequent packages.
 - **Publication:** no PR, merge to `main`, or deployment.

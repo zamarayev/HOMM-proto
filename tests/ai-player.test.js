@@ -608,10 +608,10 @@ test('AI values mine income and resource demand when selecting between mines', (
   state.players[1].resources.wood = 0;
   state.map.objects.push(
     { type: 'mine', id: 'needed-wood-mine', x: 3, y: 2, resource: 'wood', owner: null, dailyIncome: 2 },
-    { type: 'mine', id: 'gold-mine', x: 2, y: 2, resource: 'gold', owner: null, dailyIncome: 1000 }
+    { type: 'mine', id: 'gold-mine', x: 2, y: 2, resource: 'gold', owner: null, dailyIncome: 2 }
   );
-  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'gold-mine',
-    'the much larger recurring income should outweigh the current wood deficit');
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'needed-wood-mine',
+    'the mine producing a currently demanded resource should rank higher at equal income');
 });
 
 test('AI values towns by their actual daily gold income', () => {

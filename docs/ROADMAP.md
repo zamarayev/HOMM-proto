@@ -30,7 +30,7 @@ Current status snapshot: 2026-12-22. This file lists active work only; historica
 1. Complete and CI-verify Slice C: deterministic hero defense assignments coordinated with garrison strength.
 2. Implement Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
 3. Keep castle recovery and the seven-turn loss rule as a separate future specification and approval. Do not implement it incidentally with defense.
-6. Reassess threat-aware enemy-hero targeting and broader hero coordination after the defense system is stable.
+4. Reassess threat-aware enemy-hero targeting and broader hero coordination after the defense system is stable.
 
 ## Known visual debt
 - Bridge/shorewalk C5/C5.1 remains not visually accepted. Do not treat geometry tests or an earlier deployment as visual acceptance. Recover the exact reproduction and acceptance criteria before resuming.

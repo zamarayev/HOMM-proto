@@ -98,4 +98,5 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Deployment summary
-        run: echo "Stage Preview URL: ${{ steps.deploy.outputs.url }}"
+        run: >-
+          echo "Stage Preview URL: ${{ steps.deploy.outputs.url }}"

@@ -807,7 +807,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
 
   const distantEnemy = createHero({
     id: 'two-turn-enemy', owner: 0, name: 'Distant enemy', x: 4, y: 4,
-    attack: 2, defense: 2, movementPoints: 0, movementMax: 1500
+    attack: 2, defense: 2, movementPoints: 0, movementMax: 200
   });
   distantEnemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(distantEnemy);

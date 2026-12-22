@@ -124,3 +124,14 @@ Current develop improves on the old branch by checking AI priority lists against
 6. Delete the connector-test branch; its purpose is complete and its note is temporary.
 
 No files were copied from these branches and no branches from this six-branch set were deleted during this review. The recommendations above are not deletion execution.
+
+
+## Preservation completed — 2026-12-22
+
+The three selected documents have now been preserved on `develop`:
+
+- `docs/FACTION_ARCHITECTURE_CONTRACT.md` — copied verbatim from `docs/p0-b2-faction-architecture`; APPROVED v0.4.
+- `docs/archive/PROJECT_DEVELOPMENT_SPEC_2026-12-22_DRAFT.md` — full draft preserved with an archive header; it is not an active source of truth.
+- `docs/archive/CP_PACKAGE_P0_3_PLAYER_OWNERSHIP_AI_AUDIT_2026-12-22.md` — full historical audit preserved with an explicit warning that its findings describe base `9c478e1...` and require re-audit before implementation.
+
+The three source branches have not been deleted. The baseline-validation workflow was not copied; it should be discarded only after the current CI workflow coverage is checked. The temporary connector-test note was not archived.

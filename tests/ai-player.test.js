@@ -844,6 +844,8 @@ test('AI prioritizes a reachable undefended human town over a nearby economic ob
     resource: 'gold', owner: null, dailyIncome: 8
   });
   assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'empty-human-town');
+  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['empty-human-town'])).id, 'tempting-mine',
+    'a second available hero must be able to select a different strategic objective');
 });
 
 test('undefended-town priority is removed when a hostile hero or garrison defends it', async () => {

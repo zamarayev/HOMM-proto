@@ -203,7 +203,7 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
     const gain = combined.winRate - bestSolo;
     // Concentrate only when the combined force materially improves on the best solo assault.
     // A high absolute win rate alone is not a reason to pull multiple heroes off separate objectives.
-    if (!(combined.winRate >= 50 && gain >= 20)) continue;
+    if (!(combined.winRate >= 70 && gain >= 20)) continue;
 
     const pathCost = participants.reduce((sum, entry) => sum + entry.pathCost, 0) / participants.length;
     const strategic = scoreStrategicObjective({

@@ -85,3 +85,19 @@ test('a high-demand high-income mine can outrank an undefended town', () => {
   const mineScore = scoreStrategicObjective({ state, candidate: mine, playerId: 1, pathCost: 0 });
   assert.ok(mineScore > townScore, 'economic value must be able to outrank an empty town');
 });
+
+test('empty towns receive no extra score over otherwise identical guarded towns', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const town = createTown({ id: 'empty-town', owner: 0, name: 'Empty', faction: 'castle', x: 4, y: 2 });
+  const guarded = {
+    ...town,
+    garrison: [createCreatureStack('spearman', 1, CREATURES.spearman.hp)]
+  };
+  const emptyScore = scoreStrategicObjective({
+    state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0
+  });
+  const guardedScore = scoreStrategicObjective({
+    state, candidate: { ...guarded, objectiveType: 'town' }, playerId: 1, pathCost: 0
+  });
+  assert.equal(emptyScore, guardedScore);
+});

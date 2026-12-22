@@ -125,3 +125,85 @@ export function assessTownThreat(state, town, ownerId) {
     strongestAttackWinRate: threats.reduce((max, threat) => Math.max(max, threat.attackWinRate), 0)
   };
 }
+
+
+/**
+ * Selects one reachable town that this hero can materially reinforce before
+ * its strongest credible attack. Assignments are turn-local and deterministic.
+ * @param {any} state
+ * @param {any} hero
+ * @param {number} ownerId
+ * @param {Set<string>} assignedTownIds
+ * @returns {{town:any,arrivalTurns:number,improvement:number,threatLevel:string}|null}
+ */
+export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownIds = new Set()) {
+  if (!armyAlive(hero?.army) || !Number.isFinite(hero?.movementPoints) || hero.movementPoints <= 0) return null;
+  const candidates = [];
+
+  for (const town of (state.towns ?? [])
+    .filter(entry => entry.owner === ownerId && !assignedTownIds.has(String(entry.id)))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const threat = assessTownThreat(state, town, ownerId);
+    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    // A stationed hero already provides the first defensive stage. Do not stack
+    // another hero onto the same tile in this slice; preserve current tile semantics.
+    if (threat.stationedHeroId) continue;
+
+    const path = findPath(
+      state.map,
+      { x: hero.x, y: hero.y },
+      { x: town.x, y: town.y },
+      getAdventureBlockers(state, hero)
+    );
+    if (!path?.tiles?.length) continue;
+
+    const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
+      ? hero.movementMax
+      : 1500;
+    const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
+    const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
+    const relevantThreats = threat.threats.filter(item => arrivalTurns <= item.arrivalTurns);
+    if (!relevantThreats.length) continue;
+
+    const projectedStages = [{ army: hero.army, options: {
+      defenderAttack: hero.attack ?? 0,
+      defenderDefense: hero.defense ?? 0
+    } }];
+    if (armyAlive(town.garrison)) projectedStages.push({ army: town.garrison });
+
+    let improvement = 0;
+    for (const enemyThreat of relevantThreats) {
+      const enemy = (state.heroes ?? []).find(entry => entry.id === enemyThreat.heroId);
+      if (!enemy) continue;
+      const options = {
+        attackerAttack: enemy.attack ?? 0,
+        attackerDefense: enemy.defense ?? 0,
+        seed: stableSeed(state.day, ownerId, town.id, enemy.id)
+      };
+      const current = estimateAiCombatRisk(enemy.army, armyAlive(town.garrison)
+        ? [{ army: town.garrison }]
+        : [], options);
+      const reinforced = estimateAiCombatRisk(enemy.army, projectedStages, options);
+      const winRateGain = Math.max(0, current.winRate - reinforced.winRate);
+      const lossReduction = Math.max(0, current.averageLossRatio - reinforced.averageLossRatio);
+      improvement += (enemyThreat.arrivalTurns === 0 ? 3 : enemyThreat.arrivalTurns <= 1 ? 2 : 1)
+        * (winRateGain + lossReduction * 20);
+    }
+
+    if (improvement < 15) continue;
+    candidates.push({
+      town,
+      arrivalTurns,
+      improvement,
+      threatLevel: threat.level
+    });
+  }
+
+  candidates.sort((a, b) =>
+    (a.threatLevel === 'critical' ? 0 : 1) - (b.threatLevel === 'critical' ? 0 : 1)
+    || a.arrivalTurns - b.arrivalTurns
+    || b.improvement - a.improvement
+    || String(a.town.id).localeCompare(String(b.town.id))
+  );
+  return candidates[0] ?? null;
+}

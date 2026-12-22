@@ -6,7 +6,7 @@ This summary supersedes older status notes below when they conflict. Detailed pa
 - **Latest published gameplay package:** P0.6.6, PR #22, merge commit `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; owner confirmed manual control in both defender-side battles.
 - **Integration:** `develop` at `7e52426ef9573f10fd42ad4686961854b8bdd315`; Quality Checks run `51033474006` succeeded.
 - **Branch comparison:** `develop` is 17 commits ahead of `main`, with no unique commits on `main`. The difference is documentation and CI workflow changes; no gameplay source changes are in this comparison.
-- **Branches:** `main`, `develop`, `sandbox`, and `fix/develop-ci-coverage`. `sandbox` is 3 documentation commits ahead of `develop`. The CI fix branch is 2 commits ahead and 1 behind `develop`; preserve pending review of its unique commits.
+- **Branches:** permanent refs are `main`, `develop`, and `sandbox`; `fix/develop-ci-coverage` is retained pending review of its unique commits. Documentation PR #27 is currently on `docs/sync-project-status-2026-12-22`. `sandbox` is 3 documentation commits ahead of `develop`; the CI fix branch is 2 commits ahead and 1 behind `develop`.
 - **Faction packages:** PR #24 states that P0-B3 through P0-B6 implementation and regression coverage are included. P0-B6 is merged, visually accepted, and deployed. This does not establish that every P0-B7 mixed-faction scenario has been tested.
 - **Next gameplay package:** none approved or started. P0-B7 is a candidate requiring a defined test matrix and owner approval; P0-B8 / a third full faction remains undecided.
 - **Visual debt:** bridge / shorewalk work C5 and C5.1 remains not visually accepted. Do not treat geometry tests or old commits as proof of visual resolution.
@@ -831,6 +831,8 @@ This summary supersedes older status notes below when they conflict. Detailed pa
 - Endpoint markers distinguish combat, town/mine interaction and friendly-hero exchange.
 - No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` change is part of this package.
 - **Validation gap:** current-main CI is green, but a dedicated end-to-end browser/mobile acceptance record for all obstacle and interaction cases is not present in this progress log. Keep visual/gameplay acceptance pending until explicitly checked.
+
+> **Historical worklog note:** The P0.6.1/P0.6.2/P0.6.5 subentries below record intermediate implementation and diagnostic states at the time they were written. Their `IN_PROGRESS` / `NEEDS_REVIEW` labels are not current package statuses where a later merged release record above or below marks the work `PUBLISHED`. Use the release PR and merge evidence as the current status.
 
 ## Package P0.6.2 — Hero encounter lifecycle correction
 - Status: historical implementation note; subsequent P0.6 release work was consolidated into PR #20. See the release records below.

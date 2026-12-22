@@ -6,28 +6,32 @@ Current status snapshot: 2026-12-22. This file lists active work only; historica
 - Repository: `zamarayev/HOMM-proto`.
 - `main` is Production; `develop` is integration; `sandbox` is isolated experiments.
 - Production `main`: `5acd0719fd8e2c7440a7dc25e08ea1af193cec83` — release PR #39 merged.
-- Integration `develop`: `c098d1f96da764d5fe4cc226c20d9aab213e079a` — includes PRs #29–38.
+- PR #40 documentation audit merged into `develop` as `24fedcc5a8a7ca4cf32c80f3ee3296d232fd21ed`.
 - Owner manually checked Production after PR #39 and confirmed it works correctly.
-- PR #39 CI passed before merge. No post-merge workflow run was returned immediately after the merge.
-- No gameplay work is included in the documentation audit branch.
+- No gameplay implementation is included in PR #40 or the current defense-spec branch.
 
 ## Completed recently
 - PR #29–38 merged into `develop`: army/faction validation and HP-safe transfers, AI recruitment fallback, AI turn save boundary, objective reachability, strategic objective scoring, 20-run combat-risk estimation.
 - PR #39 merged `develop` into Production `main` at `5acd0719`.
+- PR #40 refreshed project status and recorded the read-only AI strategy audit; CI passed and the PR was merged into `develop`.
 - Owner confirmed Production is functioning correctly.
 
-## Active audit
-- Read-only AI strategy audit: `docs/AI_STRATEGY_AUDIT_2026-12-22.md`.
-- Findings: no explicit owned-town defense objective; no castle-recovery override after losing a castle; no independent garrison recruitment without a stationed hero; enemy heroes have a low baseline objective score; heroes lack role/force coordination; no deliberate fallback when no offensive objective is reachable.
-- First implementation candidate: **AI-STRAT-01 — defense of owned towns**.
-- No gameplay implementation has started or been authorized by this audit.
+## Active AI strategy work
+- Audit: `docs/AI_STRATEGY_AUDIT_2026-12-22.md`.
+- Owned-town defense specification: `docs/AI_TOWN_DEFENSE_SPEC.md` (owner review).
+- Agreed direction: assess every owned town; autonomously recruit creatures directly into threatened town garrisons even without a stationed hero; coordinate garrison reinforcement with defensive hero assignment.
+- The specification separates threat assessment, autonomous garrison recruitment, hero assignment, and re-evaluation/fallback into isolated implementation slices.
+- The current AI already supports hero-less town recruitment in `town.js`; the missing piece is the independent AI town-level decision/pass.
+- No gameplay code has been changed for this feature yet.
 
 ## Next work order
-1. Define and approve the narrow behavior/acceptance criteria for AI-STRAT-01 (defend owned towns under credible threat).
-2. Implement it as an isolated feature branch and regression tests; preserve map, movement, combat, save, and recruitment contracts.
-3. Treat castle recovery and the seven-turn loss rule as a separate specification and approval. Do not implement it incidentally with defense.
-4. Decide separately whether AI towns should recruit into garrisons without a stationed hero.
-5. Reassess threat-aware hero targeting, no-objective fallback, and multi-hero coordination after defense/recovery priorities are defined.
+1. Review/lock the behavior and acceptance criteria in `docs/AI_TOWN_DEFENSE_SPEC.md`.
+2. Implement Slice A: deterministic owned-town threat assessment and scenario tests, without changing AI behavior.
+3. Implement Slice B: bounded autonomous garrison recruitment and resource reserve policy; prevent double recruitment with the existing hero-stationed flow.
+4. Implement Slice C: deterministic hero defense assignments coordinated with garrison strength.
+5. Implement Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
+6. Keep castle recovery and the seven-turn loss rule as a separate future specification and approval. Do not implement it incidentally with defense.
+7. Reassess threat-aware enemy-hero targeting and broader hero coordination after the defense system is stable.
 
 ## Known visual debt
 - Bridge/shorewalk C5/C5.1 remains not visually accepted. Do not treat geometry tests or an earlier deployment as visual acceptance. Recover the exact reproduction and acceptance criteria before resuming.

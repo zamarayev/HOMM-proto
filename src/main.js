@@ -517,16 +517,17 @@ function openTownEncounterModal(town, prevPos) {
     : fn => setTimeout(fn, 16);
   schedule(() => {
     if (token !== oddsToken || encounterEl.hidden) return;
-    const pct = estimateWinChance(h.army, town.garrison, { attackerAttack: h.attack, attackerDefense: h.defense }, 100);
+    const pct = estimateWinChance(h.army, town.garrison, { attackerAttack: h.attack, attackerDefense: h.defense });
+    const displayPct = Math.round(pct / 10) * 10;
     const oddsEl = document.getElementById('enc-odds');
     const fillEl = document.getElementById('enc-odds-fill');
-    const color = pct >= 70 ? '#82e678' : pct >= 40 ? '#facc15' : '#ef6456';
+    const color = displayPct >= 70 ? '#82e678' : displayPct >= 40 ? '#facc15' : '#ef6456';
     if (oddsEl) {
-      oddsEl.textContent = `Прогноз: ~${pct}%`;
+      oddsEl.textContent = `Ориентировочный прогноз: ~${displayPct}%`;
       oddsEl.style.color = color;
     }
     if (fillEl) {
-      fillEl.style.width = `${pct}%`;
+      fillEl.style.width = `${displayPct}%`;
       fillEl.style.background = color;
     }
   });
@@ -640,17 +641,18 @@ function openEncounterModal(monster, prevPos) {
     : (/** @type {() => void} */ fn) => setTimeout(fn, 16);
   schedule(() => {
     if (token !== oddsToken || encounterEl.hidden) return;
-    const pct = estimateWinChance(h.army, enemyArmy, { attackerAttack: h.attack, attackerDefense: h.defense }, 100);
+    const pct = estimateWinChance(h.army, enemyArmy, { attackerAttack: h.attack, attackerDefense: h.defense });
+    const displayPct = Math.round(pct / 10) * 10;
     const oddsEl = document.getElementById('enc-odds');
     const fillEl = document.getElementById('enc-odds-fill');
-    const verdict = pct >= 70 ? 'Уверенная победа' : pct >= 40 ? 'Шансы равны' : 'Опасный противник';
-    const col = pct >= 70 ? '#82e678' : pct >= 40 ? '#facc15' : '#ef6456';
+    const verdict = displayPct >= 70 ? 'Уверенная победа' : displayPct >= 40 ? 'Шансы равны' : 'Опасный противник';
+    const col = displayPct >= 70 ? '#82e678' : displayPct >= 40 ? '#facc15' : '#ef6456';
     if (oddsEl) {
-      oddsEl.textContent = `Прогноз: ~${pct}% · ${verdict}`;
+      oddsEl.textContent = `Ориентировочный прогноз: ~${displayPct}% · ${verdict}`;
       oddsEl.style.color = col;
     }
     if (fillEl) {
-      fillEl.style.width = `${pct}%`;
+      fillEl.style.width = `${displayPct}%`;
       fillEl.style.background = col;
     }
   });

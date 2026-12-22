@@ -87,7 +87,7 @@ test('reachable but not imminent enemy is classified as watch rather than emerge
   const town = createTown({ id: 'distant-town', owner: 1, name: 'Distant town', x: 7, y: 0 });
   const enemy = hero('enemy-distant', 0, 0, 0, 100);
   enemy.movementPoints = 0;
-  enemy.movementMax = 1500;
+  enemy.movementMax = 200;
   const state = { day: 4, map, towns: [town], heroes: [enemy] };
 
   const result = assessTownThreat(state, town, 1);
@@ -131,7 +131,7 @@ test('two-turn town threat does not divert an available hero from normal objecti
   const town = createTown({ id: 'two-turn-town', owner: 1, name: 'Two-turn town', x: 7, y: 1 });
   const enemy = hero('enemy-two-turns-away', 0, 3, 1, 100);
   enemy.movementPoints = 0;
-  const path = findPath(map, { x: enemy.x, y: enemy.y }, town, []);
+  const path = findPath(map, { x: enemy.x, y: enemy.y }, town, new Set());
   enemy.movementMax = Math.ceil(path.total / 2);
   const defender = hero('available-defender', 1, 5, 1, 100);
   const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };

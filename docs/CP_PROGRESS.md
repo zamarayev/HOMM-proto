@@ -1121,3 +1121,13 @@ This summary supersedes older status notes below when they conflict. Detailed pa
 - Six branches remain preservation candidates pending archival/content review: two audit branches, two specification/contract branches, the older P0-B3 registry branch, and the connector test-note branch.
 - Owner approved deletion of the original 10 zero-ahead branches, but the connected GitHub toolset exposes no branch-delete operation. No branch was deleted. Do not simulate deletion with ref updates.
 - **Next:** perform approved deletion in GitHub UI/CLI with repository write/admin access, then verify the remote inventory.
+
+## Garrison transfer audit — 2026-12-22
+
+- Status: IN_PROGRESS — targeted validation hardening and regression tests on test/garrison-transfer-hp-audit, based on develop HEAD ea0efaeb82f04b6f97eb35415b9fe5aea58a96e7.
+- Reviewed the human town transfer handler, town-view quantity controls, hero-to-hero exchange handler, and AI recruitment-to-hero transfer call site. Human town and hero exchange paths call the same core transfer function; AI also uses it after recruiting into a town garrison.
+- Confirmed a validation gap: a full-stack transfer into an empty slot bypassed getCreatureStackTotalHp(). A malformed topHp value could therefore be moved and persisted, although partial transfers and merges already validated HP.
+- Hardened the shared transfer function to validate source aggregate HP for both full and partial transfers and reject aliased source/target arrays before mutation.
+- Added regressions for full transfer of a damaged stack, exhaustive partial transfer split points over counts 2–12 and every valid damaged topHp, malformed full-transfer HP rejection, and aliased-array rejection.
+- No faction restrictions, combat rules, stack-splitting semantics, save schema, SAVE_VERSION = 4, UI, map, movement, or deployment changes. No merge or Production deployment.
+- Remaining audit note: AI recruitment currently does not inspect the return value from its post-recruit transfer. A failed transfer leaves the recruited stack in the town garrison rather than losing it; whether the AI should retry/use it is a separate behavior decision and is not changed here.

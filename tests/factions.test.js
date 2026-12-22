@@ -65,7 +65,7 @@ test('validation rejects unknown AI buildings, foreign dwelling priorities, and 
   const invalidFactions = {
     ...FACTIONS,
     castle: { ...FACTIONS.castle, ai: { buildingPriority: ['missing_building'] } },
-    duskhold: { ...FACTIONS.duskhold, ai: { buildingPriority: [...FACTIONS.duskhold.ai.buildingPriority, 'dwelling_spearman'] } }
+    duskhold: { ...FACTIONS.duskhold, ai: { buildingPriority: FACTIONS.duskhold.ai.buildingPriority.filter(id => id !== 'dwelling_duskguard').concat('dwelling_spearman') } }
   };
   const errors = validateFactionRegistry({ factions: invalidFactions });
   assert.ok(errors.some(message => message.includes('unknown AI building')));

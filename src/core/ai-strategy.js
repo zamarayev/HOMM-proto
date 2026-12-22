@@ -64,7 +64,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost }
     value = 30 + Math.min(income / 1000, 4) * 3;
   } else if (candidate.objectiveType === 'hero') {
     // Combat risk is intentionally deferred to P0.3D3.
-    value = -1000;
+    value = -1;
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
     // No reward is currently defined for neutral guards; do not invent one.
     value = 0;

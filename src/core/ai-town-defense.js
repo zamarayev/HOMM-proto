@@ -145,9 +145,10 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = assessTownThreat(state, town, ownerId);
     if (threat.level !== 'high' && threat.level !== 'critical') continue;
-    // A stationed hero already provides the first defensive stage. Do not stack
-    // another hero onto the same tile in this slice; preserve current tile semantics.
-    if (threat.stationedHeroId) continue;
+    // A different stationed hero may still need reinforcement. The current
+    // encounter model resolves heroes before the town garrison, so preserve
+    // that order and append this incoming hero before the garrison stage.
+    if (threat.stationedHeroId === hero.id) continue;
 
     const path = findPath(
       state.map,
@@ -165,10 +166,13 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
     const relevantThreats = threat.threats.filter(item => arrivalTurns <= item.arrivalTurns);
     if (!relevantThreats.length) continue;
 
-    const projectedStages = [{ army: hero.army, options: {
+    const currentDefense = getTownDefenseStages(state, town, ownerId);
+    const projectedStages = currentDefense.stages
+      .filter(stage => stage.army !== town.garrison);
+    projectedStages.push({ army: hero.army, options: {
       defenderAttack: hero.attack ?? 0,
       defenderDefense: hero.defense ?? 0
-    } }];
+    } });
     if (armyAlive(town.garrison)) projectedStages.push({ army: town.garrison });
 
     let improvement = 0;
@@ -180,9 +184,7 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
         attackerDefense: enemy.defense ?? 0,
         seed: stableSeed(state.day, ownerId, town.id, enemy.id)
       };
-      const current = estimateAiCombatRisk(enemy.army, armyAlive(town.garrison)
-        ? [{ army: town.garrison }]
-        : [], options);
+      const current = estimateAiCombatRisk(enemy.army, currentDefense.stages, options);
       const reinforced = estimateAiCombatRisk(enemy.army, projectedStages, options);
       const winRateGain = Math.max(0, current.winRate - reinforced.winRate);
       const addedAttackerLoss = Math.max(0, reinforced.averageLossRatio - current.averageLossRatio);

@@ -7,6 +7,7 @@ import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { scoreStrategicObjective } from './ai-strategy.js';
 
 /**
  * Runs one bounded AI player turn.
@@ -321,27 +322,28 @@ export function chooseObjective(state, hero, playerId) {
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
   const blocked = getAdventureBlockers(state, hero);
-  for (const o of state.map.objects ?? []) {
-    if (o.type === 'resource' || o.type === 'monster' || (o.type === 'mine' && o.owner !== playerId)) {
-      candidates.push({ id: o.id, x: o.x, y: o.y });
+  for (const object of state.map.objects ?? []) {
+    if (object.type === 'resource' || object.type === 'monster'
+      || (object.type === 'mine' && object.owner !== playerId)) {
+      candidates.push({ ...object, objectiveType: object.type });
     }
   }
   for (const town of state.towns ?? []) {
-    if (town.owner !== playerId) candidates.push({ id: town.id, x: town.x, y: town.y });
+    if (town.owner !== playerId) candidates.push({ ...town, objectiveType: 'town' });
   }
   for (const enemy of state.heroes ?? []) {
-    if (enemy.owner !== playerId) candidates.push({ id: enemy.id, x: enemy.x, y: enemy.y, objectiveType: 'hero' });
+    if (enemy.owner !== playerId) candidates.push({ ...enemy, objectiveType: 'hero' });
   }
+
   let best = null;
   for (const candidate of candidates) {
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
     const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
     if (!path || !path.tiles.length) continue;
-    // Hero targets are deliberate but lower priority than economy, mines and neutral guards.
-    const distance = path.total + (candidate.objectiveType === 'hero' ? 1000 : 0);
-    if (!best || distance < best.distance
-      || (distance === best.distance && String(candidate.id).localeCompare(String(best.id)) < 0)) {
-      best = { ...candidate, distance };
+    const score = scoreStrategicObjective({ state, candidate, playerId, pathCost: path.total });
+    if (!best || score > best.score
+      || (score === best.score && String(candidate.id).localeCompare(String(best.id)) < 0)) {
+      best = { ...candidate, distance: path.total, score };
     }
   }
   return best;

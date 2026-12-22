@@ -1025,3 +1025,14 @@
 - CI run `51016426080` initially failed two existing AI economy tests because their shared fixture declared the AI town as faction `tower` while recruiting Castle spearmen. Updated that fixture to `castle`; no AI runtime logic was changed. Rerun `51016822686` attempt 2 completed successfully on code/test commit `44e2425db5e6387d6ef680990268dcc927582864`: test suite, lint and build all passed. The later documentation-only commit does not alter executable code.
 - **Scope:** no save schema / `SAVE_VERSION = 4`, map, movement, combat, production deployment or UI changes. Native recruitment and cross-faction army/garrison behavior remain declarative in this package; runtime integration is deferred to subsequent packages.
 - **Publication:** no PR, merge to `main`, or deployment.
+
+
+## Package P0-B4 — registry-driven town construction and recruitment
+
+- **Status:** `IN_PROGRESS` — implementation and focused regression tests committed locally; CI verification pending.
+- Replaced the Duskhold-only runtime checks in `src/core/town.js` with generic faction rules backed by `FACTIONS`, `CREATURES` and `BUILDINGS`.
+- A dwelling's effective faction is resolved from its explicit building faction or, when absent, its mapped creature faction. Cross-faction dwelling construction is rejected; common buildings remain available to both current factions.
+- Town recruitment now requires a registered town faction using `native_roster_only` and an explicit creature faction equal to the town faction. Unknown town factions and creatures without a native faction cannot pass through a fallback.
+- Added six focused tests covering common buildings, cross-faction dwelling construction, native dwelling stock, native-only recruitment, recruitment into the independent town garrison and unknown town factions.
+- Scope intentionally excludes AI build priorities and town UI integration (follow-up packages), army/garrison transfers, capture, weekly growth, map/combat systems and save data. `SAVE_VERSION = 4` is unchanged.
+- No merge, deployment or production changes.

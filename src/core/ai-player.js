@@ -353,7 +353,6 @@ function getObjectiveCombatStages(state, candidate, playerId) {
     const stages = (state.heroes ?? [])
       .filter(enemy => enemy.owner !== playerId && enemy.x === candidate.x && enemy.y === candidate.y
         && enemy.army?.some(stack => stack && stack.count > 0))
-      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
       .map(enemy => ({ army: enemy.army, options: {
         defenderAttack: enemy.attack ?? 0,
         defenderDefense: enemy.defense ?? 0

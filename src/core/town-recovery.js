@@ -15,9 +15,12 @@ export function syncTownRecoveryState(state, playerId, day = state?.day) {
 
   const ownsTown = (state.towns ?? []).some(town => town.owner === playerId);
   if (ownsTown) {
+    player.everOwnedTown = true;
     delete player.townRecovery;
     return null;
   }
+
+  if (!player.everOwnedTown) return null;
 
   if (!player.townRecovery
     || !Number.isSafeInteger(player.townRecovery.startedDay)
@@ -53,4 +56,34 @@ export function advanceTownRecoveryDay(state, previousDay) {
     }
   }
   return events;
+}
+
+/**
+ * Record an ownership transfer and reconcile both affected players immediately.
+ * @param {any} state
+ * @param {number} previousOwner
+ * @param {number} nextOwner
+ */
+export function onTownOwnershipChanged(state, previousOwner, nextOwner) {
+  const previousPlayer = state?.players?.find((entry, index) => (entry.id ?? index) === previousOwner);
+  if (previousPlayer) previousPlayer.everOwnedTown = true;
+  const nextPlayer = state?.players?.find((entry, index) => (entry.id ?? index) === nextOwner);
+  if (nextPlayer) nextPlayer.everOwnedTown = true;
+  syncTownRecoveryState(state, previousOwner);
+  syncTownRecoveryState(state, nextOwner);
+}
+
+/**
+ * Backfill ownership history for existing saves without changing SAVE_VERSION.
+ * @param {any} state
+ */
+export function initializeTownRecoveryState(state) {
+  for (let index = 0; index < (state?.players ?? []).length; index++) {
+    const player = state.players[index];
+    const playerId = player.id ?? index;
+    if ((state.towns ?? []).some(town => town.owner === playerId)) {
+      player.everOwnedTown = true;
+    }
+  }
+  return state;
 }

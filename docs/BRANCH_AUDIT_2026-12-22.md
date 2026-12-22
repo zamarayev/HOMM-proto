@@ -87,3 +87,40 @@ No merge, force-push, or Production deployment was performed as part of this cle
 ## Next cleanup work
 
 Review the six retained branches individually. Archive useful audit/specification material into canonical documentation before deciding whether their branches can be deleted. Do not delete them solely because they are old.
+
+
+## Detailed review of the six retained branches — 2026-12-22
+
+All six retained refs were compared against `develop` and their changed files were inspected. The comparison is against current integration state, not only the older `main`.
+
+| Branch | Ahead of develop | Files unique to branch tip | Finding / disposition |
+| --- | ---: | --- | --- |
+| `docs/p0-b2-faction-architecture` | 2 commits | `docs/FACTION_ARCHITECTURE_CONTRACT.md` (287 lines), `docs/CP_PROGRESS.md` | Contract is marked APPROVED v0.4 and matches the already approved faction rules. The canonical `docs/DECISIONS.md` and `docs/PROJECT_CORE.md` capture the short invariants, but the detailed implementation contract is absent from develop. Preserve the approved contract in canonical docs before deleting this branch. |
+| `docs/project-development-spec` | 4 commits | `docs/PROJECT_DEVELOPMENT_SPEC.md` (277 lines), faction contract copy (227 changed lines), `docs/CP_PROGRESS.md` | Master spec is explicitly `1.0-draft`, `Proposal for owner review`; it contains useful product direction, roadmap and workflow detail, but overlaps the newer concise `PROJECT_CORE`, `ARCHITECTURE`, `DECISIONS`, `ROADMAP` and `SESSION_HANDOFF`. Preserve it as a dated proposal/archive reference, not as a second competing source of truth. Its embedded faction-contract copy is marked PROPOSED and is superseded by the APPROVED v0.4 contract from the P0-B2 branch. |
+| `audit/p0-3-player-ownership` | 1 commit | `docs/CP_PACKAGE_P0_3_PLAYER_OWNERSHIP_AI_AUDIT.md` (103 lines) | Useful audit only; no source changes. It records that the audited base had all demo entities owned by player 0, UI/economy actions hard-wired to player 0, no actual AI turn implementation, immediate town capture, and save compatibility risks. Findings are explicitly tied to old base `9c478e1...`; revalidate against current code before using as implementation instructions. Archive the audit as historical evidence, retain NEEDS_OWNER_DECISION. |
+| `audit/p0-baseline-validation` | 1 commit | `.github/workflows/p0-baseline-validation.yml` (39 lines) | Workflow triggers only on push to its own audit branch, so it does not provide ongoing baseline validation for develop/main. It duplicates the normal test/lint/build checks and uses `npm install` rather than the lockfile-oriented `npm ci`. Do not merge as-is. Its useful validation intent is already represented by current CI/quality workflow; verify actual workflow coverage before deleting. |
+| `feature/p0-b3-faction-registry` | 6 commits | `src/data/factions.js`, `src/data/creatures.js`, `src/data/factions.js` additions, `tests/factions.test.js`, `docs/FACTION_ARCHITECTURE_CONTRACT.md`, progress log | Implementation is superseded by current develop. Current `src/data/factions.js` and `tests/factions.test.js` are more complete: current validation additionally rejects foreign dwelling priorities and missing native dwelling priorities; tests cover both. Current creature registry already has explicit Castle/Duskhold faction IDs (8/8), and current faction tests pass their registry contract. Keep no code from the old branch. |
+| `test/chatgpt-connector-2026-12-20` | 2 commits | `docs/CHATGPT_CONNECTOR_TEST.md` (9 lines) | Temporary connector write-test note explicitly says it is not intended for merge into main. No lasting product or technical value after branch cleanup/verification. Safe to discard after recording that the test completed. |
+
+### P0-B3 implementation comparison
+
+The old `feature/p0-b3-faction-registry` implementation is not a missing feature. Current develop already contains:
+- Castle and Duskhold in `FACTIONS`, with RU/UK/EN names and visual keys;
+- explicit faction origin on all eight current creatures;
+- native recruitment and mixed-army/mixed-garrison declarative rules;
+- AI building priorities;
+- `validateFactionRegistry()` reference checks;
+- focused faction registry tests.
+
+Current develop improves on the old branch by checking AI priority lists against native/foreign dwelling ownership and requiring all native dwellings to appear in the faction's priorities. The old branch's faction tests are a subset of current tests. Do not cherry-pick or merge the old B3 branch.
+
+### Recommended disposition after preservation
+
+1. Copy the APPROVED P0-B2 faction contract to `docs/FACTION_ARCHITECTURE_CONTRACT.md` on develop, then the source branch can be deleted.
+2. Preserve the master development spec under `docs/archive/PROJECT_DEVELOPMENT_SPEC_2026-12-22_DRAFT.md` (or an equivalent clearly marked archive path); do not make it a second active source of truth.
+3. Archive the P0.3 ownership audit under `docs/archive/`; keep its status as historical audit / NEEDS_OWNER_DECISION and require a fresh audit before implementation.
+4. Do not merge the baseline workflow as-is. After checking current workflow coverage, either discard the branch or archive the workflow as historical.
+5. Delete the old P0-B3 branch only after preserving the approved contract; implementation is superseded by develop.
+6. Delete the connector-test branch; its purpose is complete and its note is temporary.
+
+No files were copied from these branches and no branches from this six-branch set were deleted during this review. The recommendations above are not deletion execution.

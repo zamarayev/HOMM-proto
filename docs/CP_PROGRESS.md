@@ -1063,11 +1063,14 @@
 
 ## Package P0-B6 — faction-aware town UI
 
-- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed on `feature/p0-b6-town-ui-faction-rules`; automated validation passed; owner browser acceptance pending.
+- **Status:** `PUBLISHED` — merged to `main`, owner visual acceptance completed, and deployed to Vercel Production.
 - Added shared core helpers `isBuildingAvailableToTown()` and `getTownRecruitableCreatureIds()` so the town screen no longer maintains a separate Duskhold-only faction filter.
 - The building list keeps common buildings available to both factions and shows only dwellings belonging to the town's faction, deriving dwelling ownership from the mapped creature when the building has no explicit faction.
 - The recruitment list now contains only native creatures for the registered town faction. Stale foreign dwelling stock is not presented as recruitable.
 - Hire/build buttons continue to use the core `canRecruit()` and `canBuild()` checks as the final authority. Mixed-faction armies, garrisons and transfers are unchanged.
 - Added tests for shared buildings, all eight native dwellings, cross-faction exclusions, stale foreign stock and unknown factions.
-- Validation on code/test HEAD `19d5bd9f75cf49961aa62b0b5eb070923d1a4e54`: GitHub Actions run `51019456119` — tests PASS, lint PASS, build PASS.
-- No save schema or `SAVE_VERSION = 4`, map, movement, combat, recruitment semantics, merge or deployment changes. Browser/mobile visual acceptance remains pending.
+- Validation: GitHub Actions Quality Checks passed on branch HEAD `fcb459b0de5fa458ae326d056546363e3dcd415b` (run `51019564855`); 253 tests, lint and build passed on the P0-B6 code/test HEAD.
+- **Owner acceptance:** visual check completed in Codespaces; user confirmed town UI is correct.
+- **Merge:** PR #24, merge commit `74d0fc942d9846b61fcb9760819046b6b114d108`.
+- **Production:** Vercel deployment `dpl_9NZ5BDmbsMzRCvAXNiq6YBNNGR3g`, state `READY`, target `production`; canonical URL https://homm-proto.vercel.app.
+- No save schema or `SAVE_VERSION = 4), map, movement, combat or recruitment semantics changes.

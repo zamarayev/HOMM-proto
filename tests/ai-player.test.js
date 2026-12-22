@@ -634,6 +634,8 @@ test('AI values towns by their actual daily gold income', () => {
 
 test('AI objective scoring remains deterministic when strategic scores tie', () => {
   const state = fixture();
+  // Isolate objective tie-breaking from the separate enemy-hero town-threat bonus.
+  state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   state.map.objects.push(

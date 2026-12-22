@@ -908,9 +908,8 @@ test('AI retains its current objective through small strategic score fluctuation
   const hero = state.heroes[0];
   hero.x = 1;
   hero.y = 2;
-  state.towns[0].x = 2;
-  state.towns[0].y = 2;
   state.towns[0].buildings = { village_hall: true };
+  state.towns.push(createTown({ id: 'enemy-town', owner: 0, name: 'Enemy town', x: 2, y: 2 }));
   state.map.objects.push({
     type: 'resource', id: 'distant-wood', x: 6, y: 2, resource: 'wood', amount: 10
   });
@@ -931,9 +930,8 @@ test('AI switches objectives when the current target is no longer valid or a new
   const hero = state.heroes[0];
   hero.x = 1;
   hero.y = 2;
-  state.towns[0].x = 2;
-  state.towns[0].y = 2;
   state.towns[0].buildings = { village_hall: true };
+  state.towns.push(createTown({ id: 'enemy-town', owner: 0, name: 'Enemy town', x: 2, y: 2 }));
   state.map.objects.push({
     type: 'resource', id: 'near-wood', x: 2, y: 3, resource: 'wood', amount: 10
   });

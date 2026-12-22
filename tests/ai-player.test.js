@@ -830,3 +830,34 @@ test('AI uses Slice H recruitment fallback only after normal objectives are exha
   assert.equal(hero.army[0].count, 110);
   assert.equal(state.towns[0].garrison.every(stack => stack === null), true);
 });
+
+
+test('AI prioritizes a reachable undefended human town over a nearby economic objective', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.owner === 1);
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  const emptyTown = createTown({ id: 'empty-human-town', owner: 0, name: 'Empty Castle', x: 3, y: 2 });
+  state.towns.push(emptyTown);
+  state.map.objects.push({
+    type: 'mine', id: 'tempting-mine', x: 2, y: 2,
+    resource: 'gold', owner: null, dailyIncome: 8
+  });
+  assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'empty-human-town');
+});
+
+test('undefended-town priority is removed when a hostile hero or garrison defends it', async () => {
+  const { scoreStrategicObjective } = await import('../src/core/ai-strategy.js');
+  const state = fixture();
+  const town = createTown({ id: 'test-town', owner: 0, name: 'Test', x: 4, y: 2 });
+  const base = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
+  const garrisoned = { ...town, garrison: [createCreatureStack('spearman', 1, CREATURES.spearman.hp)] };
+  const garrisonScore = scoreStrategicObjective({ state, candidate: { ...garrisoned, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
+  assert.equal(base - garrisonScore, 40);
+
+  const hostile = createHero({ id: 'town-guard', owner: 0, name: 'Guard', x: 4, y: 2 });
+  hostile.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(hostile);
+  const heroGuardScore = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });
+  assert.equal(base - heroGuardScore, 40);
+});

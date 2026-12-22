@@ -41,17 +41,19 @@ test('animated AI turn yields each hero tile before completing the turn', async 
 test('animated day cycle awaits the AI callback before advancing to the next day', async () => {
   const state = stateFixture();
   const order = [];
+  const persisted = [];
   const events = await endDayCycleAnimated(state, endTurn, async (current, player) => {
     if (!player?.isAI) return [];
     order.push('ai-start');
     await new Promise(resolve => setTimeout(resolve, 0));
     order.push('ai-finish');
     return [{ type: 'ai_turn' }];
-  });
+  }, current => persisted.push({ currentPlayer: current.currentPlayer, day: current.day }));
   assert.deepEqual(order, ['ai-start', 'ai-finish']);
   assert.equal(events.filter(event => event.type === 'ai_turn').length, 1);
   assert.equal(state.currentPlayer, 0);
   assert.equal(state.day, 2);
+  assert.deepEqual(persisted, [{ currentPlayer: 0, day: 2 }]);
 });
 
 
@@ -61,6 +63,7 @@ test('animated day cycle does not advance or commit after an AI turn fails', asy
   const persistedSnapshot = JSON.stringify(state);
   let endTurnCalls = 0;
 
+  const persisted = [];
   await assert.rejects(
     endDayCycleAnimated(state, current => {
       endTurnCalls++;
@@ -69,7 +72,7 @@ test('animated day cycle does not advance or commit after an AI turn fails', asy
       // Model an AI action that mutates the in-memory state before failing.
       current.players[1].resources.gold -= 250;
       throw new Error('simulated tactical battle interruption');
-    }),
+    }, current => persisted.push(JSON.stringify(current))),
     /simulated tactical battle interruption/
   );
 
@@ -77,6 +80,5 @@ test('animated day cycle does not advance or commit after an AI turn fails', asy
   assert.equal(state.currentPlayer, 1, 'the in-memory cycle remains incomplete');
   assert.equal(state.day, 1, 'the day must not advance after an interrupted AI turn');
   assert.notEqual(JSON.stringify(state), persistedSnapshot, 'the test confirms partial in-memory mutation');
-  // Persistence is intentionally owned by the caller after successful cycle completion.
-  // The caller must not save this partially mutated state from the failure path.
+  assert.deepEqual(persisted, [], 'an interrupted cycle must never be persisted');
 });

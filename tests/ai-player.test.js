@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
+import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
@@ -63,6 +63,21 @@ test('AI recruits its strongest available dwelling stack when hero is in town', 
   assert.equal(state.towns[0].dwellings.spearman, 0);
 });
 
+test('AI keeps recruited creatures in town garrison when stationed hero has seven different stacks', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const otherCreatureIds = Object.keys(CREATURES).filter(id => id !== 'spearman');
+  assert.equal(otherCreatureIds.length, 7);
+  hero.army = otherCreatureIds.map(id => createCreatureStack(id, 1, CREATURES[id].hp));
+  state.towns[0].buildings.town_hall = true;
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
+  assert.equal(hero.army.length, 7);
+  assert.equal(hero.army.some(stack => stack?.creatureId === 'spearman'), false);
+  assert.equal(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 10), true);
+  assert.equal(state.towns[0].dwellings.spearman, 0);
+});
 test('AI moves toward and collects a reachable resource for its own player', () => {
   const state = fixture();
   state.towns[0].x = 7;
@@ -540,4 +555,85 @@ test('AI uses the Castle faction registry to build its own first dwelling', () =
   assert.deepEqual(result.built, ['ai-town:dwelling_spearman']);
   assert.equal(town.dwellings.spearman, CREATURES.spearman.growth);
   assert.equal(town.buildings.dwelling_duskguard, undefined);
+});
+
+
+test('AI objective selection accounts for occupied intermediate tiles', () => {
+  const map = createTileMap(5, 5, 0);
+  const hero = createHero({ id: 'route-hero', owner: 1, name: 'Route AI', x: 1, y: 2 });
+  const state = {
+    map,
+    heroes: [hero],
+    towns: [createTown({ id: 'own-blocker', owner: 1, name: 'Own town', faction: 'castle', x: 2, y: 2 })]
+  };
+  map.objects.push(
+    { type: 'resource', id: 'a-detour', x: 3, y: 2, resource: 'gold', amount: 100 },
+    { type: 'resource', id: 'z-direct', x: 1, y: 0, resource: 'gold', amount: 100 }
+  );
+
+  const target = chooseObjective(state, hero, 1);
+  assert.equal(target.id, 'z-direct', 'the route through the occupied own-town tile must be scored as a detour');
+});
+
+test('AI objective selection still permits the selected occupied object as its endpoint', () => {
+  const map = createTileMap(5, 3, 0);
+  const hero = createHero({ id: 'endpoint-hero', owner: 1, name: 'Endpoint AI', x: 0, y: 1 });
+  const targetObject = { type: 'resource', id: 'goal-resource', x: 2, y: 1, resource: 'gold', amount: 100 };
+  const state = { map, heroes: [hero], towns: [], mapObjects: [] };
+  map.objects.push(targetObject);
+
+  const target = chooseObjective(state, hero, 1);
+  assert.equal(target.id, 'goal-resource');
+});
+
+
+test('AI prioritizes resource piles that satisfy the next faction building deficit', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
+  state.players[1].resources.wood = 0;
+  state.map.objects.push(
+    { type: 'resource', id: 'needed-wood', x: 3, y: 2, resource: 'wood', amount: 5 },
+    { type: 'resource', id: 'unneeded-gems', x: 2, y: 2, resource: 'gems', amount: 8 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'needed-wood');
+});
+
+test('AI values mine income and resource demand when selecting between mines', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
+  state.players[1].resources.wood = 0;
+  state.map.objects.push(
+    { type: 'mine', id: 'needed-wood-mine', x: 3, y: 2, resource: 'wood', owner: null, dailyIncome: 2 },
+    { type: 'mine', id: 'gold-mine', x: 2, y: 2, resource: 'gold', owner: null, dailyIncome: 2 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'needed-wood-mine',
+    'the mine producing a currently demanded resource should rank higher at equal income');
+});
+
+test('AI values towns by their actual daily gold income', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns.push(
+    createTown({ id: 'low-income-town', owner: 0, name: 'Low income', x: 2, y: 2,
+      buildings: { village_hall: true } }),
+    createTown({ id: 'high-income-town', owner: 0, name: 'High income', x: 3, y: 2,
+      buildings: { capitol: true } })
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'high-income-town');
+});
+
+test('AI objective scoring remains deterministic when strategic scores tie', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push(
+    { type: 'resource', id: 'a-resource', x: 3, y: 2, resource: 'gold', amount: 100 },
+    { type: 'resource', id: 'z-resource', x: 3, y: 2, resource: 'gold', amount: 100 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'a-resource');
 });

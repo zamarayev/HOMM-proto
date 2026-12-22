@@ -7,6 +7,8 @@ import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { scoreStrategicObjective } from './ai-strategy.js';
+import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
 /**
  * Runs one bounded AI player turn.
@@ -316,29 +318,91 @@ function creatureStrength(id) {
   return c ? c.attack + c.defense + c.minDmg + c.maxDmg + c.speed : 0;
 }
 
-function chooseObjective(state, hero, playerId) {
+function stableCombatSeed(day, playerId, heroId, targetId) {
+  const value = [day, playerId, heroId, targetId].join(':');
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash | 0;
+}
+
+function getObjectiveCombatStages(state, candidate, playerId) {
+  if (candidate.objectiveType === 'monster') {
+    const creature = CREATURES[candidate.creatureId];
+    if (!creature || !Number.isInteger(candidate.count) || candidate.count <= 0) return [];
+    const army = Array(7).fill(null);
+    army[0] = { creatureId: candidate.creatureId, count: candidate.count, topHp: creature.hp };
+    return [{ army, options: {
+      defenderAttack: creature.attack,
+      defenderDefense: creature.defense
+    } }];
+  }
+
+  if (candidate.objectiveType === 'hero') {
+    return candidate.army?.some(stack => stack && stack.count > 0)
+      ? [{ army: candidate.army, options: {
+        defenderAttack: candidate.attack ?? 0,
+        defenderDefense: candidate.defense ?? 0
+      } }]
+      : [];
+  }
+
+  if (candidate.objectiveType === 'town') {
+    const stages = (state.heroes ?? [])
+      .filter(enemy => enemy.owner !== playerId && enemy.x === candidate.x && enemy.y === candidate.y
+        && enemy.army?.some(stack => stack && stack.count > 0))
+      .map(enemy => ({ army: enemy.army, options: {
+        defenderAttack: enemy.attack ?? 0,
+        defenderDefense: enemy.defense ?? 0
+      } }));
+    if (candidate.garrison?.some(stack => stack && stack.count > 0)) {
+      stages.push({ army: candidate.garrison });
+    }
+    return stages;
+  }
+
+  return [];
+}
+
+export function chooseObjective(state, hero, playerId) {
   const candidates = [];
-  for (const o of state.map.objects ?? []) {
-    if (o.type === 'resource' || o.type === 'monster' || (o.type === 'mine' && o.owner !== playerId)) {
-      candidates.push({ id: o.id, x: o.x, y: o.y });
+  // Objective ranking and movement execution must use identical blockers.
+  // The target tile itself remains enterable because findPath permits a blocked goal.
+  const blocked = getAdventureBlockers(state, hero);
+  for (const object of state.map.objects ?? []) {
+    if (object.type === 'resource' || object.type === 'monster'
+      || (object.type === 'mine' && object.owner !== playerId)) {
+      candidates.push({ ...object, objectiveType: object.type });
     }
   }
   for (const town of state.towns ?? []) {
-    if (town.owner !== playerId) candidates.push({ id: town.id, x: town.x, y: town.y });
+    if (town.owner !== playerId) candidates.push({ ...town, objectiveType: 'town' });
   }
   for (const enemy of state.heroes ?? []) {
-    if (enemy.owner !== playerId) candidates.push({ id: enemy.id, x: enemy.x, y: enemy.y, objectiveType: 'hero' });
+    if (enemy.owner !== playerId) candidates.push({ ...enemy, objectiveType: 'hero' });
   }
+
   let best = null;
   for (const candidate of candidates) {
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
-    const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate);
+    const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
     if (!path || !path.tiles.length) continue;
-    // Hero targets are deliberate but lower priority than economy, mines and neutral guards.
-    const distance = path.total + (candidate.objectiveType === 'hero' ? 1000 : 0);
-    if (!best || distance < best.distance
-      || (distance === best.distance && String(candidate.id).localeCompare(String(best.id)) < 0)) {
-      best = { ...candidate, distance };
+    const combatStages = getObjectiveCombatStages(state, candidate, playerId);
+    const combatRisk = combatStages.length
+      ? estimateAiCombatRisk(hero.army, combatStages, {
+        attackerAttack: hero.attack ?? 0,
+        attackerDefense: hero.defense ?? 0,
+        seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
+      })
+      : null;
+    const score = scoreStrategicObjective({
+      state, candidate, playerId, pathCost: path.total, combatRisk
+    });
+    if (!best || score > best.score
+      || (score === best.score && String(candidate.id).localeCompare(String(best.id)) < 0)) {
+      best = { ...candidate, distance: path.total, score };
     }
   }
   return best;

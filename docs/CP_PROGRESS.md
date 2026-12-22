@@ -1,16 +1,20 @@
-## P0.6.3 CI follow-up — AI regression alignment
-- Updated the AI recruitment test to isolate recruitment from the newly intentional hero-combat phase; it now asserts by hero ID rather than array position.
-- Updated the AI hero quick-battle test to assert that a defeated human hero is removed from the active roster and the surviving AI hero retains troops.
-- Gameplay behavior is unchanged by this follow-up; this corrects regression expectations for the accepted defeated-hero lifecycle.
-- CI rerun required before merge.
+# Current verified status snapshot — 2026-12-22
 
-## Package P0.6.3 — Attack marker clarity and defeated-hero removal
-- Status: IN_PROGRESS — owner-reported polish and defeat-lifecycle correction; visual acceptance pending.
-- Hostile-hero route endpoint now uses a distinct miniature crossed-swords mark with visible guards and hilts, separating it from the ordinary arrival cross. Friendly-hero exchange marker remains unchanged.
-- A hero defeated in a hero-versus-hero battle is removed from the active hero collection instead of remaining on the map with an empty army. The surviving defender keeps the remaining troops; the player selects another surviving friendly hero when available.
-- Corrected the AI hero-battle call to pass the game state into the shared battle-result handler.
-- Regression test updated to require defeated attacker removal. No tavern recruitment or hero resurrection is introduced in this package.
-- SAVE_VERSION, save format, map generation, movement costs, town garrisons and combat rules remain unchanged. CI and browser/mobile verification are pending.
+This summary supersedes older status notes below when they conflict. Detailed package history is retained as historical evidence.
+
+- **Production:** `main` at `f69117960e6b4239853cabe0aceded5d8e1c78d6`; Production was not changed by the latest documentation or test-only work.
+- **Latest published gameplay package:** P0.6.6, PR #22, merge commit `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; owner confirmed manual control in both defender-side battles.
+- **Integration:** `develop` at `fda90c2964de635c391d6be0d51d08b3ab0f9224`; PR #27 and PR #28 documentation updates are merged. PR #28 post-merge Quality Checks run `51037945286` succeeded.
+- **Branch comparison:** `develop` is 19 commits ahead of `main`, with no unique commits on `main`. The current difference from Production remains documentation/CI only; P0-B7 tests are isolated on their feature branch.
+- **Branches:** permanent refs are `main`, `develop`, and `sandbox`; `fix/develop-ci-coverage` is retained pending review of its unique commits. PR #27 and PR #28 source branches remain on GitHub; no branch cleanup was performed.
+- **Faction packages:** PR #24 includes P0-B3 through P0-B6 implementation and regression coverage. P0-B6 is merged, visually accepted, and deployed.
+- **P0-B7:** owner-approved 12-scenario matrix is being implemented as tests only. PR #29 (`feature/p0-b7-mixed-army-regressions`) adds `tests/faction-mixed-armies.test.js`; push CI run `51039206115` passed all 265 tests, lint, and build. PR validation run is still pending/in progress at this snapshot. No gameplay implementation has been changed or merged.
+- **P0-B7 coverage limitation:** current runtime Hero type has no faction field / canonical HEROES registry, so the new tests verify mixed army composition and stack operations, not faction assignment of individual hero definitions. Hero faction identity remains a separate future registry concern under the P0-B2 contract.
+- **Next:** finish PR #29 CI review, then assess whether any approved scenario exposes a gameplay defect. P0-B3 validator gaps and P0-B5 AI diagnostics remain separate follow-up work; P0-B8 / a third full faction remains undecided.
+- **Visual debt:** bridge / shorewalk work C5 and C5.1 remains not visually accepted. Do not treat geometry tests or old commits as proof of visual resolution.
+- **Workspace:** no live Codespaces `git status` was available; repository changes in this package were made directly on the feature branch.
+
+> **Historical note:** The two early P0.6.3 notes that previously appeared above the main progress log were preliminary pre-release statuses. They are superseded by the later release records for PR #20, PR #21 and PR #22; do not read their old `IN_PROGRESS` wording as the current project status.
 
 # HoMM-proto — Прогресс чекпоинтов
 
@@ -830,21 +834,23 @@
 - No map generation, terrain, road, movement-cost, save schema or `SAVE_VERSION` change is part of this package.
 - **Validation gap:** current-main CI is green, but a dedicated end-to-end browser/mobile acceptance record for all obstacle and interaction cases is not present in this progress log. Keep visual/gameplay acceptance pending until explicitly checked.
 
+> **Historical worklog note:** The P0.6.1/P0.6.2/P0.6.5 subentries below record intermediate implementation and diagnostic states at the time they were written. Their `IN_PROGRESS` / `NEEDS_REVIEW` labels are not current package statuses where a later merged release record above or below marks the work `PUBLISHED`. Use the release PR and merge evidence as the current status.
+
 ## Package P0.6.2 — Hero encounter lifecycle correction
-- Status: IN_PROGRESS — correcting live playtest defects before owner acceptance.
+- Status: historical implementation note; subsequent P0.6 release work was consolidated into PR #20. See the release records below.
 - Player movement checks the next route tile before entering it; a hostile hero is engaged from the adjacent tile and the player hero does not overlap the defender.
 - On player victory, surviving attacker stacks are retained, the defeated AI hero is removed from the active hero collection, and the attacker advances into the cleared target tile. On defeat, the attacker retreats to the prior tile and the defender remains in place with surviving stacks.
 - Regression coverage verifies defeated-hero removal and post-victory positioning. Browser acceptance remains required; production deployment is not authorized.
 
 ## Package P0.6.1 — AI hostile-hero and town-garrison resolution; player attack targeting
-- Status: `IN_PROGRESS` — targeted correction based on browser playtest feedback.
+- Status: implementation included in the consolidated P0.6 release PR #20 (merge commit `4493d6cc167c2c8d08ff25e7181241fe47fc707a`). This entry is retained as implementation history.
 - AI treats hostile heroes as objectives and resolves hostile-hero encounters through quick combat.
 - AI resolves a hostile town's living garrison before changing ownership; victory captures and clears the garrison, defeat retreats the attacker and preserves surviving defenders.
 - Player map taps identify hostile heroes as attack targets; attack routes display crossed swords and the second tap begins movement into tactical combat.
 - Regression coverage added for AI hero attacks and guarded-town capture. Browser/mobile acceptance pending.
 
 ## Package P0.6 — AI Quick Battles & Hostile Hero Encounters
-- Status: `NEEDS_REVIEW` — implementation is committed to `release/2026-12-21-mainline`; GitHub Actions run 50788692118 passed 213/213 tests, lint, and build. Browser/mobile owner acceptance remains pending.
+- Status: `PUBLISHED` — included in consolidated release PR #20, merged to `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`. Later PRs #21 and #22 refined and completed the player-controlled defense flow.
 - AI neutral battles are resolved through the existing deterministic quick-combat engine. No tactical combat screen is opened during the AI turn; a concise result and surviving army count are retained in the end-turn summary.
 - Entering a tile occupied by an enemy hero now emits a dedicated `hero_encounter` event before resource pickup, town capture, or town entry.
 - Player-versus-AI hero encounters use the existing tactical combat screen. Winner survivors are preserved; the defeated hero loses the army and retreats to the attacker's previous tile.
@@ -857,7 +863,7 @@
 
 ## Package P0.6.4 — Player town garrison defense against AI (2026-12-21)
 
-- **Status:** `IN_PROGRESS` — implementation committed to `release/2026-12-21-mainline`; automated and browser validation pending.
+- **Status:** `PUBLISHED` — included in PR #20, merged to `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`. The subsequent P0.6.5/P0.6.6 records document the final player-controlled defense behavior.
 - **Defect:** AI town encounters previously called `runToEnd()` unconditionally, so an AI hero could resolve an attack against a player-owned town's living garrison without opening the tactical battle screen.
 - **Implementation:** when an AI hero reaches a player-owned town with a living garrison, the AI turn yields an `ai_town_battle` step and awaits the combat-screen result. The existing tactical UI controls the garrison side while the AI hero side is automated; the AI turn resumes after the player returns from the result screen.
 - **Battle mapping:** tactical attacker/defender sides are translated back to game semantics before applying the result, preserving AI hero survivors, garrison survivors, town ownership and retreat/capture behavior.
@@ -867,7 +873,7 @@
 
 ## Package P0.6.5 — Hero defeat, town garrison follow-up and owner-safe selection
 
-- **Status:** `NEEDS_REVIEW` — implementation and automated validation complete; owner browser/mobile acceptance pending.
+- **Status:** `PUBLISHED` — PR #21 merged to `main` at `7dcb5a5953405e71bd8db3156422e66101c09bed`; owner browser acceptance confirmed manual defense of both the hero and town garrison.
 - **Base:** `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
 - **Branch:** `fix/p0-6-5-hero-town-lifecycle`.
 - **Audit findings:**
@@ -880,7 +886,7 @@
 - **Regression coverage added:** multiple player heroes guarding a town; selected/stale/missing player hero selection, including enemy-only and empty collections.
 - **Validation:** GitHub Actions run `50864017247` on HEAD `f7c16e0bb0d0f4a0a6cdfc297457730587189cb3`: **223/223 tests PASS, lint PASS, build PASS**. Browser/mobile acceptance pending.
 - **Protected scope:** no changes to save schema, `SAVE_VERSION = 4`, map generation, movement rules, combat engine, Vercel settings or production deployment.
-- **Publication:** `main` unchanged; no PR, merge or Vercel deployment.
+- **Publication:** superseded by merged PR #21; see final release record below.
 
 ### P0.6.5 follow-up — exact split-army town-defense regression
 
@@ -985,13 +991,13 @@
 
 ### P0.6.5 release candidate — final verification
 
-- **Status:** `NEEDS_REVIEW` — implementation, automated validation, and owner browser acceptance complete; awaiting explicit release approval.
+- **Status:** `PUBLISHED` — PR #21 merged to `main` at `7dcb5a5953405e71bd8db3156422e66101c09bed`.
 - Owner browser verification confirmed the intended behavior: player controls the defending hero and then the separate town garrison battle; neutral encounters and AI-versus-AI encounters resolve automatically. The temporary diagnostic text/panel is gone and the owner reports the interface behaves correctly.
 - Removed obsolete assertions that still expected the temporary post-town diagnostic event. The regression now verifies the visible town battle result, continued player ownership after a garrison victory, and surviving garrison troops.
 - Final-head GitHub Actions on `3e669a4e85a8d9cf1594f69ef130db46285ceebc`: Quality Checks **227/227 tests PASS, lint PASS, build PASS**; P0.1, P0.2 and P0.3 validation workflows **SUCCESS**.
 - Branch is based directly on `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`; no commits from `main` are missing. Net changes are limited to AI encounter/lifecycle handling, owner-safe hero selection, combat UI semantics, service-worker cache version, regression tests, and this progress log.
 - No save schema or `SAVE_VERSION = 4` changes, map generation, movement rules, combat calculations, or unrelated rendering changes.
-- **Publication:** PR #21 is prepared for review. No merge to `main` and no Vercel Production deployment performed.
+- **Publication:** PR #21 merged; Production deployment was subsequently followed by P0.6.6 / PR #22. See P0.6.6 and current snapshot.
 
 
 ## Package P0.6.6 — defender-side tactical AI turn scheduling
@@ -1017,7 +1023,7 @@
 
 ## Package P0-B3 — faction registry foundation (2026-12-22)
 
-- **Status:** `COMPLETED_LOCAL` — implementation and focused tests are committed on `feature/p0-b3-faction-registry-current`; owner review/acceptance pending.
+- **Status:** implementation and regression coverage are included in the P0-B3–P0-B6 change set recorded by PR #24, merged to `main`. PR #24 confirms the integrated scope; independent owner acceptance of every registry edge case is not separately recorded.
 - Added `src/data/factions.js` with Castle and Duskhold definitions, RU/UK/EN identities, visual metadata, AI building priorities, native-only recruitment declaration, mixed-army/garrison declarations, and stable handler-ID list.
 - Added explicit faction IDs to the four Castle creatures while preserving all existing creature stats, costs, IDs, and the four existing Duskhold creature definitions.
 - Added `validateFactionRegistry()` checks for faction identity/visual metadata, AI building references, creature faction references, dwelling creature references and faction consistency.
@@ -1029,7 +1035,7 @@
 
 ## Package P0-B4 — registry-driven town construction and recruitment
 
-- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed; CI passed; owner review pending.
+- **Status:** implementation and regression coverage are included in the P0-B3–P0-B6 change set recorded by PR #24, merged to `main`. Independent owner acceptance of every construction/recruitment edge case is not separately recorded.
 - Replaced the Duskhold-only runtime checks in `src/core/town.js` with generic faction rules backed by `FACTIONS`, `CREATURES` and `BUILDINGS`.
 - A dwelling's effective faction is resolved from its explicit building faction or, when absent, its mapped creature faction. Cross-faction dwelling construction is rejected; common buildings remain available to both current factions.
 - Town recruitment now requires a registered town faction using `native_roster_only` and an explicit creature faction equal to the town faction. Unknown town factions and creatures without a native faction cannot pass through a fallback.
@@ -1042,7 +1048,7 @@
 
 ## Package P0-B5 — faction-registry-driven AI building priorities
 
-- **Status:** `COMPLETED_LOCAL` — runtime integration and regression tests committed; final-head CI passed; owner review pending.
+- **Status:** implementation and regression coverage are included in the P0-B3–P0-B6 change set recorded by PR #24, merged to `main`. Independent owner acceptance of every AI-priority edge case is not separately recorded.
 - Replaced the hard-coded `town.faction === 'duskhold'` construction branch in `src/core/ai-player.js` with `FACTIONS[town.faction].ai.buildingPriority`.
 - Each listed candidate still passes through `buildStructure()` and the shared `canBuild()` checks. Unknown building IDs, malformed entries, already-built structures, unaffordable structures and currently illegal faction-specific buildings are skipped; the AI continues to the next candidate.
 - Towns with missing/unknown faction definitions or missing priority arrays are skipped without a Castle/Duskhold fallback.
@@ -1053,7 +1059,7 @@
 
 ## P0-B5.1 — complete faction-native AI dwelling priorities
 
-- **Status:** `COMPLETED_LOCAL` — targeted correction on `feature/p0-b5-ai-faction-priorities`.
+- **Status:** correction is included in the integrated faction implementation in `main`; CI evidence is recorded below. Independent owner acceptance of every priority-validation edge case is not separately recorded.
 - Audit confirmed that Castle has four native creature dwellings (`dwelling_spearman`, `dwelling_archer`, `dwelling_griffin`, `dwelling_swordsman`), while Duskhold has its own four (`dwelling_duskguard`, `dwelling_shadebow`, `dwelling_wraith`, `dwelling_nightstalker`). Dwelling ownership is resolved from the mapped creature faction when a building has no explicit faction.
 - Castle AI priorities now include its own four dwellings, after shared economy and fortification priorities. Duskhold retains only its own four dwellings. Shared economic/fortification buildings remain eligible to both factions.
 - `validateFactionRegistry()` now rejects foreign dwelling priorities and missing native dwelling priorities. Tests cover both faction rosters and confirm Castle AI actually builds its native first dwelling.
@@ -1085,3 +1091,62 @@
 - Recorded the observed remote branch inventory and the absence of open PRs in the handoff. The branch search may be incomplete; no branch was deleted and no branch was force-updated.
 - No gameplay code, save format, map/movement/combat behavior, Vercel configuration, merge or deployment changed.
 - **Next:** review the documentation PR; then establish `develop` and `sandbox` from verified refs and perform a commit-by-commit branch cleanup audit. Destructive branch deletion requires a separate owner-approved step.
+
+
+## Project governance branch transition (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — PR #25 merged to `main` after owner approval; squash commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+- PR-head GitHub Actions on `01f05556eff6c4547494d24dc4a45b2616947949`: Quality Checks, P0.1, P0.2 and P0.3 all succeeded.
+- Created permanent `develop` and `sandbox` branches from the verified `main` commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`; compare confirms both are identical to `main` (0 ahead / 0 behind).
+- Vercel Production deployment for the merged commit is `READY`: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`; canonical alias remains https://homm-proto.vercel.app.
+- No legacy branches deleted. A first ahead/behind audit identified multiple branches with unique commits; inspect and classify before any cleanup.
+- **Next:** audit legacy branches, preserve unique work, and request owner approval before deleting any specific branch.
+
+
+## Legacy branch audit (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — read-only inventory and comparison against current `main`.
+- GitHub branch search returned 33 branches total: `main`, `develop`, `sandbox`, and 30 legacy branches.
+- 10 legacy branches have zero unique commits relative to `main` (`ahead_by = 0`); recorded as preliminary deletion candidates in `docs/BRANCH_AUDIT_2026-12-22.md`.
+- 20 legacy branches have unique commit history relative to `main`; this includes branches whose work may have reached `main` through squash merges. Commit divergence alone is not grounds for deletion.
+- `release/2026-12-21-mainline` retains 121 unique commits and a broad historical integration snapshot; preserve pending archival/review.
+- No branches deleted, merged, or force-updated. No deployment or Vercel settings changed.
+- **Next:** obtain owner approval for the exact 10-branch preliminary deletion set; then perform file-equivalence review of the 20 remaining branches.
+
+
+## Expanded legacy branch cleanup review (2026-12-22)
+
+- Reviewed closed PR lineage and selected branch-tip file/export comparisons for the 20 unique-history branches.
+- Identified 14 additional strong deletion candidates whose work is represented in current `main` or superseded by it; detailed evidence is in `docs/BRANCH_AUDIT_2026-12-22.md`.
+- Six branches remain preservation candidates pending archival/content review: two audit branches, two specification/contract branches, the older P0-B3 registry branch, and the connector test-note branch.
+- Owner approved deletion of the original 10 zero-ahead branches, but the connected GitHub toolset exposes no branch-delete operation. No branch was deleted. Do not simulate deletion with ref updates.
+- **Next:** perform approved deletion in GitHub UI/CLI with repository write/admin access, then verify the remote inventory.
+
+## Garrison transfer audit — 2026-12-22
+
+- Status: IN_PROGRESS — targeted validation hardening and regression tests on test/garrison-transfer-hp-audit, based on develop HEAD ea0efaeb82f04b6f97eb35415b9fe5aea58a96e7.
+- Reviewed the human town transfer handler, town-view quantity controls, hero-to-hero exchange handler, and AI recruitment-to-hero transfer call site. Human town and hero exchange paths call the same core transfer function; AI also uses it after recruiting into a town garrison.
+- Confirmed a validation gap: a full-stack transfer into an empty slot bypassed getCreatureStackTotalHp(). A malformed topHp value could therefore be moved and persisted, although partial transfers and merges already validated HP.
+- Hardened the shared transfer function to validate source aggregate HP for both full and partial transfers and reject aliased source/target arrays before mutation.
+- Added regressions for full transfer of a damaged stack, exhaustive partial transfer split points over counts 2–12 and every valid damaged topHp, malformed full-transfer HP rejection, and aliased-array rejection.
+- No faction restrictions, combat rules, stack-splitting semantics, save schema, SAVE_VERSION = 4, UI, map, movement, or deployment changes. No merge or Production deployment.
+- Remaining audit note: AI recruitment currently does not inspect the return value from its post-recruit transfer. A failed transfer leaves the recruited stack in the town garrison rather than losing it; whether the AI should retry/use it is a separate behavior decision and is not changed here.
+
+## AI recruitment transfer-result audit — 2026-12-22
+
+- Status: audited; regression test added on test/ai-recruit-transfer-fallback, based on develop HEAD 43ddb4c7acae26ff948a8d0a5730943aa9ceda67.
+- Reviewed all AI call sites of transferArmyStack; recruitAtTown() is the only AI recruitment transfer path.
+- Confirmed transfer failure does not lose the purchased stack: recruitCreature() first places it in the town garrison, and transferArmyStack() mutates the source only on success. If the stationed hero has seven occupied slots and no matching creature stack, the recruited stack remains in the garrison.
+- The AI currently records the recruitment in its summary even when the transfer does not occur. This is accurate as a recruitment event; the stack remains available in the town garrison. No retry, alternate army composition, or recruitment-policy change is justified without an owner decision.
+- Added a regression covering a seven-slot mixed army and verifying that the newly recruited stack remains in the garrison with dwelling stock consumed.
+- No AI strategy, resource policy, army composition, save schema, SAVE_VERSION = 4, combat, map, movement, UI, or deployment behavior changed. No merge or Production deployment.
+
+
+## Package P0.3C — AI turn save boundary
+
+- Status: implementation and regression coverage prepared on `fix/p0-3c-ai-turn-save-boundary`, based on `develop` HEAD `8b96c2df509db46b0ea4790a78d6ca65c15308ee`.
+- Removed the intermediate save from the AI tactical battle completion handler. A battle result is applied to in-memory state and the AI generator resumes, but persistence is deferred until `endDayCycleAnimated()` completes the full player cycle and the normal end-of-cycle save runs with control returned to player 0.
+- Corrected the failure message: an interrupted AI cycle does not claim that the partially mutated in-memory state was saved. The last completed save remains the recovery point.
+- Added a regression for an AI callback that mutates in-memory state and then throws: the cycle must reject without calling `endTurn` or advancing the day/player. Persistence remains the caller's responsibility and must happen only after successful completion.
+- No save schema or `SAVE_VERSION = 4`, turn order, AI strategy, combat rules, map, movement, or resource semantics changed.
+- Browser interruption/reload verification remains pending; CI must pass before review. No merge or Production deployment.

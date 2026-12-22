@@ -508,3 +508,21 @@ test('AI skips invalid faction priority IDs and continues to the next valid cand
     FACTIONS.castle.ai.buildingPriority = original;
   }
 });
+
+
+test('AI shared construction rules reject a cross-faction dwelling and continue its priority list', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.faction = 'duskhold';
+  town.buildings = { village_hall: true };
+  const original = FACTIONS.duskhold.ai.buildingPriority;
+  try {
+    FACTIONS.duskhold.ai.buildingPriority = ['dwelling_spearman', 'town_hall'];
+    const result = runAiTurn(state, 1);
+    assert.deepEqual(result.built, ['ai-town:town_hall']);
+    assert.equal(town.buildings.dwelling_spearman, undefined);
+  } finally {
+    FACTIONS.duskhold.ai.buildingPriority = original;
+  }
+});

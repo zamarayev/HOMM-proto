@@ -18,7 +18,7 @@ function fixture() {
   first.army = army(100);
   second.army = army(100);
   const enemyTown = createTown({ id: 'enemy-town', owner: 0, name: 'Enemy', faction: 'castle', x: 5, y: 2 });
-  enemyTown.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  enemyTown.garrison[0] = createCreatureStack('spearman', 180, CREATURES.spearman.hp);
   return {
     day: 3,
     players: [

@@ -75,6 +75,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const h of ownHeroes) {
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
 
+    let assignedDefenseTownId = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
@@ -88,7 +89,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     );
     let target;
     if (defenseAssignment) {
-      assignedDefenseTownIds.add(String(defenseAssignment.town.id));
+      assignedDefenseTownId = String(defenseAssignment.town.id);
+      assignedDefenseTownIds.add(assignedDefenseTownId);
       target = {
         ...defenseAssignment.town,
         objectiveType: 'town_defense',
@@ -101,7 +103,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           state, h, playerId, assignedDefenseTownIds
         );
         if (fallback) {
-          assignedDefenseTownIds.add(String(fallback.town.id));
+          assignedDefenseTownId = String(fallback.town.id);
+          assignedDefenseTownIds.add(assignedDefenseTownId);
           target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
         }
       }
@@ -289,6 +292,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       const capturedTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
       if (capturedTown) recruitAtTown(capturedTown, h, player, summary);
       if (h.movementPoints <= 0) break;
+    }
+
+    // Reassess after this hero's movement and any battles. Release the town
+    // reservation if the hero was lost, arrived (so a second hero can be
+    // considered against the updated stationed-defense estimate), or the
+    // threat has fallen below High. A hero still travelling keeps its claim.
+    if (assignedDefenseTownId) {
+      const assignedTown = ownTowns.find(town => String(town.id) === assignedDefenseTownId);
+      const updatedThreat = assignedTown
+        ? assessTownThreat(state, assignedTown, playerId)
+        : null;
+      if (!armyAlive(h)
+        || (assignedTown && h.x === assignedTown.x && h.y === assignedTown.y)
+        || !updatedThreat || (updatedThreat.level !== 'high' && updatedThreat.level !== 'critical')) {
+        assignedDefenseTownIds.delete(assignedDefenseTownId);
+      }
     }
   }
 

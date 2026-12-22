@@ -66,8 +66,8 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost }
     // Combat risk is intentionally deferred to P0.3D3.
     value = -1;
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    // No reward is currently defined for neutral guards; do not invent one.
-    value = 0;
+    // Neutral guards are low-value fallback objectives; no reward is assumed.
+    value = 12;
   }
 
   return value - distanceCost;

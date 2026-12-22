@@ -78,6 +78,56 @@ test('transfer merges same creature stacks and preserves aggregate HP', () => {
   assert.equal(after, before);
 });
 
+test('full transfer of a damaged stack into an empty slot preserves its exact HP', () => {
+  const source = Array(7).fill(null), target = Array(7).fill(null);
+  const creatureHp = CREATURES.spearman.hp;
+  source[5] = createCreatureStack('spearman', 4, creatureHp - 3);
+  const before = (source[5].count - 1) * creatureHp + source[5].topHp;
+  const result = transferArmyStack(source, target, 5, 4);
+  assert.equal(result.ok, true);
+  assert.equal(source[5], null);
+  assert.deepEqual(target[0], createCreatureStack('spearman', 4, creatureHp - 3));
+  assert.equal((target[0].count - 1) * creatureHp + target[0].topHp, before);
+});
+
+test('every partial garrison transfer split point conserves HP for damaged source stacks', () => {
+  const creatureHp = CREATURES.spearman.hp;
+  for (let count = 2; count <= 12; count++) {
+    for (let topHp = 1; topHp <= creatureHp; topHp++) {
+      for (let transferCount = 1; transferCount < count; transferCount++) {
+        const source = Array(7).fill(null), target = Array(7).fill(null);
+        source[6] = createCreatureStack('spearman', count, topHp);
+        const before = (count - 1) * creatureHp + topHp;
+        const result = transferArmyStack(source, target, 6, transferCount);
+        assert.equal(result.ok, true, 'count=' + count + ', topHp=' + topHp + ', transferCount=' + transferCount);
+        const after = [source[6], target[0]].reduce((sum, stack) => sum + (stack.count - 1) * creatureHp + stack.topHp, 0);
+        assert.equal(after, before);
+        assert.equal(target[0].topHp, creatureHp);
+        assert.equal(source[6].topHp, topHp);
+      }
+    }
+  }
+});
+
+test('full transfer rejects malformed HP without mutating either army', () => {
+  const source = Array(7).fill(null), target = Array(7).fill(null);
+  source[0] = { creatureId: 'spearman', count: 3, topHp: CREATURES.spearman.hp + 1 };
+  const originalSource = structuredClone(source);
+  const originalTarget = structuredClone(target);
+  const result = transferArmyStack(source, target, 0, 3);
+  assert.equal(result.ok, false);
+  assert.deepEqual(source, originalSource);
+  assert.deepEqual(target, originalTarget);
+});
+
+test('transfer rejects aliased source and target arrays without mutating them', () => {
+  const army = Array(7).fill(null);
+  army[0] = createCreatureStack('spearman', 3, CREATURES.spearman.hp - 2);
+  const original = structuredClone(army);
+  const result = transferArmyStack(army, army, 0, 3);
+  assert.equal(result.ok, false);
+  assert.deepEqual(army, original);
+});
 test('transfer refuses an eighth different stack when all seven slots are occupied', () => {
   const source = Array(7).fill(null), target = Array.from({ length: 7 }, (_, i) => createCreatureStack('spearman', i + 1, CREATURES.spearman.hp));
   source[0] = createCreatureStack('archer', 3, CREATURES.archer.hp);

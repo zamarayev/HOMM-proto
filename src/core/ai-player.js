@@ -9,7 +9,7 @@ import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
-import { scoreStrategicObjective } from './ai-strategy.js';
+import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
 /**
@@ -560,6 +560,7 @@ export function chooseObjective(state, hero, playerId) {
     if (enemy.owner !== playerId) candidates.push({ ...enemy, objectiveType: 'hero' });
   }
 
+  const heroThreatBonuses = getEnemyHeroThreatBonuses(state, playerId);
   let best = null;
   for (const candidate of candidates) {
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
@@ -574,7 +575,10 @@ export function chooseObjective(state, hero, playerId) {
       })
       : null;
     const score = scoreStrategicObjective({
-      state, candidate, playerId, pathCost: path.total, combatRisk
+      state, candidate, playerId, pathCost: path.total, combatRisk,
+      heroThreatBonus: candidate.objectiveType === 'hero'
+        ? heroThreatBonuses.get(String(candidate.id)) ?? 0
+        : 0
     });
     if (!best || score > best.score
       || (score === best.score && String(candidate.id).localeCompare(String(best.id)) < 0)) {

@@ -9,6 +9,7 @@ import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
+import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
@@ -72,10 +73,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   }
 
   const assignedDefenseTownIds = new Set();
-  for (const h of ownHeroes) {
+  const assignedDefenseMineIds = new Set();
+  for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
+    const h = ownHeroes[heroIndex];
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
 
     let assignedDefenseTownId = null;
+    let assignedDefenseMineId = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
@@ -97,15 +101,30 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         defenseAssignment
       };
     } else {
-      target = chooseObjective(state, h, playerId);
-      if (!target) {
-        const fallback = chooseTownDefenseFallback(
-          state, h, playerId, assignedDefenseTownIds
-        );
-        if (fallback) {
-          assignedDefenseTownId = String(fallback.town.id);
-          assignedDefenseTownIds.add(assignedDefenseTownId);
-          target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+      // Do not let an earlier mine assignment consume a hero while a later
+      // available hero can still cover a High/Critical town threat.
+      const laterHeroCanDefendTown = ownHeroes.slice(heroIndex + 1).some(candidate =>
+        candidate.movementPoints > 0 && armyAlive(candidate)
+        && chooseTownDefenseAssignment(state, candidate, playerId, assignedDefenseTownIds)
+      );
+      const mineAssignment = laterHeroCanDefendTown
+        ? null
+        : chooseMineDefenseAssignment(state, h, playerId, assignedDefenseMineIds);
+      if (mineAssignment) {
+        assignedDefenseMineId = String(mineAssignment.mine.id);
+        assignedDefenseMineIds.add(assignedDefenseMineId);
+        target = { ...mineAssignment.mine, objectiveType: 'mine_defense', mineDefenseAssignment: mineAssignment };
+      } else {
+        target = chooseObjective(state, h, playerId);
+        if (!target) {
+          const fallback = chooseTownDefenseFallback(
+            state, h, playerId, assignedDefenseTownIds
+          );
+          if (fallback) {
+            assignedDefenseTownId = String(fallback.town.id);
+            assignedDefenseTownIds.add(assignedDefenseTownId);
+            target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+          }
         }
       }
     }
@@ -307,6 +326,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         || (assignedTown && h.x === assignedTown.x && h.y === assignedTown.y)
         || !updatedThreat || (updatedThreat.level !== 'high' && updatedThreat.level !== 'critical')) {
         assignedDefenseTownIds.delete(assignedDefenseTownId);
+      }
+    }
+    if (assignedDefenseMineId) {
+      const assignedMine = (state.map.objects ?? []).find(object =>
+        object.type === 'mine' && String(object.id) === assignedDefenseMineId && object.owner === playerId
+      );
+      const updatedThreat = assignedMine ? assessMineThreat(state, assignedMine, playerId) : null;
+      if (!armyAlive(h) || !updatedThreat || updatedThreat.level === 'safe') {
+        assignedDefenseMineIds.delete(assignedDefenseMineId);
       }
     }
   }

@@ -80,3 +80,30 @@ test('threat assessment is deterministic and does not mutate game state', () => 
   assert.deepEqual(first, second);
   assert.deepEqual(state, before);
 });
+
+test('reachable but not imminent enemy is classified as watch rather than emergency', () => {
+  const map = createTileMap(8, 1, 0);
+  const town = createTown({ id: 'distant-town', owner: 1, name: 'Distant town', x: 7, y: 0 });
+  const enemy = hero('enemy-distant', 0, 0, 0, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 200;
+  const state = { day: 4, map, towns: [town], heroes: [enemy] };
+
+  const result = assessTownThreat(state, town, 1);
+
+  assert.equal(result.level, 'watch');
+  assert.equal(result.threats[0].arrivalTurns, 4);
+});
+
+test('approaching enemy with no movement remaining is high threat when attack is projected to succeed', () => {
+  const map = createTileMap(5, 3, 0);
+  const town = createTown({ id: 'approached-town', owner: 1, name: 'Approached town', x: 3, y: 1 });
+  const enemy = hero('enemy-approaching', 0, 1, 1, 100);
+  enemy.movementPoints = 0;
+  const state = { day: 4, map, towns: [town], heroes: [enemy] };
+
+  const result = assessTownThreat(state, town, 1);
+
+  assert.equal(result.level, 'high');
+  assert.equal(result.threats[0].arrivalTurns, 1);
+});

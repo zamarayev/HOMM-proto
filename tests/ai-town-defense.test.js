@@ -130,7 +130,7 @@ test('two-turn town threat does not divert an available hero from normal objecti
   const town = createTown({ id: 'two-turn-town', owner: 1, name: 'Two-turn town', x: 7, y: 1 });
   const enemy = hero('enemy-two-turns-away', 0, 3, 1, 100);
   enemy.movementPoints = 0;
-  enemy.movementMax = 1500;
+  enemy.movementMax = 200;
   const defender = hero('available-defender', 1, 5, 1, 100);
   const state = { day: 8, map, towns: [town], heroes: [enemy, defender] };
 

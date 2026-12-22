@@ -21,17 +21,15 @@ Current status snapshot: 2026-12-22. This file lists active work only; historica
 - Approved direction/specification: `docs/AI_TOWN_DEFENSE_SPEC.md`.
 - Agreed behavior: assess every owned town; autonomously recruit creatures directly into threatened town garrisons even without a stationed hero; coordinate garrison reinforcement with defensive hero assignment.
 - **Slice A completed:** PR #42 merged to `develop` as `d7b9e0e098f4a3e5983dc418e28dc78e289a3bc6`; deterministic read-only town threat assessment and scenario tests. No AI behavior change.
-- **Slice B in progress:** autonomous garrison recruitment for High/Critical towns, explicit resource reserves, marginal defensive-value scoring, and one successful purchase per town per turn. Hero-stationed recruitment is preserved and coordinated to prevent duplicate purchases.
-- Slice C: deterministic hero defense assignments coordinated with garrison strength.
-- Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
+- **Slice B completed:** PR #43 merged to `develop` as `ff82bf3a6d2154d6917b848467bf0b623225a9c7`; autonomous garrison recruitment for High/Critical towns, explicit resource reserves, marginal defensive-value scoring, and one successful purchase per town per turn. Hero-stationed recruitment is coordinated to prevent duplicate purchases.
+- **Slice C in progress:** deterministic turn-local hero assignments to threatened towns when the hero can arrive in time and materially improve projected defense; critical stationed defenders hold position; one assigned hero per town.
+- Slice D: post-assignment re-evaluation, no-objective fallback, and broader multi-town/multi-hero regression tests.
 - Existing hero-less town recruitment API in `town.js` is reused in Slice B; no recruitment behavior is changed in Slice A.
 
 ## Next work order
-1. Complete and CI-verify Slice A; review its threat thresholds and deterministic scenario coverage.
-2. Implement Slice B: bounded autonomous garrison recruitment and resource reserve policy.
-3. Implement Slice C: deterministic hero defense assignments coordinated with garrison strength.
-4. Implement Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
-5. Keep castle recovery and the seven-turn loss rule as a separate future specification and approval. Do not implement it incidentally with defense.
+1. Complete and CI-verify Slice C: deterministic hero defense assignments coordinated with garrison strength.
+2. Implement Slice D: re-evaluation, no-objective fallback, and multi-town/multi-hero regression tests.
+3. Keep castle recovery and the seven-turn loss rule as a separate future specification and approval. Do not implement it incidentally with defense.
 6. Reassess threat-aware enemy-hero targeting and broader hero coordination after the defense system is stable.
 
 ## Known visual debt

@@ -1,7 +1,7 @@
 // @ts-check
 // Логика города без DOM: проверка пререквизитов, постройка (лимит 1/день) и найм существ в 7 слотов героя.
 import { RESOURCE_IDS, canAfford, spend, createCreatureStack } from '../data/types.js';
-import { mergeCreatureStacks, splitCreatureStack } from './army.js';
+import { getCreatureStackTotalHp, mergeCreatureStacks, splitCreatureStack } from './army.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { CREATURES } from '../data/creatures.js';
 import { FACTIONS } from '../data/factions.js';
@@ -195,12 +195,16 @@ export function transferArmyStack(source, target, sourceSlot, count) {
   if (!Array.isArray(source) || !Array.isArray(target) || source.length !== 7 || target.length !== 7) {
     return { ok: false, reason: 'Некорректная армия или гарнизон' };
   }
+  if (source === target) return { ok: false, reason: 'Нельзя перемещать отряд внутри одной армии' };
   if (!Number.isInteger(sourceSlot) || sourceSlot < 0 || sourceSlot >= 7) return { ok: false, reason: 'Некорректный слот' };
   const stack = source[sourceSlot];
   if (!stack || !Number.isSafeInteger(stack.count) || stack.count <= 0) return { ok: false, reason: 'В выбранном слоте нет существ' };
   if (!Number.isSafeInteger(count) || count <= 0 || count > stack.count) return { ok: false, reason: 'Некорректное количество существ' };
   const def = CREATURES[stack.creatureId];
   if (!def) return { ok: false, reason: 'Неизвестный тип существа' };
+  if (getCreatureStackTotalHp(stack, def.hp) === null) {
+    return { ok: false, reason: 'Некорректное здоровье исходного отряда' };
+  }
   const targetSlot = target.findIndex(s => s && s.creatureId === stack.creatureId);
   const emptySlot = target.findIndex(s => s === null);
   const destination = targetSlot >= 0 ? targetSlot : emptySlot;

@@ -17,6 +17,7 @@ test('losing the last town starts an inclusive seven-day window for human and AI
   const recovery = syncTownRecoveryState(state, 0);
   assert.deepEqual(recovery, { startedDay: 1, deadlineDay: 8 });
   state.players[1].everOwnedTown = true;
+  state.towns[0].owner = 0;
   state.towns[1].owner = 0;
   assert.deepEqual(syncTownRecoveryState(state, 1), { startedDay: 1, deadlineDay: 8 });
 });

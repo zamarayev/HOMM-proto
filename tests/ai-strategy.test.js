@@ -78,6 +78,7 @@ test('enemy hero threat bonus is deterministic and uses the strongest owned-town
 test('a high-demand high-income mine can outrank an undefended town', () => {
   const state = threatFixture({ x: 7, y: 4 }, 0);
   state.players[1].resources.wood = 0;
+  state.towns[0].buildings.town_hall = true;
   const town = createTown({ id: 'empty-town', owner: 0, name: 'Empty', faction: 'castle', x: 4, y: 2 });
   const mine = { id: 'wood-mine', type: 'mine', resource: 'wood', dailyIncome: 64, owner: null, x: 3, y: 2, objectiveType: 'mine' };
   const townScore = scoreStrategicObjective({ state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0 });

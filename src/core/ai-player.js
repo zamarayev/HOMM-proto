@@ -316,8 +316,11 @@ function creatureStrength(id) {
   return c ? c.attack + c.defense + c.minDmg + c.maxDmg + c.speed : 0;
 }
 
-function chooseObjective(state, hero, playerId) {
+export function chooseObjective(state, hero, playerId) {
   const candidates = [];
+  // Objective ranking and movement execution must use identical blockers.
+  // The target tile itself remains enterable because findPath permits a blocked goal.
+  const blocked = getAdventureBlockers(state, hero);
   for (const o of state.map.objects ?? []) {
     if (o.type === 'resource' || o.type === 'monster' || (o.type === 'mine' && o.owner !== playerId)) {
       candidates.push({ id: o.id, x: o.x, y: o.y });
@@ -332,7 +335,7 @@ function chooseObjective(state, hero, playerId) {
   let best = null;
   for (const candidate of candidates) {
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
-    const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate);
+    const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
     if (!path || !path.tiles.length) continue;
     // Hero targets are deliberate but lower priority than economy, mines and neutral guards.
     const distance = path.total + (candidate.objectiveType === 'hero' ? 1000 : 0);

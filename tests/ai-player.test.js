@@ -634,6 +634,10 @@ test('AI values towns by their actual daily gold income', () => {
 
 test('AI objective scoring remains deterministic when strategic scores tie', () => {
   const state = fixture();
+  // Keep the opposing hero in the fixture, but make it a remote, non-urgent threat.
+  const humanHero = state.heroes.find(hero => hero.owner === 0);
+  humanHero.movementPoints = 0;
+  humanHero.movementMax = 1;
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   state.map.objects.push(

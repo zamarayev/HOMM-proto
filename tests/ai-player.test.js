@@ -80,6 +80,8 @@ test('AI keeps recruited creatures in town garrison when stationed hero has seve
 });
 test('AI moves toward and collects a reachable resource for its own player', () => {
   const state = fixture();
+  // Keep this objective-scoring test isolated from the separate town-defense behavior.
+  state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });

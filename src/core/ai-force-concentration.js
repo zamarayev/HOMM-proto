@@ -8,7 +8,6 @@ import {
 } from './combat.js';
 import { CREATURES } from '../data/creatures.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
-import { ROAD_COST } from '../data/terrain.js';
 
 export const AI_FORCE_CONCENTRATION_RUNS = 20;
 
@@ -147,7 +146,9 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
   const targets = [
     ...(state.towns ?? []).filter(town => town.owner !== playerId)
       .map(town => ({ ...town, objectiveType: 'town' })),
-    ...(state.heroes ?? []).filter(hero => hero.owner !== playerId && armyAlive(hero.army))
+    ...(state.heroes ?? []).filter(hero => hero.owner !== playerId && armyAlive(hero.army)
+      && !(state.towns ?? []).some(town => town.owner !== playerId
+        && town.x === hero.x && town.y === hero.y))
       .map(hero => ({ ...hero, objectiveType: 'hero' }))
   ].sort((a, b) =>
     a.objectiveType.localeCompare(b.objectiveType) || String(a.id).localeCompare(String(b.id))

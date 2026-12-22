@@ -5,7 +5,7 @@ import { RESOURCE_IDS } from '../data/types.js';
 import { RESOURCES } from '../data/resources.js';
 import { BUILDINGS, BUILDING_ORDER, townDailyGold } from '../data/buildings.js';
 import { CREATURES } from '../data/creatures.js';
-import { canBuild, canRecruit, maxRecruitCount, recruitCost } from '../core/town.js';
+import { canBuild, canRecruit, maxRecruitCount, recruitCost, isBuildingAvailableToTown, getTownRecruitableCreatureIds } from '../core/town.js';
 import { drawHeroPortrait, drawResourceSprite, drawTownPanorama, drawUnitSprite } from './sprites.js';
 import { getScale } from './scale-config.js';
 
@@ -261,7 +261,7 @@ export class TownView {
     recruitTitle.textContent = 'Найм существ';
     recruitSec.append(recruitTitle);
 
-    const creatureIds = Object.keys(CREATURES).filter(id => (town.faction !== 'duskhold' || CREATURES[id].faction === 'duskhold') && ((town.dwellings?.[id] !== undefined) || town.buildings?.[`dwelling_${id}`]));
+    const creatureIds = getTownRecruitableCreatureIds(town);
     if (creatureIds.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'town-note';
@@ -346,7 +346,7 @@ export class TownView {
 
     for (const bid of BUILDING_ORDER) {
       const def = BUILDINGS[bid];
-      if (!def || (def.faction && def.faction !== town.faction) || (town.faction === 'duskhold' && def.creatureId && !def.faction)) continue;
+      if (!def || !isBuildingAvailableToTown(town, bid)) continue;
       const built = !!town.buildings?.[bid];
       const check = canBuild(town, player.resources, bid);
 

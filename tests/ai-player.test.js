@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
+import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
 
 function resolveAiBattle(step) {
@@ -22,7 +23,7 @@ function fixture() {
   const humanHero = createHero({ id: 'human-hero', owner: 0, name: 'Human', x: 1, y: 1, attack: 2, defense: 2 });
   humanHero.movementPoints = 1500;
   humanHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
-  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'tower', x: 1, y: 2,
+  const aiTown = createTown({ id: 'ai-town', owner: 1, name: 'AI town', faction: 'castle', x: 1, y: 2,
     buildings: { village_hall: true }, dwellings: { spearman: 10 } });
   return {
     day: 1, currentPlayer: 1,
@@ -464,4 +465,79 @@ test('AI refuses to auto-resolve a player-owned town battle when the tactical ha
   );
   assert.equal(humanTown.owner, 0, 'missing UI result must never transfer town ownership');
   assert.equal(humanTown.garrison[0].count, 20, 'missing UI result must preserve the garrison');
+});
+
+
+test('AI uses the Duskhold faction registry to continue its construction priorities', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.faction = 'duskhold';
+  town.buildings = {
+    village_hall: true,
+    town_hall: true,
+    city_hall: true,
+    capitol: true,
+    fort: true,
+    citadel: true
+  };
+  town.dwellings = {};
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:dwelling_duskguard']);
+  assert.equal(town.dwellings.duskguard, CREATURES.duskguard.growth);
+});
+
+test('AI safely skips towns whose faction has no registered build priorities', () => {
+  const state = fixture();
+  state.heroes = [];
+  state.towns[0].faction = 'unregistered_faction';
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, []);
+  assert.equal(state.towns[0].buildings.town_hall, undefined);
+});
+
+test('AI skips invalid faction priority IDs and continues to the next valid candidate', () => {
+  const state = fixture();
+  state.heroes = [];
+  const original = FACTIONS.castle.ai.buildingPriority;
+  try {
+    FACTIONS.castle.ai.buildingPriority = ['missing_building', 'town_hall'];
+    const result = runAiTurn(state, 1);
+    assert.deepEqual(result.built, ['ai-town:town_hall']);
+  } finally {
+    FACTIONS.castle.ai.buildingPriority = original;
+  }
+});
+
+
+test('AI shared construction rules reject a cross-faction dwelling and continue its priority list', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.faction = 'duskhold';
+  town.buildings = { village_hall: true };
+  const original = FACTIONS.duskhold.ai.buildingPriority;
+  try {
+    FACTIONS.duskhold.ai.buildingPriority = ['dwelling_spearman', 'town_hall'];
+    const result = runAiTurn(state, 1);
+    assert.deepEqual(result.built, ['ai-town:town_hall']);
+    assert.equal(town.buildings.dwelling_spearman, undefined);
+  } finally {
+    FACTIONS.duskhold.ai.buildingPriority = original;
+  }
+});
+
+
+test('AI uses the Castle faction registry to build its own first dwelling', () => {
+  const state = fixture();
+  state.heroes = [];
+  const town = state.towns[0];
+  town.buildings = {
+    village_hall: true, town_hall: true, city_hall: true, capitol: true, fort: true, citadel: true
+  };
+  town.dwellings = {};
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.built, ['ai-town:dwelling_spearman']);
+  assert.equal(town.dwellings.spearman, CREATURES.spearman.growth);
+  assert.equal(town.buildings.dwelling_duskguard, undefined);
 });

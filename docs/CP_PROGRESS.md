@@ -1013,3 +1013,61 @@
 - Current-main Quality Checks workflow completed with conclusion `success` (run `50935029235`).
 - Corrected stale package records above where source/tests are demonstrably present in current `main`. Presence in `main` and green CI do not imply unrecorded owner visual acceptance; those gaps remain explicit.
 - No gameplay code, save format, map, movement or deployment configuration changed in this documentation-only update.
+
+
+## Package P0-B3 — faction registry foundation (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — implementation and focused tests are committed on `feature/p0-b3-faction-registry-current`; owner review/acceptance pending.
+- Added `src/data/factions.js` with Castle and Duskhold definitions, RU/UK/EN identities, visual metadata, AI building priorities, native-only recruitment declaration, mixed-army/garrison declarations, and stable handler-ID list.
+- Added explicit faction IDs to the four Castle creatures while preserving all existing creature stats, costs, IDs, and the four existing Duskhold creature definitions.
+- Added `validateFactionRegistry()` checks for faction identity/visual metadata, AI building references, creature faction references, dwelling creature references and faction consistency.
+- Added `tests/factions.test.js` covering localized definitions, all eight creature faction references, AI building references, approved declarative rules, and invalid references.
+- CI run `51016426080` initially failed two existing AI economy tests because their shared fixture declared the AI town as faction `tower` while recruiting Castle spearmen. Updated that fixture to `castle`; no AI runtime logic was changed. Rerun `51016822686` attempt 2 completed successfully on code/test commit `44e2425db5e6387d6ef680990268dcc927582864`: test suite, lint and build all passed. The later documentation-only commit does not alter executable code.
+- **Scope:** no save schema / `SAVE_VERSION = 4`, map, movement, combat, production deployment or UI changes. Native recruitment and cross-faction army/garrison behavior remain declarative in this package; runtime integration is deferred to subsequent packages.
+- **Publication:** no PR, merge to `main`, or deployment.
+
+
+## Package P0-B4 — registry-driven town construction and recruitment
+
+- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed; CI passed; owner review pending.
+- Replaced the Duskhold-only runtime checks in `src/core/town.js` with generic faction rules backed by `FACTIONS`, `CREATURES` and `BUILDINGS`.
+- A dwelling's effective faction is resolved from its explicit building faction or, when absent, its mapped creature faction. Cross-faction dwelling construction is rejected; common buildings remain available to both current factions.
+- Town recruitment now requires a registered town faction using `native_roster_only` and an explicit creature faction equal to the town faction. Unknown town factions and creatures without a native faction cannot pass through a fallback.
+- Added six focused tests covering common buildings, cross-faction dwelling construction, native dwelling stock, native-only recruitment, recruitment into the independent town garrison and unknown town factions.
+- Scope intentionally excludes AI build priorities and town UI integration (follow-up packages), army/garrison transfers, capture, weekly growth, map/combat systems and save data. `SAVE_VERSION = 4` is unchanged.
+- Final-head code/test commit `3526ff38b04da747aa1059181d276a4c71186d87` passed GitHub Actions run `51017492583`: test suite, lint and build all succeeded. The subsequent documentation-only status update does not alter executable code.
+- Final branch-head commit `b716cbe56d3fc8dc3b2e6b8e7423d17cb166b4ce` passed GitHub Actions run `51017950322`: test suite, lint and build all succeeded.
+- No merge, deployment or production changes.
+
+
+## Package P0-B5 — faction-registry-driven AI building priorities
+
+- **Status:** `COMPLETED_LOCAL` — runtime integration and regression tests committed; final-head CI passed; owner review pending.
+- Replaced the hard-coded `town.faction === 'duskhold'` construction branch in `src/core/ai-player.js` with `FACTIONS[town.faction].ai.buildingPriority`.
+- Each listed candidate still passes through `buildStructure()` and the shared `canBuild()` checks. Unknown building IDs, malformed entries, already-built structures, unaffordable structures and currently illegal faction-specific buildings are skipped; the AI continues to the next candidate.
+- Towns with missing/unknown faction definitions or missing priority arrays are skipped without a Castle/Duskhold fallback.
+- Added four AI regressions: Duskhold's configured priority list drives the next dwelling, unknown town factions do not build, invalid priority IDs are skipped, and cross-faction dwelling candidates are rejected by shared construction rules while later legal candidates remain available.
+- Existing Castle AI economy expectation remains unchanged. No changes to movement, combat, recruitment selection, town UI, save data or `SAVE_VERSION = 4`.
+- No merge, deployment or production changes.
+
+
+## P0-B5.1 — complete faction-native AI dwelling priorities
+
+- **Status:** `COMPLETED_LOCAL` — targeted correction on `feature/p0-b5-ai-faction-priorities`.
+- Audit confirmed that Castle has four native creature dwellings (`dwelling_spearman`, `dwelling_archer`, `dwelling_griffin`, `dwelling_swordsman`), while Duskhold has its own four (`dwelling_duskguard`, `dwelling_shadebow`, `dwelling_wraith`, `dwelling_nightstalker`). Dwelling ownership is resolved from the mapped creature faction when a building has no explicit faction.
+- Castle AI priorities now include its own four dwellings, after shared economy and fortification priorities. Duskhold retains only its own four dwellings. Shared economic/fortification buildings remain eligible to both factions.
+- `validateFactionRegistry()` now rejects foreign dwelling priorities and missing native dwelling priorities. Tests cover both faction rosters and confirm Castle AI actually builds its native first dwelling.
+- No building definitions, creature stats, recruitment rules, town ownership, save schema, `SAVE_VERSION = 4`, map, movement, combat, UI, merge or deployment changes.
+- GitHub Actions validation: run `51019259918` completed successfully on code/test HEAD `8c8031de28f68df5257164c12d6f8d1ea8784a33` (251/251 tests PASS, lint PASS, build PASS).
+
+
+## Package P0-B6 — faction-aware town UI
+
+- **Status:** `COMPLETED_LOCAL` — implementation and focused regression tests committed on `feature/p0-b6-town-ui-faction-rules`; automated validation passed; owner browser acceptance pending.
+- Added shared core helpers `isBuildingAvailableToTown()` and `getTownRecruitableCreatureIds()` so the town screen no longer maintains a separate Duskhold-only faction filter.
+- The building list keeps common buildings available to both factions and shows only dwellings belonging to the town's faction, deriving dwelling ownership from the mapped creature when the building has no explicit faction.
+- The recruitment list now contains only native creatures for the registered town faction. Stale foreign dwelling stock is not presented as recruitable.
+- Hire/build buttons continue to use the core `canRecruit()` and `canBuild()` checks as the final authority. Mixed-faction armies, garrisons and transfers are unchanged.
+- Added tests for shared buildings, all eight native dwellings, cross-faction exclusions, stale foreign stock and unknown factions.
+- Validation on code/test HEAD `19d5bd9f75cf49961aa62b0b5eb070923d1a4e54`: GitHub Actions run `51019456119` — tests PASS, lint PASS, build PASS.
+- No save schema or `SAVE_VERSION = 4`, map, movement, combat, recruitment semantics, merge or deployment changes. Browser/mobile visual acceptance remains pending.

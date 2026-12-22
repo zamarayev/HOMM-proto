@@ -52,6 +52,13 @@ test('force concentration rejects a target without two reachable participants', 
   assert.equal(plan.size, 0);
 });
 
+test('force concentration does not pull two heroes off separate objectives when one already wins alone', () => {
+  const state = fixture();
+  state.towns[0].garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const plan = buildForceConcentrationPlan(state, 1, state.heroes);
+  assert.equal(plan.size, 0);
+});
+
 test('heroes assigned to urgent defense are excluded from the shared plan', () => {
   const state = fixture();
   const excluded = new Set(['ai-b']);

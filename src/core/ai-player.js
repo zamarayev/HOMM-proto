@@ -97,6 +97,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
     let assignedDefenseTownId = null;
     let assignedDefenseMineId = null;
+    let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
@@ -141,7 +142,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         target = plannedTarget
           ? { ...plannedTarget, objectiveType: planned.targetType }
           : chooseObjective(state, h, playerId);
-        let fallbackRecruitment = null;
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,

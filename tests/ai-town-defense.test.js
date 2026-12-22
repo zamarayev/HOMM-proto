@@ -158,3 +158,20 @@ test('defense assignment respects turn-local town reservations and deterministic
   assert.equal(firstAssignment.town.id, 'a-town');
   assert.equal(secondAssignment.town.id, 'b-town');
 });
+
+
+test('a second hero may reinforce a stationed defender when projected defense materially improves', () => {
+  const map = createTileMap(7, 3, 0);
+  const town = createTown({ id: 'guarded-priority-town', owner: 1, name: 'Guarded priority town', x: 4, y: 1 });
+  const stationed = hero('stationed-defender', 1, 4, 1, 5);
+  const enemy = hero('strong-enemy', 0, 3, 1, 60);
+  enemy.movementPoints = 0;
+  const incoming = hero('incoming-defender', 1, 3, 0, 100);
+  const state = { day: 8, map, towns: [town], heroes: [enemy, stationed, incoming] };
+
+  const assignment = chooseTownDefenseAssignment(state, incoming, 1);
+
+  assert.ok(assignment);
+  assert.equal(assignment.town.id, town.id);
+  assert.ok(assignment.improvement >= 15);
+});

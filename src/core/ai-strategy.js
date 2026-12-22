@@ -81,6 +81,13 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   } else if (candidate.objectiveType === 'town' || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
+    const hasGarrison = candidate.garrison?.some(stack => stack && stack.count > 0) ?? false;
+    const hasStationedHero = (state?.heroes ?? []).some(hero =>
+      hero.owner !== playerId && hero.x === candidate.x && hero.y === candidate.y
+      && hero.army?.some(stack => stack && stack.count > 0)
+    );
+    // An undefended town is a high-value, immediately capturable strategic objective.
+    if (!hasGarrison && !hasStationedHero) value += 40;
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {

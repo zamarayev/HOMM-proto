@@ -184,6 +184,7 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
   let best = null;
   for (const target of targets) {
     const stages = targetStages(state, target, playerId);
+    // Empty towns need no coordinated assault; each hero evaluates them individually.
     if (!stages.length) continue;
     const participants = [];
     for (const hero of eligible) {
@@ -200,7 +201,9 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
       simulateAssault([hero], stages, seed).winRate
     ));
     const gain = combined.winRate - bestSolo;
-    if (!(combined.winRate >= 70 || (combined.winRate >= 50 && gain >= 20))) continue;
+    // Concentrate only when the combined force materially improves on the best solo assault.
+    // A high absolute win rate alone is not a reason to pull multiple heroes off separate objectives.
+    if (!(combined.winRate >= 50 && gain >= 20)) continue;
 
     const pathCost = participants.reduce((sum, entry) => sum + entry.pathCost, 0) / participants.length;
     const strategic = scoreStrategicObjective({

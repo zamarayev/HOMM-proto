@@ -15,10 +15,10 @@ function fixture() {
   const first = createHero({ id: 'ai-a', owner: 1, x: 1, y: 1, attack: 5, defense: 5 });
   const second = createHero({ id: 'ai-b', owner: 1, x: 1, y: 3, attack: 5, defense: 5 });
   first.movementPoints = second.movementPoints = 1500;
-  first.army = army(100);
-  second.army = army(100);
+  first.army = army(40);
+  second.army = army(40);
   const enemyTown = createTown({ id: 'enemy-town', owner: 0, name: 'Enemy', faction: 'castle', x: 5, y: 2 });
-  enemyTown.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  enemyTown.garrison[0] = createCreatureStack('spearman', 60, CREATURES.spearman.hp);
   return {
     day: 3,
     players: [
@@ -52,9 +52,26 @@ test('force concentration rejects a target without two reachable participants', 
   assert.equal(plan.size, 0);
 });
 
+test('force concentration does not pull two heroes off separate objectives when one already wins alone', () => {
+  const state = fixture();
+  state.towns[0].garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const plan = buildForceConcentrationPlan(state, 1, state.heroes);
+  assert.equal(plan.size, 0);
+});
+
 test('heroes assigned to urgent defense are excluded from the shared plan', () => {
   const state = fixture();
   const excluded = new Set(['ai-b']);
   const plan = buildForceConcentrationPlan(state, 1, state.heroes, excluded);
   assert.equal(plan.size, 0);
+});
+
+
+test('force concentration leaves empty enemy towns to individual hero objectives', () => {
+  const state = fixture();
+  const emptyTown = createTown({ id: 'empty-enemy-town', owner: 0, name: 'Empty', x: 5, y: 2 });
+  state.towns.push(emptyTown);
+  const plan = buildForceConcentrationPlan(state, 1, state.heroes);
+  assert.equal(plan.size, 2);
+  assert.ok([...plan.values()].every(value => value.targetId === 'enemy-town'));
 });

@@ -6,7 +6,9 @@ import { createBattle, createSeededRng, getSurvivingAttackerStacks, getSurviving
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
-import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { RESOURCE_IDS } from '../data/types.js';
+import { assessTownThreat } from './ai-town-defense.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
@@ -45,9 +47,28 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
   }
 
+  const recruitedTownIds = new Set();
+  const heroRecruitmentAttemptedTownIds = new Set();
   for (const h of ownHeroes) {
     const town = ownTowns.find(t => t.x === h.x && t.y === h.y);
-    if (town) recruitAtTown(town, h, player, summary);
+    if (!town || heroRecruitmentAttemptedTownIds.has(town.id)) continue;
+    heroRecruitmentAttemptedTownIds.add(town.id);
+    const before = summary.recruited.length;
+    recruitAtTown(town, h, player, summary);
+    if (summary.recruited.length > before) recruitedTownIds.add(town.id);
+  }
+
+  // Towns without a successful hero-stationed purchase can independently
+  // reinforce their garrisons when a reachable enemy presents a High/Critical threat.
+  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    if (recruitedTownIds.has(town.id)) continue;
+    const threat = assessTownThreat(state, town, playerId);
+    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
+    if (recruited) {
+      recruitedTownIds.add(town.id);
+      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
+    }
   }
 
   for (const h of ownHeroes) {
@@ -316,6 +337,110 @@ function recruitAtTown(town, hero, player, summary) {
 function creatureStrength(id) {
   const c = CREATURES[id];
   return c ? c.attack + c.defense + c.minDmg + c.maxDmg + c.speed : 0;
+}
+
+export const AI_GARRISON_NORMAL_RESERVE_RATIO = 0.2;
+export const AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO = 0.5;
+export const AI_GARRISON_MIN_DEFENSE_GAIN = 5;
+
+function getGarrisonRecruitmentBudget(town, resources, level) {
+  const priorities = FACTIONS[town.faction]?.ai?.buildingPriority ?? [];
+  const nextBuilding = priorities
+    .map(id => BUILDINGS[id])
+    .find(def => def && !town.buildings?.[def.id]
+      && isBuildingAvailableToTown(town, def.id)
+      && def.requires.every(id => town.buildings?.[id]));
+  const budget = {};
+  for (const resourceId of RESOURCE_IDS) {
+    const balance = Math.max(0, Number(resources?.[resourceId]) || 0);
+    const buildingReserve = Math.min(balance, nextBuilding?.cost?.[resourceId] ?? 0);
+    const normalReserve = Math.max(
+      Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
+      buildingReserve
+    );
+    const retained = level === 'critical'
+      ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
+      : normalReserve;
+    budget[resourceId] = Math.max(0, balance - retained);
+  }
+  return budget;
+}
+
+function getTownDefenseStages(state, town, ownerId, garrison = town.garrison) {
+  const stages = [];
+  const stationedHero = (state.heroes ?? [])
+    .filter(hero => hero.owner === ownerId && hero.x === town.x && hero.y === town.y
+      && hero.army?.some(stack => stack && stack.count > 0))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
+  if (stationedHero) {
+    stages.push({ army: stationedHero.army, options: {
+      defenderAttack: stationedHero.attack ?? 0,
+      defenderDefense: stationedHero.defense ?? 0
+    } });
+  }
+  if (garrison?.some(stack => stack && stack.count > 0)) stages.push({ army: garrison });
+  return stages;
+}
+
+function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count) {
+  const creature = CREATURES[creatureId];
+  const projectedGarrison = Array.from({ length: 7 }, (_, index) => {
+    const stack = town.garrison?.[index];
+    return stack ? { ...stack } : null;
+  });
+  const existingSlot = projectedGarrison.findIndex(stack => stack?.creatureId === creatureId);
+  const emptySlot = projectedGarrison.findIndex(stack => stack === null);
+  const slot = existingSlot >= 0 ? existingSlot : emptySlot;
+  if (slot < 0) return null;
+  if (projectedGarrison[slot]) projectedGarrison[slot].count += count;
+  else projectedGarrison[slot] = { creatureId, count, topHp: creature.hp };
+
+  let gain = 0;
+  const currentStages = getTownDefenseStages(state, town, ownerId);
+  const projectedStages = getTownDefenseStages(state, town, ownerId, projectedGarrison);
+  for (const enemyThreat of threat.threats) {
+    const enemy = state.heroes.find(hero => hero.id === enemyThreat.heroId);
+    if (!enemy) continue;
+    const seed = stableCombatSeed(state.day ?? 1, ownerId, enemy.id, town.id);
+    const options = { attackerAttack: enemy.attack ?? 0, attackerDefense: enemy.defense ?? 0, seed };
+    const before = estimateAiCombatRisk(enemy.army, currentStages, options);
+    const after = estimateAiCombatRisk(enemy.army, projectedStages, options);
+    const urgency = enemyThreat.arrivalTurns === 0 ? 3 : enemyThreat.arrivalTurns <= 1 ? 2 : 1;
+    gain += urgency * (
+      Math.max(0, before.winRate - after.winRate)
+      + Math.max(0, before.averageLossRatio - after.averageLossRatio) * 20
+    );
+  }
+
+  const unitCost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {
+    const weight = resource === 'gold' ? 1 : resource === 'wood' || resource === 'ore' ? 250 : 500;
+    return sum + weight * amount * count;
+  }, 0);
+  return { gain, efficiency: gain / Math.max(1, unitCost) };
+}
+
+function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
+  const candidates = Object.keys(town.dwellings ?? {})
+    .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
+    .sort();
+  let best = null;
+
+  for (const creatureId of candidates) {
+    const count = maxRecruitCount(town, budget, creatureId);
+    if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
+    const score = scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count);
+    if (!score || score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) continue;
+    const candidate = { creatureId, count, ...score };
+    if (!best || candidate.efficiency > best.efficiency
+      || (candidate.efficiency === best.efficiency && candidate.creatureId.localeCompare(best.creatureId) < 0)) {
+      best = candidate;
+    }
+  }
+
+  if (!best) return null;
+  const result = recruitCreature(town, null, player, best.creatureId, best.count);
+  return result.ok ? result : null;
 }
 
 function stableCombatSeed(day, playerId, heroId, targetId) {

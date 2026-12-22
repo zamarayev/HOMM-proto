@@ -1085,3 +1085,13 @@
 - Recorded the observed remote branch inventory and the absence of open PRs in the handoff. The branch search may be incomplete; no branch was deleted and no branch was force-updated.
 - No gameplay code, save format, map/movement/combat behavior, Vercel configuration, merge or deployment changed.
 - **Next:** review the documentation PR; then establish `develop` and `sandbox` from verified refs and perform a commit-by-commit branch cleanup audit. Destructive branch deletion requires a separate owner-approved step.
+
+
+## Project governance branch transition (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — PR #25 merged to `main` after owner approval; squash commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+- PR-head GitHub Actions on `01f05556eff6c4547494d24dc4a45b2616947949`: Quality Checks, P0.1, P0.2 and P0.3 all succeeded.
+- Created permanent `develop` and `sandbox` branches from the verified `main` commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`; compare confirms both are identical to `main` (0 ahead / 0 behind).
+- Vercel Production deployment for the merged commit is `READY`: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`; canonical alias remains https://homm-proto.vercel.app.
+- No legacy branches deleted. A first ahead/behind audit identified multiple branches with unique commits; inspect and classify before any cleanup.
+- **Next:** audit legacy branches, preserve unique work, and request owner approval before deleting any specific branch.

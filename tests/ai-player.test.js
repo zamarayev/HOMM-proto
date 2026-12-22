@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
+import { assessTownThreat } from '../src/core/ai-town-defense.js';
+import { findPath } from '../src/core/pathfinding.js';
+import { getAdventureBlockers } from '../src/core/adventure.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
@@ -790,6 +793,39 @@ test('AI hero reinforces a reachable threatened town instead of pursuing a routi
   assert.ok(defender.x > 1, 'the hero should advance toward the threatened town');
   assert.equal(defender.y, state.towns[0].y);
   assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), true);
+});
+
+test('AI pursues a nearby mine instead of reacting to a town threat two turns away', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
+  const town = state.towns[0];
+  town.x = 7;
+  town.y = 4;
+  defender.x = 5;
+  defender.y = 3;
+  defender.movementPoints = 1500;
+  defender.movementMax = 1500;
+
+  const distantEnemy = createHero({
+    id: 'two-turn-enemy', owner: 0, name: 'Distant enemy', x: 4, y: 4,
+    attack: 2, defense: 2, movementPoints: 0, movementMax: 300
+  });
+  const enemyPath = findPath(state.map, { x: distantEnemy.x, y: distantEnemy.y }, town, getAdventureBlockers(state, distantEnemy));
+  distantEnemy.movementMax = Math.ceil(enemyPath.total / 2);
+  distantEnemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  state.heroes.push(distantEnemy);
+  const mine = {
+    type: 'mine', id: 'nearby-ore-mine', x: 5, y: 2,
+    resource: 'ore', owner: null, dailyIncome: 1
+  };
+  state.map.objects.push(mine);
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'high');
+  assert.equal(mine.owner, 1);
+  assert.ok(result.captured > 0);
 });
 
 test('AI hero already defending a critical town does not abandon it for an economic objective', () => {

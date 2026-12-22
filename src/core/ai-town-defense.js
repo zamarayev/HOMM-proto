@@ -163,7 +163,11 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
       : 1500;
     const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
-    const relevantThreats = threat.threats.filter(item => arrivalTurns <= item.arrivalTurns);
+    // Do not pull an offensive hero away for a distant forecast. A town-defense
+    // assignment is actionable only when the enemy can arrive this turn or next.
+    const relevantThreats = threat.threats.filter(item =>
+      item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns
+    );
     if (!relevantThreats.length) continue;
 
     const currentDefense = getTownDefenseStages(state, town, ownerId);

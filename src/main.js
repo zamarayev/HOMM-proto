@@ -299,7 +299,8 @@ const combatView = new CombatView(combatEl, {
     if (activeAiEncounter) {
       const encounter = activeAiEncounter;
       activeAiEncounter = null;
-      save(state);
+      // The AI turn is still in progress. Persist only after endDayCycleAnimated
+      // has completed the full player cycle and returned control to player 0.
       machine.transition(MODES.ADVENTURE_MAP);
       if (encounter.kind === 'town_defense') {
         say(outcome.winner === 'defender'
@@ -1037,9 +1038,9 @@ $('end').onclick = async () => {
         260
       );
       return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
-    });
+    }, save);
     const c = calendar(state.day);
-    save(state); hud();
+    hud();
     if (pending) {
       const currentHero = hero();
       if (currentHero) setPending(planMove(state, currentHero, pending.target.x, pending.target.y));
@@ -1062,7 +1063,7 @@ $('end').onclick = async () => {
       : `День ${c.dayOfWeek}. Ходы восстановлены.`) + aiText + incText);
   } catch (error) {
     console.error('AI day cycle failed', error);
-    say('Не удалось завершить ход ИИ. Состояние сохранено для диагностики.');
+    say('Ход ИИ прерван. Последнее сохранение не изменено; повторите завершение хода после проверки.');
   } finally {
     processingDay = false;
     view.requestFrame();

@@ -1140,3 +1140,13 @@ This summary supersedes older status notes below when they conflict. Detailed pa
 - The AI currently records the recruitment in its summary even when the transfer does not occur. This is accurate as a recruitment event; the stack remains available in the town garrison. No retry, alternate army composition, or recruitment-policy change is justified without an owner decision.
 - Added a regression covering a seven-slot mixed army and verifying that the newly recruited stack remains in the garrison with dwelling stock consumed.
 - No AI strategy, resource policy, army composition, save schema, SAVE_VERSION = 4, combat, map, movement, UI, or deployment behavior changed. No merge or Production deployment.
+
+
+## Package P0.3C — AI turn save boundary
+
+- Status: implementation and regression coverage prepared on `fix/p0-3c-ai-turn-save-boundary`, based on `develop` HEAD `8b96c2df509db46b0ea4790a78d6ca65c15308ee`.
+- Removed the intermediate save from the AI tactical battle completion handler. A battle result is applied to in-memory state and the AI generator resumes, but persistence is deferred until `endDayCycleAnimated()` completes the full player cycle and the normal end-of-cycle save runs with control returned to player 0.
+- Corrected the failure message: an interrupted AI cycle does not claim that the partially mutated in-memory state was saved. The last completed save remains the recovery point.
+- Added a regression for an AI callback that mutates in-memory state and then throws: the cycle must reject without calling `endTurn` or advancing the day/player. Persistence remains the caller's responsibility and must happen only after successful completion.
+- No save schema or `SAVE_VERSION = 4`, turn order, AI strategy, combat rules, map, movement, or resource semantics changed.
+- Browser interruption/reload verification remains pending; CI must pass before review. No merge or Production deployment.

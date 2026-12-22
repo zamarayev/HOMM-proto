@@ -86,7 +86,7 @@ test('reachable but not imminent enemy is classified as watch rather than emerge
   const town = createTown({ id: 'distant-town', owner: 1, name: 'Distant town', x: 7, y: 0 });
   const enemy = hero('enemy-distant', 0, 0, 0, 100);
   enemy.movementPoints = 0;
-  enemy.movementMax = 200;
+  enemy.movementMax = 300;
   const state = { day: 4, map, towns: [town], heroes: [enemy] };
 
   const result = assessTownThreat(state, town, 1);

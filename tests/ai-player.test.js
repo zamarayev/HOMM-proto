@@ -585,3 +585,55 @@ test('AI objective selection still permits the selected occupied object as its e
   const target = chooseObjective(state, hero, 1);
   assert.equal(target.id, 'goal-resource');
 });
+
+
+test('AI prioritizes resource piles that satisfy the next faction building deficit', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
+  state.players[1].resources.wood = 0;
+  state.map.objects.push(
+    { type: 'resource', id: 'needed-wood', x: 3, y: 2, resource: 'wood', amount: 5 },
+    { type: 'resource', id: 'unneeded-gems', x: 2, y: 2, resource: 'gems', amount: 8 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'needed-wood');
+});
+
+test('AI values mine income and resource demand when selecting between mines', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns[0].buildings.town_hall = true;
+  state.players[1].resources.wood = 0;
+  state.map.objects.push(
+    { type: 'mine', id: 'needed-wood-mine', x: 3, y: 2, resource: 'wood', owner: null, dailyIncome: 2 },
+    { type: 'mine', id: 'gold-mine', x: 2, y: 2, resource: 'gold', owner: null, dailyIncome: 2 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'needed-wood-mine',
+    'the mine producing a currently demanded resource should rank higher at equal income');
+});
+
+test('AI values towns by their actual daily gold income', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.towns.push(
+    createTown({ id: 'low-income-town', owner: 0, name: 'Low income', x: 2, y: 2,
+      buildings: { village_hall: true } }),
+    createTown({ id: 'high-income-town', owner: 0, name: 'High income', x: 3, y: 2,
+      buildings: { capitol: true } })
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'high-income-town');
+});
+
+test('AI objective scoring remains deterministic when strategic scores tie', () => {
+  const state = fixture();
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push(
+    { type: 'resource', id: 'a-resource', x: 3, y: 2, resource: 'gold', amount: 100 },
+    { type: 'resource', id: 'z-resource', x: 3, y: 2, resource: 'gold', amount: 100 }
+  );
+  assert.equal(chooseObjective(state, state.heroes[1], 1).id, 'a-resource');
+});

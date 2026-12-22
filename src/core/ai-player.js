@@ -8,7 +8,7 @@ import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
-import { assessTownThreat, chooseTownDefenseAssignment } from './ai-town-defense.js';
+import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
@@ -96,6 +96,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       };
     } else {
       target = chooseObjective(state, h, playerId);
+      if (!target) {
+        const fallback = chooseTownDefenseFallback(
+          state, h, playerId, assignedDefenseTownIds
+        );
+        if (fallback) {
+          assignedDefenseTownIds.add(String(fallback.town.id));
+          target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+        }
+      }
     }
     if (!target) continue;
     const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));

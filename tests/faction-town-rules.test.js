@@ -12,8 +12,8 @@ const player = () => ({ resources: resources() });
 test('common buildings remain available regardless of town faction', () => {
   const castle = createTown({ id: 'castle', name: 'Castle', faction: 'castle' });
   const duskhold = createTown({ id: 'duskhold', name: 'Duskhold', faction: 'duskhold' });
-  assert.equal(canBuild(castle, resources(), 'town_hall').ok, true);
-  assert.equal(canBuild(duskhold, resources(), 'town_hall').ok, true);
+  assert.equal(canBuild(castle, resources(), 'village_hall').ok, true);
+  assert.equal(canBuild(duskhold, resources(), 'village_hall').ok, true);
 });
 
 test('dwelling faction is derived from its creature and cannot be built in another faction town', () => {

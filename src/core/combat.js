@@ -691,7 +691,7 @@ export function createSeededRng(seed) {
 /**
  * Оценка вероятности победы атакующего (0..100%) по N прогонам runToEnd.
  */
-export function estimateWinChance(heroArmy, enemyArmy, options = {}, runs = 100) {
+export function estimateWinChance(heroArmy, enemyArmy, options = {}, runs = 20) {
   let wins = 0;
   for (let i = 0; i < runs; i++) {
     const b = createBattle(heroArmy, enemyArmy, createSeededRng(1000 + i * 7919), options);

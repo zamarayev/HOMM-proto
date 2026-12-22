@@ -12,6 +12,7 @@ import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallbac
 import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
+import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 
 /**
  * Runs one bounded AI player turn.
@@ -74,6 +75,19 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
   const assignedDefenseTownIds = new Set();
   const assignedDefenseMineIds = new Set();
+  // Build one offensive concentration plan before movement. Any hero that can
+  // cover an urgent town or mine defense is excluded; defense always wins.
+  const defenseEligibleHeroIds = new Set();
+  for (const candidate of ownHeroes) {
+    if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
+    if (chooseTownDefenseAssignment(state, candidate, playerId)
+      || chooseMineDefenseAssignment(state, candidate, playerId)) {
+      defenseEligibleHeroIds.add(String(candidate.id));
+    }
+  }
+  const forceConcentrationPlan = buildForceConcentrationPlan(
+    state, playerId, ownHeroes, defenseEligibleHeroIds
+  );
   for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
     const h = ownHeroes[heroIndex];
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
@@ -115,7 +129,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         assignedDefenseMineIds.add(assignedDefenseMineId);
         target = { ...mineAssignment.mine, objectiveType: 'mine_defense', mineDefenseAssignment: mineAssignment };
       } else {
-        target = chooseObjective(state, h, playerId);
+        const planned = forceConcentrationPlan.get(String(h.id));
+        const plannedTarget = planned?.targetType === 'town'
+          ? state.towns.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
+          : planned?.targetType === 'hero'
+            ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
+            : null;
+        target = plannedTarget
+          ? { ...plannedTarget, objectiveType: planned.targetType }
+          : chooseObjective(state, h, playerId);
         if (!target) {
           const fallback = chooseTownDefenseFallback(
             state, h, playerId, assignedDefenseTownIds

@@ -4,11 +4,31 @@
 - GitHub: `zamarayev/HOMM-proto`
 - Production: https://homm-proto.vercel.app/
 - Production branch: `main`
-- Current known published feature: P0-B6 faction-aware town UI.
-- Latest known docs/progress content includes the P0-B6 publication record; verify current `main` HEAD before starting work.
+- Latest known published gameplay package: P0.6.6, PR #22.
+- Current Production deployment: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`, state `READY`, commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
 
-## Current task
-Branch transition completed; next task is a safe audit of legacy branches before any cleanup.
+## Verified refs — 2026-12-22
+- `main`: `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+- `develop`: `7e52426ef9573f10fd42ad4686961854b8bdd315`.
+- `sandbox`: 3 documentation-only commits ahead of `develop`; no gameplay code in that delta.
+- `fix/develop-ci-coverage`: 2 commits ahead and 1 behind `develop`; it contains differences in the CI workflow and branch audit document. Preserve pending explicit review; do not delete automatically.
+- PR #27 (`docs: synchronize project status and handoff`) is currently open and targets `develop`; it is the documentation-only synchronization described in this handoff.
+- `develop` is 17 commits ahead of `main`, with no unique commits on `main`. The compared file changes are documentation and CI workflow only.
+
+## Current task and next steps
+- Documentation status synchronization is open as PR #27 from `docs/sync-project-status-2026-12-22` into `develop`; no merge has been performed.
+- No gameplay package is currently approved or in progress.
+- P0-B3–B6 implementation and regression coverage are included in PR #24; P0-B6 owner visual acceptance is explicitly recorded. Do not infer that every P0-B7 mixed-faction scenario is already tested.
+- P0-B7 is a candidate test package. Define its exact matrix and obtain owner approval before implementation.
+- P0-B8 / a third full faction remains undecided.
+- Bridge / shorewalk C5/C5.1 visual results remain unaccepted. Do not treat geometry tests or a successful deployment as visual acceptance.
+
+## Published gameplay lineage
+- PR #20 merged P0.1–P0.6 release chain to `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
+- PR #21 merged P0.6.5 at `7dcb5a5953405e71bd8db3156422e66101c09bed`; owner browser acceptance confirmed player control in both hero defense and town-garrison defense.
+- PR #22 merged P0.6.6 at `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; owner confirmed manual control in both defender-side battles.
+- PR #24 merged P0-B3–B6 faction implementation and regression coverage; P0-B6 town UI was visually accepted by the owner.
+- PR #26 merged the develop CI correction. Latest known Quality Checks run on `develop`: `51033474006`, success.
 
 ## Confirmed branch policy
 - `main` = Production; Vercel Production tracks it.
@@ -16,25 +36,17 @@ Branch transition completed; next task is a safe audit of legacy branches before
 - `sandbox` = isolated experiments.
 - `feature/*`, `fix/*`, `docs/*` = temporary branches.
 - No separate `prod` branch.
+- Work from `develop` on a short-lived branch and use a reviewed PR back to `develop`.
+- Merge, Production deployment, force-push, and branch deletion require explicit owner approval.
 
-## Branch inventory observed during this session
-The GitHub branch search returned these 30 names (inventory may be incomplete if the API search is paginated or filtered):
-`assets-import`, `audit/p0-3-player-ownership`, `audit/p0-baseline-validation`, `chore/vercel-deploy-control`, `cp-a1`, `cp-a2`, `docs/p0-b2-faction-architecture`, `docs/project-development-spec`, `docs/sync-cp-progress-main-2026-12-22`, `feature/p0-3-ai-opponent`, `feature/p0-3b-ai-faction-visible-turns`, `feature/p0-b3-faction-registry`, `feature/p0-b3-faction-registry-current`, `feature/p0-b4-town-faction-rules`, `feature/p0-b5-ai-faction-priorities`, `feature/p0-b6-town-ui-faction-rules`, `feature/package-3-3c7-1-bridge-junctions`, `feature/package-3-3c7-2-road-width-turns`, `feature/package-3-3c7-3-production-road-renderer`, `feature/package-3-4-water-shoreline-polish`, `fix/p0-1-army-stack-hp`, `fix/p0-2-end-day-cycle-guard`, `fix/p0-3b3-player-hero-and-town-capture`, `fix/p0-6-5-hero-town-lifecycle`, `fix/p0-6-6-defender-ai-turn`, `fix-assetmap`, `fix-paths`, `main`, `release/2026-12-21-mainline`, `test/chatgpt-connector-2026-12-20`.
-- No open PRs were returned by the repository PR search at the time of this check.
-- Do not delete any listed branch solely because it looks old. Compare its commits with `main`/`develop`, inspect unique commits and check whether it contains unmerged user work first.
-- The branch search endpoint did not provide a reliable complete inventory beyond the returned page; re-run inventory through GitHub/Codespaces before destructive cleanup.
+## Workspace state
+- Latest Codespaces path previously observed: `/workspaces/HOMM-proto`.
+- Current local/Codespaces uncommitted state is UNKNOWN; no current `git status` was available in this audit. Verify before any implementation work.
 
-## Branch transition completed (2026-12-22)
-- PR #25 merged by squash; merge commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
-- GitHub Actions on PR head `01f05556eff6c4547494d24dc4a45b2616947949`: Quality Checks, P0.1, P0.2 and P0.3 all SUCCESS.
-- Created `develop` and `sandbox` from `main` at `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
-- Verified both branches are identical to `main` at creation (0 ahead / 0 behind).
-- Vercel Production deployment for the merge commit is READY: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`; canonical alias remains https://homm-proto.vercel.app.
-
-## Immediate next actions
-1. Audit all legacy remote branches by ahead/behind comparison and inspect unique commits.
-2. Classify each as keep, preserve/review, or safe-to-delete; do not delete anything until the owner approves the specific cleanup set.
-3. Use `develop` for subsequent feature work and keep short-lived branches to one per task.
-
-## Constraints
-Do not delete legacy branches, force-push, change Vercel settings or deploy without explicit owner approval. Keep `SAVE_VERSION = 4` and protected map/movement/combat contracts unchanged.
+## Protected project constraints
+- Preserve `SAVE_VERSION = 4` and existing save compatibility.
+- Do not rewrite the app from scratch.
+- Keep map/grid/geometry, terrain, roads/bridges/shoreline, pathfinding, movement costs, collisions and established combat semantics unchanged unless a separately approved task requires a targeted change.
+- No backend, cloud sync, auth, payments or network game services in the current scope.
+- Keep RU/UK/EN localization supported.
+- Do not claim tests or visual checks that were not actually run. Node/mock tests do not establish browser/mobile visual acceptance.

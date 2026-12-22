@@ -121,6 +121,33 @@ function simulateAssault(heroes, stages, seed) {
 }
 
 /**
+ * Evaluates a concrete enemy target using the same bounded sequential-force
+ * projection as the shared offensive planner. This is read-only.
+ * @param {any} state
+ * @param {number} playerId
+ * @param {any[]} heroes
+ * @param {any} target
+ */
+export function evaluateForceConcentration(state, playerId, heroes, target) {
+  const participants = (heroes ?? [])
+    .filter(hero => String(hero.owner) === String(playerId) && hero.movementPoints >= 0 && armyAlive(hero.army))
+    .sort((a, b) => {
+      const strength = hero => (hero.army ?? []).reduce((sum, stack) => {
+        const creature = stack && CREATURES[stack.creatureId];
+        return sum + (creature ? stack.count * (creature.attack + creature.defense + creature.minDmg + creature.maxDmg) : 0);
+      }, 0);
+      return strength(b) - strength(a) || String(a.id).localeCompare(String(b.id));
+    });
+  if (participants.length < 2) return null;
+  const stages = targetStages(state, target, playerId);
+  if (!stages.length) return null;
+  const seed = stableSeed(state.day, playerId, target.id, 0);
+  const combined = simulateAssault(participants, stages, seed);
+  const bestSolo = Math.max(...participants.map(hero => simulateAssault([hero], stages, seed).winRate));
+  return { combined, bestSolo, gain: combined.winRate - bestSolo };
+}
+
+/**
  * Builds one shared offensive target for this AI turn, or returns an empty map.
  * Heroes with defensive obligations are excluded by the caller.
  * @param {any} state

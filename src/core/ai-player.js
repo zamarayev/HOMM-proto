@@ -13,6 +13,7 @@ import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
+import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 
 /**
  * Runs one bounded AI player turn.
@@ -51,10 +52,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
   const recruitedTownIds = new Set();
   const heroRecruitmentAttemptedTownIds = new Set();
+  const heroRecruitmentAttemptedHeroIds = new Set();
   for (const h of ownHeroes) {
     const town = ownTowns.find(t => t.x === h.x && t.y === h.y);
     if (!town || heroRecruitmentAttemptedTownIds.has(town.id)) continue;
     heroRecruitmentAttemptedTownIds.add(town.id);
+    heroRecruitmentAttemptedHeroIds.add(String(h.id));
     const before = summary.recruited.length;
     recruitAtTown(town, h, player, summary);
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
@@ -94,6 +97,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
     let assignedDefenseTownId = null;
     let assignedDefenseMineId = null;
+    let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
@@ -139,13 +143,32 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           ? { ...plannedTarget, objectiveType: planned.targetType }
           : chooseObjective(state, h, playerId);
         if (!target) {
-          const fallback = chooseTownDefenseFallback(
-            state, h, playerId, assignedDefenseTownIds
-          );
-          if (fallback) {
-            assignedDefenseTownId = String(fallback.town.id);
-            assignedDefenseTownIds.add(assignedDefenseTownId);
-            target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+          const excludedReceivers = new Set([
+            ...defenseEligibleHeroIds,
+            ...forceConcentrationPlan.keys()
+          ]);
+          const regroup = chooseRegroupAssignment(state, h, playerId, excludedReceivers);
+          if (regroup) {
+            target = {
+              id: 'regroup:' + String(regroup.hero.id),
+              x: regroup.hero.x, y: regroup.hero.y,
+              objectiveType: 'regroup', regroupAssignment: regroup
+            };
+          } else {
+            fallbackRecruitment = chooseRecruitmentFallback(state, h, playerId, player);
+            if (fallbackRecruitment) {
+              target = { ...fallbackRecruitment.town, objectiveType: 'recruitment_fallback' };
+            }
+          }
+          if (!target) {
+            const fallback = chooseTownDefenseFallback(
+              state, h, playerId, assignedDefenseTownIds
+            );
+            if (fallback) {
+              assignedDefenseTownId = String(fallback.town.id);
+              assignedDefenseTownIds.add(assignedDefenseTownId);
+              target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
+            }
           }
         }
       }
@@ -330,8 +353,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           if (outcome.winner !== 'attacker') break;
         }
       }
-      const capturedTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
-      if (capturedTown) recruitAtTown(capturedTown, h, player, summary);
+      const reachedOwnTown = state.towns.find(t => t.x === h.x && t.y === h.y && t.owner === playerId);
+      if (reachedOwnTown && !heroRecruitmentAttemptedHeroIds.has(String(h.id))) {
+        if (fallbackRecruitment) {
+          if (String(fallbackRecruitment.town.id) === String(reachedOwnTown.id)) {
+            heroRecruitmentAttemptedHeroIds.add(String(h.id));
+            recruitFallbackAtTown(reachedOwnTown, h, player, fallbackRecruitment, summary);
+          }
+        } else {
+          heroRecruitmentAttemptedHeroIds.add(String(h.id));
+          recruitAtTown(reachedOwnTown, h, player, summary);
+        }
+      }
       if (h.movementPoints <= 0) break;
     }
 

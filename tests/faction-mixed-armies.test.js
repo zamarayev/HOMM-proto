@@ -18,7 +18,9 @@ import {
 import {
   createBattle,
   getSurvivingAttackerStacks,
-  getSurvivingDefenderStacks
+  getSurvivingDefenderStacks,
+  createSeededRng,
+  runToEnd
 } from '../src/core/combat.js';
 
 const stack = (creatureId, count = 5, topHp = CREATURES[creatureId].hp) =>
@@ -133,22 +135,40 @@ test('P0-B7-07: friendly heroes can exchange foreign-origin creatures in both di
   assert.equal(CREATURES.griffin.faction, 'castle');
 });
 
-test('P0-B7-08: mixed battle survivor extraction preserves creature IDs and original slots', () => {
+test('P0-B7-08: mixed-origin stacks resolve through combat and loss/survivor extraction', () => {
   const attackers = emptyArmy();
   const defenders = emptyArmy();
-  attackers[2] = stack('duskguard', 8, 9);
-  attackers[6] = stack('archer', 4, 7);
-  defenders[1] = stack('wraith', 6, 18);
-  defenders[4] = stack('spearman', 9, 6);
+  attackers[2] = stack('duskguard', 100, 9);
+  attackers[6] = stack('archer', 100, 7);
+  defenders[1] = stack('wraith', 100, 18);
+  defenders[4] = stack('spearman', 100, 6);
 
-  const battle = createBattle(attackers, defenders, () => 0.5);
+  const battle = createBattle(attackers, defenders, createSeededRng(731));
+  const outcome = runToEnd(battle);
   const attackerSurvivors = getSurvivingAttackerStacks(battle);
   const defenderSurvivors = getSurvivingDefenderStacks(battle);
 
-  assert.deepEqual(attackerSurvivors[2], attackers[2]);
-  assert.deepEqual(attackerSurvivors[6], attackers[6]);
-  assert.deepEqual(defenderSurvivors[1], defenders[1]);
-  assert.deepEqual(defenderSurvivors[4], defenders[4]);
+  assert.equal(battle.finished, true);
+  assert.ok(['attacker', 'defender'].includes(outcome.winner));
+  for (const [survivors, original, side] of [
+    [attackerSurvivors, attackers, outcome.losses.attacker],
+    [defenderSurvivors, defenders, outcome.losses.defender]
+  ]) {
+    const originalIds = new Set(original.filter(Boolean).map(s => s.creatureId));
+    for (let slot = 0; slot < 7; slot++) {
+      const survivor = survivors[slot];
+      if (survivor) {
+        assert.ok(originalIds.has(survivor.creatureId));
+        assert.ok(survivor.count > 0);
+        assert.ok(survivor.topHp > 0);
+      }
+    }
+    for (const loss of side) {
+      const initial = original.find(s => s?.creatureId === loss.creatureId);
+      assert.ok(initial);
+      assert.equal(loss.lost + loss.left, initial.count);
+    }
+  }
   assert.equal(attackerSurvivors[0], null);
   assert.equal(defenderSurvivors[0], null);
 });

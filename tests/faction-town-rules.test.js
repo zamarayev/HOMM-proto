@@ -62,3 +62,37 @@ test('unknown town faction cannot recruit through an implicit fallback', () => {
   });
   assert.equal(canRecruit(town, null, resources(), 'spearman', 1).ok, false);
 });
+
+
+test('town UI building roster includes shared structures and only native faction dwellings', async () => {
+  const { isBuildingAvailableToTown } = await import('../src/core/town.js');
+  const castle = createTown({ id: 'castle', name: 'Castle', faction: 'castle' });
+  const duskhold = createTown({ id: 'duskhold', name: 'Duskhold', faction: 'duskhold' });
+  for (const id of ['village_hall', 'fort', 'citadel']) {
+    assert.equal(isBuildingAvailableToTown(castle, id), true, id);
+    assert.equal(isBuildingAvailableToTown(duskhold, id), true, id);
+  }
+  for (const id of ['dwelling_spearman', 'dwelling_archer', 'dwelling_griffin', 'dwelling_swordsman']) {
+    assert.equal(isBuildingAvailableToTown(castle, id), true, id);
+    assert.equal(isBuildingAvailableToTown(duskhold, id), false, id);
+  }
+  for (const id of ['dwelling_duskguard', 'dwelling_shadebow', 'dwelling_wraith', 'dwelling_nightstalker']) {
+    assert.equal(isBuildingAvailableToTown(duskhold, id), true, id);
+    assert.equal(isBuildingAvailableToTown(castle, id), false, id);
+  }
+});
+
+test('town UI recruitment roster excludes stale foreign dwelling stock without restricting mixed garrisons', async () => {
+  const { getTownRecruitableCreatureIds } = await import('../src/core/town.js');
+  const castle = createTown({
+    id: 'castle', name: 'Castle', faction: 'castle',
+    dwellings: { spearman: 5, duskguard: 7, nightstalker: 1 }
+  });
+  const duskhold = createTown({
+    id: 'duskhold', name: 'Duskhold', faction: 'duskhold',
+    dwellings: { duskguard: 5, spearman: 7, archer: 1 }
+  });
+  assert.deepEqual(getTownRecruitableCreatureIds(castle), ['spearman']);
+  assert.deepEqual(getTownRecruitableCreatureIds(duskhold), ['duskguard']);
+  assert.deepEqual(getTownRecruitableCreatureIds(createTown({ id: 'unknown', name: 'Unknown', faction: 'unknown' })), []);
+});

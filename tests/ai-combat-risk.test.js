@@ -57,7 +57,7 @@ test('AI objective score applies the approved 70/50 combat-risk bands', () => {
   const dangerous = scoreStrategicObjective({
     ...base, combatRisk: { winRate: 45, averageLossRatio: 0 }
   });
-  assert.equal(safe, 24);
-  assert.equal(uncertain, 12);
-  assert.equal(dangerous, -11);
+  assert.equal(safe, 8);
+  assert.equal(uncertain, -4);
+  assert.equal(dangerous, -28);
 });

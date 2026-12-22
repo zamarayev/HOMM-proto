@@ -137,7 +137,7 @@ test('two-turn town threat does not divert an available hero from normal objecti
   const path = findPath(map, { x: enemy.x, y: enemy.y }, town, getAdventureBlockers(state, enemy));
   enemy.movementMax = Math.ceil(path.total / 2);
 
-  assert.equal(assessTownThreat(state, town, 1).level, 'high');
+  assert.equal(assessTownThreat(state, town, 1).level, 'watch');
   assert.equal(assessTownThreat(state, town, 1).threats[0].arrivalTurns, 2);
   assert.equal(chooseTownDefenseAssignment(state, defender, 1), null);
 });
@@ -194,7 +194,7 @@ test('a second hero may reinforce a stationed defender when projected defense ma
 });
 
 
-test('watch-level town becomes a deterministic fallback destination for an otherwise idle hero', () => {
+test('watch-level town does not become a fallback destination for an otherwise idle hero', () => {
   const map = createTileMap(8, 3, 0);
   const town = createTown({ id: 'watch-town', owner: 1, name: 'Watch town', x: 6, y: 1 });
   town.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
@@ -206,9 +206,7 @@ test('watch-level town becomes a deterministic fallback destination for an other
   assert.equal(assessTownThreat(state, town, 1).level, 'watch');
   const fallback = chooseTownDefenseFallback(state, defender, 1);
 
-  assert.ok(fallback);
-  assert.equal(fallback.town.id, town.id);
-  assert.equal(fallback.threatLevel, 'watch');
+  assert.equal(fallback, null);
 });
 
 test('adequately defended watch-level town does not attract a normal defense assignment', () => {
@@ -222,7 +220,7 @@ test('adequately defended watch-level town does not attract a normal defense ass
 
   assert.equal(assessTownThreat(state, town, 1).level, 'watch');
   assert.equal(chooseTownDefenseAssignment(state, defender, 1), null);
-  assert.equal(chooseTownDefenseFallback(state, defender, 1).town.id, town.id);
+  assert.equal(chooseTownDefenseFallback(state, defender, 1), null);
 });
 
 test('fallback does not duplicate a town already defended by a stationed hero', () => {

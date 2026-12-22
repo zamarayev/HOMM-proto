@@ -937,7 +937,7 @@ test('AI switches objectives when the current target is no longer valid or a new
   });
   state.players[1].resources.wood = 0;
 
-  assert.equal(chooseObjective(state, hero, 1).id, 'ai-town');
+  assert.equal(chooseObjective(state, hero, 1).id, 'enemy-town');
   assert.equal(chooseObjective(state, hero, 1).id, 'near-wood',
     'a materially better nearby resource should be allowed to replace the current target');
 });

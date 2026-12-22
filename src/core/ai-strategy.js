@@ -2,6 +2,28 @@
 import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
+import { assessTownThreat } from './ai-town-defense.js';
+
+const HERO_THREAT_BONUS = Object.freeze({ watch: 6, high: 14, critical: 20 });
+
+/** Build one bounded turn-local bonus per enemy hero, assessing each owned town once. */
+export function getEnemyHeroThreatBonuses(state, playerId) {
+  const bonuses = new Map();
+  const towns = (state?.towns ?? []).filter(town => town.owner === playerId)
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  for (const town of towns) {
+    const assessment = assessTownThreat(state, town, playerId);
+    for (const threat of assessment.threats) {
+      let bonus = HERO_THREAT_BONUS[assessment.level] ?? 0;
+      if (threat.arrivalTurns === 0) bonus += 4;
+      else if (threat.arrivalTurns === 1) bonus += 2;
+      if (threat.attackWinRate >= 70) bonus += 2;
+      const id = String(threat.heroId);
+      bonuses.set(id, Math.max(bonuses.get(id) ?? 0, Math.min(26, bonus)));
+    }
+  }
+  return bonuses;
+}
 
 /**
  * Finds the next faction-priority building not yet constructed and returns its
@@ -30,13 +52,11 @@ export function getAiResourceDemand(state, playerId) {
 }
 
 /**
- * Deterministic economic objective score. Values are deliberately transparent:
- * town capture has the strongest baseline, mines are long-term income, and
- * resource piles are scaled by the next real faction-priority building demand.
- * Path cost is expressed in road-cost tile units; no game movement rules change.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null}} input
+ * Deterministic strategic objective score. Enemy heroes gain a bounded bonus
+ * only when the shared town-threat model identifies them as credible threats.
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null,heroThreatBonus?:number}} input
  */
-export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null }) {
+export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0 }) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
   const demand = getAiResourceDemand(state, playerId);
   const player = state?.players?.find((entry, index) => (entry.id ?? index) === playerId);
@@ -63,9 +83,8 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
   } else if (candidate.objectiveType === 'hero') {
-    value = 8;
+    value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    // Neutral guards are low-value fallback objectives; no reward is assumed.
     value = 12;
   }
 
@@ -75,6 +94,5 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     else if (combatRisk.winRate < 70) combatPenalty = 12;
     combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10;
   }
-
   return value - distanceCost - combatPenalty;
 }

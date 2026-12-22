@@ -5,6 +5,7 @@ import { applyBattleResult, applyHeroBattleResult, applyTownBattleResult, getAdv
 import { createBattle, createSeededRng, getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from './combat.js';
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
+import { FACTIONS } from '../data/factions.js';
 import { buildStructure, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 
 /**
@@ -27,13 +28,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
 
-  // Economic growth is deliberately conservative: one affordable hall upgrade per town/turn.
+  // Each faction supplies preferences; shared town rules remain the authority
+  // on whether a candidate is legal, affordable and constructible.
   for (const town of ownTowns) {
-    const buildPlan = town.faction === 'duskhold'
-      ? ['town_hall', 'city_hall', 'capitol', 'fort', 'citadel', 'dwelling_duskguard', 'dwelling_shadebow', 'dwelling_wraith', 'dwelling_nightstalker']
-      : ['town_hall', 'city_hall', 'capitol'];
-    for (const id of buildPlan) {
-      if (!BUILDINGS[id] || town.buildings?.[id]) continue;
+    const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
+    if (!Array.isArray(priorities)) continue;
+    for (const id of priorities) {
+      if (typeof id !== 'string' || !BUILDINGS[id] || town.buildings?.[id]) continue;
       const result = buildStructure(town, player, id);
       if (result.ok) {
         summary.built.push(town.id + ':' + id);

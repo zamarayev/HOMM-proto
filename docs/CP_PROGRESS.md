@@ -1106,3 +1106,12 @@
 - `release/2026-12-21-mainline` retains 121 unique commits and a broad historical integration snapshot; preserve pending archival/review.
 - No branches deleted, merged, or force-updated. No deployment or Vercel settings changed.
 - **Next:** obtain owner approval for the exact 10-branch preliminary deletion set; then perform file-equivalence review of the 20 remaining branches.
+
+
+## Expanded legacy branch cleanup review (2026-12-22)
+
+- Reviewed closed PR lineage and selected branch-tip file/export comparisons for the 20 unique-history branches.
+- Identified 14 additional strong deletion candidates whose work is represented in current `main` or superseded by it; detailed evidence is in `docs/BRANCH_AUDIT_2026-12-22.md`.
+- Six branches remain preservation candidates pending archival/content review: two audit branches, two specification/contract branches, the older P0-B3 registry branch, and the connector test-note branch.
+- Owner approved deletion of the original 10 zero-ahead branches, but the connected GitHub toolset exposes no branch-delete operation. No branch was deleted. Do not simulate deletion with ref updates.
+- **Next:** perform approved deletion in GitHub UI/CLI with repository write/admin access, then verify the remote inventory.

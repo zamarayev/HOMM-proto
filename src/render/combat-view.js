@@ -471,7 +471,7 @@ export class CombatView {
       if (!this.battle || this.battle.finished) return;
       const cur = getActiveUnit(this.battle);
       if (!cur) return;
-      if (cur.side === 'attacker' && !this.autoMode) {
+      if (cur.side === this.playerSide && !this.autoMode) {
         this.updateControls();
         return;
       }

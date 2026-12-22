@@ -111,7 +111,7 @@ export function assessTownThreat(state, town, ownerId) {
     let candidate = 'watch';
     if (threat.arrivalTurns === 0 && threat.attackWinRate >= 50) candidate = 'critical';
     else if (threat.arrivalTurns <= 1 && threat.attackWinRate >= 30) candidate = 'high';
-    else if (threat.arrivalTurns <= 2 && threat.attackWinRate >= 70) candidate = 'high';
+
     if (THREAT_RANK[candidate] > THREAT_RANK[level]) level = candidate;
   }
 
@@ -216,9 +216,8 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
 
 
 /**
- * Last-resort destination when a hero has no reachable offensive objective.
- * Watch-level towns are considered only here; High/Critical towns are handled
- * by the material-improvement assignment above.
+ * Last-resort destination is intentionally disabled for Watch-only threats.
+ * High/Critical threats are handled by the material-improvement assignment above.
  * @param {any} state
  * @param {any} hero
  * @param {number} ownerId
@@ -233,7 +232,10 @@ export function chooseTownDefenseFallback(state, hero, ownerId, assignedTownIds 
     .filter(entry => entry.owner === ownerId && !assignedTownIds.has(String(entry.id)))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = assessTownThreat(state, town, ownerId);
-    if (threat.level !== 'watch' || threat.stationedHeroId) continue;
+    // Watch is informational only. A two-turn forecast must never pull a hero
+    // away from an economic/offensive objective, even as a last resort.
+    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    if (threat.stationedHeroId) continue;
 
     const path = findPath(
       state.map,
@@ -248,7 +250,7 @@ export function chooseTownDefenseFallback(state, hero, ownerId, assignedTownIds 
       : 1500;
     const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
-    if (threat.threats.every(item => arrivalTurns > item.arrivalTurns)) continue;
+    if (!threat.threats.some(item => item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns)) continue;
 
     candidates.push({ town, arrivalTurns, threatLevel: threat.level });
   }

@@ -80,10 +80,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
       // A hero already holding a town under an imminent decisive threat must not
       // abandon it for a routine economic or offensive objective this turn.
-      if (stationedThreat.level === 'critical') {
-        assignedDefenseTownIds.add(String(stationedTown.id));
-        continue;
-      }
+      if (stationedThreat.level === 'critical') continue;
     }
 
     const defenseAssignment = chooseTownDefenseAssignment(

@@ -942,3 +942,37 @@ test('AI switches objectives when the current target is no longer valid', () => 
   assert.equal(chooseObjective(state, hero, 1).id, 'near-wood',
     'the hero should select another reachable objective after its current target disappears');
 });
+
+
+test('AI hero already defending a high-threat town does not abandon it for an economic objective', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  const town = state.towns[0];
+  state.heroes = [defender];
+  town.garrison = Array(7).fill(null);
+  town.dwellings = {};
+  town.buildings = {};
+  defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+
+  const enemy = createHero({
+    id: 'one-turn-enemy', owner: 0, name: 'Approaching enemy', x: 1, y: 1,
+    attack: 2, defense: 2, movementPoints: 0
+  });
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town, getAdventureBlockers(state, enemy));
+  enemy.movementMax = enemyPath.total;
+  state.heroes.push(enemy);
+  state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
+  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 3, y: 2, resource: 'gold', amount: 500 });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.level, 'high');
+  assert.equal(threat.threats[0].arrivalTurns, 1);
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(defender.x, town.x);
+  assert.equal(defender.y, town.y);
+  assert.equal(result.moved, 0);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+});

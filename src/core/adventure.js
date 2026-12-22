@@ -189,8 +189,6 @@ export function endDayCycle(state, endTurn, processPlayerTurn = null) {
       if (playerCount === 1 && state.day === previousDay) {
         throw new Error('endDayCycle: endTurn did not advance the day');
       }
-      // Commit only after every player has completed the cycle and control returns to player 0.
-      if (typeof persistCompletedCycle === 'function') persistCompletedCycle(state);
       return events;
     }
     if (nextPlayer === previousPlayer) {
@@ -236,6 +234,8 @@ export async function endDayCycleAnimated(state, endTurn, processPlayerTurn = nu
       if (playerCount === 1 && state.day === previousDay) {
         throw new Error('endDayCycleAnimated: endTurn did not advance the day');
       }
+      // Commit only after every player has completed the cycle and control returns to player 0.
+      if (typeof persistCompletedCycle === 'function') persistCompletedCycle(state);
       return events;
     }
     if (nextPlayer === previousPlayer) {

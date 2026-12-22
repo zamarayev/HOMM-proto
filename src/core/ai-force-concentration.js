@@ -77,8 +77,10 @@ function simulateAssault(heroes, stages, seed) {
     let defenders = stages.map(stage => ({ army: cloneArmy(stage.army), options: stage.options }));
     let totalSurvivorHp = 0;
     let won = false;
+    let processedHeroes = 0;
 
     for (let heroIndex = 0; heroIndex < heroes.length; heroIndex++) {
+      processedHeroes = heroIndex + 1;
       const hero = heroes[heroIndex];
       let attackers = cloneArmy(hero.army);
       for (let stageIndex = 0; stageIndex < defenders.length; stageIndex++) {
@@ -99,6 +101,12 @@ function simulateAssault(heroes, stages, seed) {
       if (defenders.every(stage => !armyAlive(stage.army))) {
         won = true;
         break;
+      }
+    }
+    // Heroes not needed after an early victory retain their full armies.
+    if (won) {
+      for (let index = processedHeroes; index < heroes.length; index++) {
+        totalSurvivorHp += armyHp(heroes[index].army);
       }
     }
 

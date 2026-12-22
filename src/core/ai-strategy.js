@@ -63,7 +63,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
   } else if (candidate.objectiveType === 'hero') {
-    value = 24;
+    value = 8;
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
     // Neutral guards are low-value fallback objectives; no reward is assumed.
     value = 12;
@@ -73,7 +73,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   if (combatRisk) {
     if (combatRisk.winRate < 50) combatPenalty = 35;
     else if (combatRisk.winRate < 70) combatPenalty = 12;
-    combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 20;
+    combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10;
   }
 
   return value - distanceCost - combatPenalty;

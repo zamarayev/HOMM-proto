@@ -92,3 +92,33 @@ test('missing topHp is treated as full health for legacy compatibility', () => {
   assert.equal(getCreatureStackTotalHp(legacy, hp), 20);
   assert.deepEqual(mergeCreatureStacks(legacy, stack(1, 4), hp), stack(3, 4));
 });
+
+test('every valid split point preserves aggregate HP and round-trips through merge', () => {
+  for (let count = 2; count <= 25; count++) {
+    for (let topHp = 1; topHp <= hp; topHp++) {
+      const original = stack(count, topHp);
+      const originalTotal = getCreatureStackTotalHp(original, hp);
+      for (let splitCount = 1; splitCount < count; splitCount++) {
+        const split = splitCreatureStack(original, hp, splitCount);
+        assert.ok(split, `split should succeed for count=${count}, splitCount=${splitCount}`);
+        const remainingHp = getCreatureStackTotalHp(split.remaining, hp);
+        const separatedHp = getCreatureStackTotalHp(split.split, hp);
+        assert.equal(remainingHp + separatedHp, originalTotal);
+        const merged = mergeCreatureStacks(split.remaining, split.split, hp);
+        assert.deepEqual(merged, original);
+      }
+    }
+  }
+});
+
+test('three-way merge order does not change aggregate HP or normalized stack', () => {
+  const parts = [stack(3, 2), stack(4, 7), stack(2, 1)];
+  const left = mergeCreatureStacks(mergeCreatureStacks(parts[0], parts[1], hp), parts[2], hp);
+  const right = mergeCreatureStacks(parts[0], mergeCreatureStacks(parts[1], parts[2], hp), hp);
+  assert.deepEqual(left, right);
+  assert.equal(
+    getCreatureStackTotalHp(left, hp),
+    parts.reduce((sum, part) => sum + getCreatureStackTotalHp(part, hp), 0)
+  );
+});
+

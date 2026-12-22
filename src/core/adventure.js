@@ -189,6 +189,8 @@ export function endDayCycle(state, endTurn, processPlayerTurn = null) {
       if (playerCount === 1 && state.day === previousDay) {
         throw new Error('endDayCycle: endTurn did not advance the day');
       }
+      // Commit only after every player has completed the cycle and control returns to player 0.
+      if (typeof persistCompletedCycle === 'function') persistCompletedCycle(state);
       return events;
     }
     if (nextPlayer === previousPlayer) {
@@ -204,7 +206,7 @@ export function endDayCycle(state, endTurn, processPlayerTurn = null) {
  * Асинхронный вариант цикла дня: позволяет показать действия ИИ до перехода к следующему дню.
  * Синхронный endDayCycle сохранён для совместимости и существующих тестов.
  */
-export async function endDayCycleAnimated(state, endTurn, processPlayerTurn = null) {
+export async function endDayCycleAnimated(state, endTurn, processPlayerTurn = null, persistCompletedCycle = null) {
   const playerCount = Array.isArray(state?.players) ? state.players.length : 0;
   if (!Number.isSafeInteger(playerCount) || playerCount < 1) {
     throw new RangeError('endDayCycleAnimated: state must contain at least one player');

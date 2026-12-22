@@ -4,6 +4,7 @@ import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
 import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
 import { calendar, endTurn } from './core/turn-system.js';
+import { initializeTownRecoveryState } from './core/town-recovery.js';
 import { runAiTurnAnimated } from './core/ai-player.js';
 import { findOwnedHero } from './core/hero-selection.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
@@ -85,6 +86,7 @@ function persistGameState() {
   if (!bridgeTestMode) save(state);
 }
 let state = ensureTownGarrisons(bridgeTestMode ? createBridgeTestPlaceholderState() : ensureDemoCpB1Entities(load() ?? newGame()));
+initializeTownRecoveryState(state);
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const mapEl = /** @type {HTMLCanvasElement} */ ($('map'));

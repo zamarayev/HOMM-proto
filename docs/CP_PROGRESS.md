@@ -1131,3 +1131,12 @@ This summary supersedes older status notes below when they conflict. Detailed pa
 - Added regressions for full transfer of a damaged stack, exhaustive partial transfer split points over counts 2–12 and every valid damaged topHp, malformed full-transfer HP rejection, and aliased-array rejection.
 - No faction restrictions, combat rules, stack-splitting semantics, save schema, SAVE_VERSION = 4, UI, map, movement, or deployment changes. No merge or Production deployment.
 - Remaining audit note: AI recruitment currently does not inspect the return value from its post-recruit transfer. A failed transfer leaves the recruited stack in the town garrison rather than losing it; whether the AI should retry/use it is a separate behavior decision and is not changed here.
+
+## AI recruitment transfer-result audit — 2026-12-22
+
+- Status: audited; regression test added on test/ai-recruit-transfer-fallback, based on develop HEAD 43ddb4c7acae26ff948a8d0a5730943aa9ceda67.
+- Reviewed all AI call sites of transferArmyStack; recruitAtTown() is the only AI recruitment transfer path.
+- Confirmed transfer failure does not lose the purchased stack: recruitCreature() first places it in the town garrison, and transferArmyStack() mutates the source only on success. If the stationed hero has seven occupied slots and no matching creature stack, the recruited stack remains in the garrison.
+- The AI currently records the recruitment in its summary even when the transfer does not occur. This is accurate as a recruitment event; the stack remains available in the town garrison. No retry, alternate army composition, or recruitment-policy change is justified without an owner decision.
+- Added a regression covering a seven-slot mixed army and verifying that the newly recruited stack remains in the garrison with dwelling stock consumed.
+- No AI strategy, resource policy, army composition, save schema, SAVE_VERSION = 4, combat, map, movement, UI, or deployment behavior changed. No merge or Production deployment.

@@ -63,6 +63,21 @@ test('AI recruits its strongest available dwelling stack when hero is in town', 
   assert.equal(state.towns[0].dwellings.spearman, 0);
 });
 
+test('AI keeps recruited creatures in town garrison when stationed hero has seven different stacks', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const otherCreatureIds = Object.keys(CREATURES).filter(id => id !== 'spearman');
+  assert.equal(otherCreatureIds.length, 7);
+  hero.army = otherCreatureIds.map(id => createCreatureStack(id, 1, CREATURES[id].hp));
+  state.towns[0].buildings.town_hall = true;
+  const result = runAiTurn(state, 1);
+  assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
+  assert.equal(hero.army.length, 7);
+  assert.equal(hero.army.some(stack => stack?.creatureId === 'spearman'), false);
+  assert.equal(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 10), true);
+  assert.equal(state.towns[0].dwellings.spearman, 0);
+});
 test('AI moves toward and collects a reachable resource for its own player', () => {
   const state = fixture();
   state.towns[0].x = 7;

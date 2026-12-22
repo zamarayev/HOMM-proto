@@ -1,53 +1,47 @@
 # Session Handoff
 
-## Repository
-- GitHub: `zamarayev/HOMM-proto`
-- Production: https://homm-proto.vercel.app/
-- Production branch: `main`
-- Latest known published gameplay package: P0.6.6, PR #22.
-- Current Production deployment: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`, state `READY`, commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+## Repository and verified refs — 2026-12-22
+- GitHub: `zamarayev/HOMM-proto`.
+- Production URL: https://homm-proto.vercel.app/
+- `main` (Production): `5acd0719fd8e2c7440a7dc25e08ea1af193cec83`.
+- `develop` (integration): `c098d1f96da764d5fe4cc226c20d9aab213e079a`.
+- `sandbox`: permanent experiments branch.
+- PR #39 (`develop → main`) merged successfully at `5acd0719fd8e2c7440a7dc25e08ea1af193cec83`.
+- Owner manually checked Production after release and confirmed it works correctly.
+- PR #39 pre-merge CI passed. An immediate post-merge workflow run was not returned in the verification query.
+- Documentation audit work is isolated on `docs/ai-strategy-audit-2026-12-22`; it is not merged.
 
-## Verified refs — 2026-12-22
-- `main`: `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
-- `develop`: `058b996c6c0cc6ceb22e8ca153f704811dac603a`.
-- `sandbox`: 3 documentation-only commits ahead and 1 behind current `develop`; no gameplay code in its ahead delta.
-- `fix/develop-ci-coverage`: 2 commits ahead and 2 behind current `develop`; it contains differences in the CI workflow and branch audit document. Preserve pending explicit review; do not delete automatically.
-- PR #27 (`docs: synchronize project status and handoff`) is merged to `develop` as `058b996c6c0cc6ceb22e8ca153f704811dac603a`. Its source branch remains on GitHub; no branch deletion was performed.
-- No open pull requests were returned by the latest repository query.
-- `develop` is 17 commits ahead of `main`, with no unique commits on `main`. The compared file changes are documentation and CI workflow only.
+## Current task
+Read-only AI strategy audit is recorded in `docs/AI_STRATEGY_AUDIT_2026-12-22.md`.
 
-## Current task and next steps
-- Documentation status synchronization is complete via PR #27. Post-merge Quality Checks run `51037467578` succeeded.
-- No gameplay package is currently approved or in progress.
-- P0-B3–B6 implementation and regression coverage are included in PR #24; P0-B6 owner visual acceptance is explicitly recorded. Do not infer that every P0-B7 mixed-faction scenario is already tested.
-- P0-B7 is a candidate test package. Define its exact matrix and obtain owner approval before implementation.
-- P0-B8 / a third full faction remains undecided.
-- Bridge / shorewalk C5/C5.1 visual results remain unaccepted. Do not treat geometry tests or a successful deployment as visual acceptance.
+Key findings:
+1. AI has no explicit owned-town defense objective/threat model.
+2. Castle recovery after losing the last castle has no strategic override. Owner's seven-turn recovery/elimination requirement is future work and must be specified/approved separately.
+3. AI recruitment is called for owned towns where an AI hero is stationed; no independent town-garrison recruitment pass exists.
+4. Enemy hero base objective score is 8, below neutral monster score 12, before distance/risk penalties; no explicit strategic threat score exists.
+5. Heroes are processed independently without role assignment, escort, reinforcement, or force concentration.
+6. If there are no reachable offensive objectives, the hero is skipped; there is no deliberate defense/regroup fallback.
 
-## Published gameplay lineage
-- PR #20 merged P0.1–P0.6 release chain to `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`.
-- PR #21 merged P0.6.5 at `7dcb5a5953405e71bd8db3156422e66101c09bed`; owner browser acceptance confirmed player control in both hero defense and town-garrison defense.
-- PR #22 merged P0.6.6 at `16bad2d6bc2b8b8771501e8c3637e06ea7553c72`; owner confirmed manual control in both defender-side battles.
-- PR #24 merged P0-B3–B6 faction implementation and regression coverage; P0-B6 town UI was visually accepted by the owner.
-- PR #26 merged the develop CI correction. Latest known Quality Checks run on `develop`: `51033474006`, success.
+**Recommended next package:** AI-STRAT-01 — owned-town defense. No gameplay implementation has been authorized or started by the audit.
 
-## Confirmed branch policy
-- `main` = Production; Vercel Production tracks it.
-- `develop` = integration/development.
-- `sandbox` = isolated experiments.
-- `feature/*`, `fix/*`, `docs/*` = temporary branches.
-- No separate `prod` branch.
-- Work from `develop` on a short-lived branch and use a reviewed PR back to `develop`.
-- Merge, Production deployment, force-push, and branch deletion require explicit owner approval.
+## Recent merged work
+- PR #29–38 merged into `develop`: faction/army and HP validation, recruitment fallback, save boundary, AI objective reachability, objective scoring, and combat-risk scoring.
+- PR #39 released the integration branch to Production.
+- The preliminary battle forecast uses 20 simulations; owner manually checked the game and reported no noticeable slowdown.
+- AI combat-risk uses 20 deterministic samples; its scoring thresholds are heuristics, not calibrated guarantees.
 
-## Workspace state
-- Latest Codespaces path previously observed: `/workspaces/HOMM-proto`.
-- Current local/Codespaces uncommitted state is UNKNOWN; no current `git status` was available in this audit. Verify before any implementation work.
+## Future owner requirement — keep separate
+After an AI loses its castle, it should have seven turns to recover a castle; AI should prioritize recovery even when the route/battle is risky. Neither the seven-turn elimination rule nor recovery override is implemented. Before coding, clarify castle eligibility, counter start/reset, no-path behavior, and the exact defeat condition. Do not fold this into AI-STRAT-01 without explicit approval.
 
-## Protected project constraints
+## Branch and delivery policy
+- `main` = Production; `develop` = integration; `sandbox` = experiments.
+- Feature/fix/docs work uses short-lived branches and PRs into `develop`.
+- Do not merge, deploy, force-push, or delete branches without explicit owner approval.
+- Do not claim tests or browser checks unless actually performed.
+- For visual changes, check 390×844 and 360×800 in a real browser; automated tests do not prove visual acceptance.
+
+## Protected contracts
 - Preserve `SAVE_VERSION = 4` and existing save compatibility.
-- Do not rewrite the app from scratch.
-- Keep map/grid/geometry, terrain, roads/bridges/shoreline, pathfinding, movement costs, collisions and established combat semantics unchanged unless a separately approved task requires a targeted change.
-- No backend, cloud sync, auth, payments or network game services in the current scope.
-- Keep RU/UK/EN localization supported.
-- Do not claim tests or visual checks that were not actually run. Node/mock tests do not establish browser/mobile visual acceptance.
+- No backend, cloud sync, authentication, payments, or network game services in current scope.
+- Do not incidentally alter map/grid/geometry, terrain, roads/bridges/shoreline, pathfinding, movement costs, collisions, or established combat semantics.
+- Keep RU/UK/EN localization support.

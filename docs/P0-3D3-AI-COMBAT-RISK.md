@@ -16,7 +16,7 @@ Estimate battle risk while the AI ranks reachable strategic objectives. This doe
 
 - Neutral monster: actual creature stack, attack, and defense.
 - Enemy hero: actual army and hero attack/defense.
-- Enemy town: hostile heroes on the town tile in stable ID order, followed by the town garrison. Each stage starts with the attacker's survivors from the previous stage.
+- Enemy town: hostile heroes on the town tile in the same order used by live encounter processing, followed by the town garrison. Each stage starts with the attacker's survivors from the previous stage.
 - The attacker's army and hero attack/defense are taken from the current AI hero.
 
 The estimator uses the existing `createBattle()` and `runToEnd()` implementation. It does not apply simulated survivors to live state.

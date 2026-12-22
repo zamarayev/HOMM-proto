@@ -34,9 +34,9 @@ export function getAiResourceDemand(state, playerId) {
  * town capture has the strongest baseline, mines are long-term income, and
  * resource piles are scaled by the next real faction-priority building demand.
  * Path cost is expressed in road-cost tile units; no game movement rules change.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number}} input
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null}} input
  */
-export function scoreStrategicObjective({ state, candidate, playerId, pathCost }) {
+export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null }) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
   const demand = getAiResourceDemand(state, playerId);
   const player = state?.players?.find((entry, index) => (entry.id ?? index) === playerId);
@@ -63,12 +63,18 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost }
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
   } else if (candidate.objectiveType === 'hero') {
-    // Combat risk is intentionally deferred to P0.3D3.
-    value = -1;
+    value = 24;
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
     // Neutral guards are low-value fallback objectives; no reward is assumed.
     value = 12;
   }
 
-  return value - distanceCost;
+  let combatPenalty = 0;
+  if (combatRisk) {
+    if (combatRisk.winRate < 50) combatPenalty = 35;
+    else if (combatRisk.winRate < 70) combatPenalty = 12;
+    combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 20;
+  }
+
+  return value - distanceCost - combatPenalty;
 }

@@ -68,8 +68,7 @@ function targetStages(state, target, playerId) {
  */
 function simulateAssault(heroes, stages, seed) {
   const initialAttackerHp = heroes.reduce((sum, hero) => sum + armyHp(hero.army), 0);
-  if (!initialAttackerHp) return { winRate: 0, averageLossRatio: 1, runs: AI_FORCE_CONCENTRATION_RUNS };
-  if (!stages.length) return { winRate: 100, averageLossRatio: 0, runs: AI_FORCE_CONCENTRATION_RUNS };
+  if (!initialAttackerHp || !stages.length) return { winRate: 0, averageLossRatio: 1, runs: AI_FORCE_CONCENTRATION_RUNS };
   let wins = 0;
   let totalLossRatio = 0;
 
@@ -185,7 +184,8 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
   let best = null;
   for (const target of targets) {
     const stages = targetStages(state, target, playerId);
-    // Empty enemy towns are valid assault targets: no battle is required to capture them.
+    // Empty towns need no coordinated assault; each hero evaluates them individually.
+    if (!stages.length) continue;
     const participants = [];
     for (const hero of eligible) {
       if (hero.x === target.x && hero.y === target.y) continue;

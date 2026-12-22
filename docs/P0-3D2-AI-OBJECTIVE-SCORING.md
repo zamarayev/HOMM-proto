@@ -21,7 +21,7 @@ Scores are deterministic and compared descending; equal scores use the existing 
 - Resource pile: base 10, plus up to 20 for demand urgency and up to 10 for useful pile quantity relative to current stock plus building deficit.
 - Mine: base 20, plus up to 20 for resource demand urgency and up to 8 from the logarithm of its actual daily income.
 - Town: base 30, plus up to 12 from actual daily gold income.
-- Neutral guard: base 0; no fictitious reward.
+- Neutral guard: base 12 as a low-value fallback objective; no fictitious reward is assumed.
 - Enemy hero: base -1 until P0.3D3 supplies a combat-risk model.
 - Every objective loses pathCost / ROAD_COST points.
 

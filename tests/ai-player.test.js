@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runAiTurn, runAiTurnAnimated } from '../src/core/ai-player.js';
+import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
@@ -555,4 +555,33 @@ test('AI uses the Castle faction registry to build its own first dwelling', () =
   assert.deepEqual(result.built, ['ai-town:dwelling_spearman']);
   assert.equal(town.dwellings.spearman, CREATURES.spearman.growth);
   assert.equal(town.buildings.dwelling_duskguard, undefined);
+});
+
+
+test('AI objective selection accounts for occupied intermediate tiles', () => {
+  const map = createTileMap(5, 5, 0);
+  const hero = createHero({ id: 'route-hero', owner: 1, name: 'Route AI', x: 1, y: 2 });
+  const state = {
+    map,
+    heroes: [hero],
+    towns: [createTown({ id: 'own-blocker', owner: 1, name: 'Own town', faction: 'castle', x: 2, y: 2 })]
+  };
+  map.objects.push(
+    { type: 'resource', id: 'a-detour', x: 3, y: 2, resource: 'gold', amount: 100 },
+    { type: 'resource', id: 'z-direct', x: 1, y: 0, resource: 'gold', amount: 100 }
+  );
+
+  const target = chooseObjective(state, hero, 1);
+  assert.equal(target.id, 'z-direct', 'the route through the occupied own-town tile must be scored as a detour');
+});
+
+test('AI objective selection still permits the selected occupied object as its endpoint', () => {
+  const map = createTileMap(5, 3, 0);
+  const hero = createHero({ id: 'endpoint-hero', owner: 1, name: 'Endpoint AI', x: 0, y: 1 });
+  const targetObject = { type: 'resource', id: 'goal-resource', x: 2, y: 1, resource: 'gold', amount: 100 };
+  const state = { map, heroes: [hero], towns: [], mapObjects: [] };
+  map.objects.push(targetObject);
+
+  const target = chooseObjective(state, hero, 1);
+  assert.equal(target.id, 'goal-resource');
 });

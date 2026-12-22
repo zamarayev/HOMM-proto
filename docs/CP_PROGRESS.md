@@ -1095,3 +1095,14 @@
 - Vercel Production deployment for the merged commit is `READY`: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`; canonical alias remains https://homm-proto.vercel.app.
 - No legacy branches deleted. A first ahead/behind audit identified multiple branches with unique commits; inspect and classify before any cleanup.
 - **Next:** audit legacy branches, preserve unique work, and request owner approval before deleting any specific branch.
+
+
+## Legacy branch audit (2026-12-22)
+
+- **Status:** `COMPLETED_LOCAL` — read-only inventory and comparison against current `main`.
+- GitHub branch search returned 33 branches total: `main`, `develop`, `sandbox`, and 30 legacy branches.
+- 10 legacy branches have zero unique commits relative to `main` (`ahead_by = 0`); recorded as preliminary deletion candidates in `docs/BRANCH_AUDIT_2026-12-22.md`.
+- 20 legacy branches have unique commit history relative to `main`; this includes branches whose work may have reached `main` through squash merges. Commit divergence alone is not grounds for deletion.
+- `release/2026-12-21-mainline` retains 121 unique commits and a broad historical integration snapshot; preserve pending archival/review.
+- No branches deleted, merged, or force-updated. No deployment or Vercel settings changed.
+- **Next:** obtain owner approval for the exact 10-branch preliminary deletion set; then perform file-equivalence review of the 20 remaining branches.

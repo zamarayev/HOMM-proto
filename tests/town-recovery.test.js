@@ -12,9 +12,11 @@ function makeState() {
 
 test('losing the last town starts an inclusive seven-day window for human and AI', () => {
   const state = makeState();
+  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   const recovery = syncTownRecoveryState(state, 0);
   assert.deepEqual(recovery, { startedDay: 1, deadlineDay: 8 });
+  state.players[1].everOwnedTown = true;
   state.towns[1].owner = 0;
   assert.deepEqual(syncTownRecoveryState(state, 1), { startedDay: 1, deadlineDay: 8 });
 });
@@ -28,6 +30,8 @@ test('losing a town while another remains does not start recovery', () => {
 
 test('capturing any town clears recovery immediately', () => {
   const state = makeState();
+  state.players[0].everOwnedTown = true;
+  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   syncTownRecoveryState(state, 0);
   state.towns[1].owner = 0;
@@ -37,6 +41,7 @@ test('capturing any town clears recovery immediately', () => {
 
 test('defeat occurs only after day seven fully elapses', () => {
   const state = makeState();
+  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   syncTownRecoveryState(state, 0);
   for (let day = 2; day <= 7; day++) {
@@ -53,6 +58,7 @@ test('defeat occurs only after day seven fully elapses', () => {
 
 test('capturing a town on day seven prevents defeat at the day-eight boundary', () => {
   const state = makeState();
+  state.players[0].everOwnedTown = true;
   state.towns[0].owner = 1;
   syncTownRecoveryState(state, 0);
   state.day = 7;
@@ -81,4 +87,13 @@ test('defeated players are not revived by later town ownership changes', () => {
   state.towns[1].owner = 0;
   assert.equal(syncTownRecoveryState(state, 0), null);
   assert.equal(state.players[0].defeated, true);
+});
+
+test('players who never owned a town do not enter recovery', () => {
+  const state = makeState();
+  state.towns = [];
+  assert.equal(syncTownRecoveryState(state, 0), null);
+  state.day = 2;
+  assert.deepEqual(advanceTownRecoveryDay(state, 1), []);
+  assert.equal(state.players[0].townRecovery, undefined);
 });

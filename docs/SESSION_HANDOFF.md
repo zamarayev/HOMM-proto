@@ -8,7 +8,7 @@
 - Latest known docs/progress content includes the P0-B6 publication record; verify current `main` HEAD before starting work.
 
 ## Current task
-Stabilize project documentation and branch workflow.
+Branch transition completed; next task is a safe audit of legacy branches before any cleanup.
 
 ## Confirmed branch policy
 - `main` = Production; Vercel Production tracks it.
@@ -24,12 +24,17 @@ The GitHub branch search returned these 30 names (inventory may be incomplete if
 - Do not delete any listed branch solely because it looks old. Compare its commits with `main`/`develop`, inspect unique commits and check whether it contains unmerged user work first.
 - The branch search endpoint did not provide a reliable complete inventory beyond the returned page; re-run inventory through GitHub/Codespaces before destructive cleanup.
 
+## Branch transition completed (2026-12-22)
+- PR #25 merged by squash; merge commit `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+- GitHub Actions on PR head `01f05556eff6c4547494d24dc4a45b2616947949`: Quality Checks, P0.1, P0.2 and P0.3 all SUCCESS.
+- Created `develop` and `sandbox` from `main` at `f69117960e6b4239853cabe0aceded5d8e1c78d6`.
+- Verified both branches are identical to `main` at creation (0 ahead / 0 behind).
+- Vercel Production deployment for the merge commit is READY: `dpl_235AFUAPpbiq9FxuiU67sJerkmCd`; canonical alias remains https://homm-proto.vercel.app.
+
 ## Immediate next actions
-1. Review the documentation PR generated from this session.
-2. After it is accepted, create `develop` from the verified current `main` HEAD and create `sandbox` from `develop` (or from `main` if the integration branch has not yet been established).
-3. Audit all remote branches by ahead/behind comparison; classify as keep, merge/preserve, or safe-to-delete.
-4. Delete only branches proven fully integrated or explicitly abandoned, after owner confirmation.
-5. Use `develop` for subsequent feature work and keep short-lived branches to one per task.
+1. Audit all legacy remote branches by ahead/behind comparison and inspect unique commits.
+2. Classify each as keep, preserve/review, or safe-to-delete; do not delete anything until the owner approves the specific cleanup set.
+3. Use `develop` for subsequent feature work and keep short-lived branches to one per task.
 
 ## Constraints
-Do not merge this PR, delete branches, force-push, change Vercel settings or deploy without explicit owner approval. Keep `SAVE_VERSION = 4` and protected map/movement/combat contracts unchanged.
+Do not delete legacy branches, force-push, change Vercel settings or deploy without explicit owner approval. Keep `SAVE_VERSION = 4` and protected map/movement/combat contracts unchanged.

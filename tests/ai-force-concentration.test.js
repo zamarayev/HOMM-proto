@@ -60,11 +60,11 @@ test('heroes assigned to urgent defense are excluded from the shared plan', () =
 });
 
 
-test('force concentration can coordinate an assault on an empty enemy town', () => {
+test('force concentration leaves empty enemy towns to individual hero objectives', () => {
   const state = fixture();
   const emptyTown = createTown({ id: 'empty-enemy-town', owner: 0, name: 'Empty', x: 5, y: 2 });
   state.towns.push(emptyTown);
   const plan = buildForceConcentrationPlan(state, 1, state.heroes);
   assert.equal(plan.size, 2);
-  assert.ok([...plan.values()].every(value => value.targetId === 'empty-enemy-town'));
+  assert.ok([...plan.values()].every(value => value.targetId === 'enemy-town'));
 });

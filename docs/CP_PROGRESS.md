@@ -1045,6 +1045,6 @@
 - Replaced the hard-coded `town.faction === 'duskhold'` construction branch in `src/core/ai-player.js` with `FACTIONS[town.faction].ai.buildingPriority`.
 - Each listed candidate still passes through `buildStructure()` and the shared `canBuild()` checks. Unknown building IDs, malformed entries, already-built structures, unaffordable structures and currently illegal faction-specific buildings are skipped; the AI continues to the next candidate.
 - Towns with missing/unknown faction definitions or missing priority arrays are skipped without a Castle/Duskhold fallback.
-- Added three AI regressions: Duskhold's configured priority list drives the next dwelling, unknown town factions do not build, and an invalid priority ID is skipped while a later valid candidate is considered.
+- Added four AI regressions: Duskhold's configured priority list drives the next dwelling, unknown town factions do not build, invalid priority IDs are skipped, and cross-faction dwelling candidates are rejected by shared construction rules while later legal candidates remain available.
 - Existing Castle AI economy expectation remains unchanged. No changes to movement, combat, recruitment selection, town UI, save data or `SAVE_VERSION = 4`.
 - No merge, deployment or production changes.

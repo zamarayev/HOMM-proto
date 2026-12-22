@@ -53,3 +53,30 @@ test('animated day cycle awaits the AI callback before advancing to the next day
   assert.equal(state.currentPlayer, 0);
   assert.equal(state.day, 2);
 });
+
+
+test('animated day cycle does not advance or commit after an AI turn fails', async () => {
+  const state = stateFixture();
+  state.currentPlayer = 1;
+  const persistedSnapshot = JSON.stringify(state);
+  let endTurnCalls = 0;
+
+  await assert.rejects(
+    endDayCycleAnimated(state, current => {
+      endTurnCalls++;
+      return endTurn(current);
+    }, async current => {
+      // Model an AI action that mutates the in-memory state before failing.
+      current.players[1].resources.gold -= 250;
+      throw new Error('simulated tactical battle interruption');
+    }),
+    /simulated tactical battle interruption/
+  );
+
+  assert.equal(endTurnCalls, 0, 'failed AI processing must not advance the turn');
+  assert.equal(state.currentPlayer, 1, 'the in-memory cycle remains incomplete');
+  assert.equal(state.day, 1, 'the day must not advance after an interrupted AI turn');
+  assert.notEqual(JSON.stringify(state), persistedSnapshot, 'the test confirms partial in-memory mutation');
+  // Persistence is intentionally owned by the caller after successful cycle completion.
+  // The caller must not save this partially mutated state from the failure path.
+});

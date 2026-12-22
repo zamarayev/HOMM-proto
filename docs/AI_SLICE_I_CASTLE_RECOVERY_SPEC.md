@@ -11,13 +11,13 @@
 
 Prevent an AI player from treating castle recovery as an ordinary optional objective after losing its last town. Recovery must become its overriding strategic objective, including when the route or expected battle is risky, because a town is needed to replenish troops. The same seven-day defeat rule applies to human and AI players.
 
-The seven-turn rule and AI recovery behavior are related but distinct:
+The seven-day defeat rule and AI recovery behavior are related but distinct:
 - the defeat countdown is a game-rule/state concern;
 - prioritizing a recovery target is an AI strategy concern.
 
 They must use one shared, deterministic definition of when the player is in the recovery state and when recovery succeeds.
 
-## Proposed scope
+## Confirmed scope
 
 The seven-day recovery/defeat rule applies equally to human and AI players. AI-specific strategic prioritization applies only to AI; human players retain direct control.
 
@@ -33,8 +33,8 @@ However, this is a strategic priority override, not permission to alter pathfind
 ## Required state model
 
 Before implementation, identify the smallest compatible state representation for:
-- whether an AI player currently owns a valid castle;
-- whether its recovery countdown is active;
+- whether a player currently owns any town;
+- whether their recovery countdown is active;
 - the seven-day window, measured inclusively from the in-game day on which the player's last town is lost;
 - whether recovery has succeeded and the countdown must be cleared.
 
@@ -42,19 +42,19 @@ Prefer deriving castle ownership from existing town ownership/state. Add persist
 
 The timer is a shared game rule for human and AI players. The day on which the last town is lost is day 1; six further in-game days follow. Defeat is applied only after all seven days have elapsed without capturing any town. Implement against the game's canonical day progression, not per-player animation callbacks, and ensure each day is counted exactly once across save/load or interrupted turns.
 
-## Proposed lifecycle (owner confirmation required)
+## Confirmed lifecycle
 
 1. **Trigger:** when any player (human or AI) loses their last town, start the recovery window immediately.
 2. **Duration:** the loss day counts as day 1, followed by six more in-game days. The player has until the end of day 7 to capture any town. Defeat occurs after day 7 has elapsed if they still own no towns.
 3. **Persistence:** the active countdown survives reload/save-load without being reset or decremented twice.
 4. **Recovery:** capturing any town, regardless of faction/origin/buildings, immediately ends the recovery state.
-5. **Re-loss:** if the player later loses its last valid castle again, start a fresh seven-turn window.
+5. **Re-loss:** if the player later loses its last valid castle again, start a fresh seven-day window.
 6. **No valid route:** inability to find a path does not silently pause or reset the countdown. The AI should still select the best legal recovery attempt if one exists; defeat timing remains governed by the countdown.
 7. **Defeat:** after the seventh day has fully elapsed without recovery, apply the existing player defeat/elimination flow equally to human and AI players. Do not invent a second elimination mechanism.
 
 ## AI priority while recovery is active
 
-Proposed priority order:
+Priority order:
 1. Preserve any legal action needed to keep the AI alive long enough to recover only if it does not consume the recovery hero's ability to pursue a valid castle.
 2. Select a valid enemy-owned or otherwise capturable castle target using existing ownership/capture rules.
 3. Prefer a target reachable by a living AI hero; evaluate route cost and combat risk for tie-breaking, but do not discard every target solely because the 20-run estimate is below the ordinary attack threshold.

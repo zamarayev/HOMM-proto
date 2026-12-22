@@ -998,3 +998,13 @@
 - Branch is based directly on `main` at `4493d6cc167c2c8d08ff25e7181241fe47fc707a`; no commits from `main` are missing. Net changes are limited to AI encounter/lifecycle handling, owner-safe hero selection, combat UI semantics, service-worker cache version, regression tests, and this progress log.
 - No save schema or `SAVE_VERSION = 4` changes, map generation, movement rules, combat calculations, or unrelated rendering changes.
 - **Publication:** PR #21 is prepared for review. No merge to `main` and no Vercel Production deployment performed.
+
+
+## Package P0.6.6 — defender-side tactical AI turn scheduling
+
+- **Status:** `IN_PROGRESS` — targeted correction on `fix/p0-6-6-defender-ai-turn`.
+- **Reported defect:** during both AI attacks on a player hero and AI attacks on a town garrison, the player could only watch or enable auto-battle; manual controls remained unavailable.
+- **Root cause:** `CombatView.scheduleNextAi()` correctly identifies the human side through `playerSide`, but its delayed callback still hard-coded `attacker` when deciding whether to stop for a human turn. In both defense battles the player is assigned to `defender`, so the AI attacker callback returned without taking its turn, leaving the battle stuck until auto mode was enabled.
+- **Correction:** the callback now compares the active side to `this.playerSide`, matching the scheduling and control logic. This covers both hero defense and garrison defense, preserves manual control for either player side, and does not change combat calculations or automatic AI/neutral battle behavior.
+- **Regression coverage:** extracted `isManualPlayerTurn()` and use it for both AI-turn yielding and button availability; added tests for attacker/defender ownership, auto mode, and finished battles. The same defender-side path is used by both hero-defense and town-garrison defense.
+- **Validation:** automated checks pending; owner retest still required. No save-format, map, movement, or production changes.

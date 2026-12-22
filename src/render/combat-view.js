@@ -24,6 +24,12 @@ import { sfx } from '../audio/sfx.js';
 
 const SQRT3 = Math.sqrt(3);
 
+/** Returns true only when a live manual turn belongs to the human-controlled side. */
+export function isManualPlayerTurn(activeSide, playerSide, battleFinished, autoMode) {
+  return !battleFinished && !autoMode && !!activeSide && activeSide === playerSide;
+}
+
+
 function hexHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ 0x9e3779b9) >>> 0;
 }
@@ -471,7 +477,7 @@ export class CombatView {
       if (!this.battle || this.battle.finished) return;
       const cur = getActiveUnit(this.battle);
       if (!cur) return;
-      if (cur.side === 'attacker' && !this.autoMode) {
+      if (isManualPlayerTurn(cur.side, this.playerSide, this.battle.finished, this.autoMode)) {
         this.updateControls();
         return;
       }
@@ -536,7 +542,7 @@ export class CombatView {
 
   updateControls() {
     const active = getActiveUnit(this.battle);
-    const playerTurn = !!active && active.side === this.playerSide && !this.battle.finished && !this.autoMode;
+    const playerTurn = isManualPlayerTurn(active?.side, this.playerSide, this.battle.finished, this.autoMode);
     this.waitBtn.disabled = !playerTurn || !!active?.waited || !!this.battle?.inWaitPhase;
     this.defendBtn.disabled = !playerTurn;
     this.fleeBtn.disabled = !playerTurn;

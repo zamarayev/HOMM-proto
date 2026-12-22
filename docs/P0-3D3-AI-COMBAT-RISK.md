@@ -31,9 +31,9 @@ Strategic score penalties:
 - win rate below 50%: 35 points;
 - win rate from 50% through 69%: 12 points;
 - win rate 70% or higher: no fixed risk penalty;
-- additional expected-loss penalty: average HP-loss fraction × 20.
+- additional expected-loss penalty: average HP-loss fraction × 10.
 
-Enemy hero base value is 24. Existing town, mine, resource, and neutral-guard base values remain unchanged. Existing distance cost and deterministic ID tie-break remain unchanged.
+Enemy hero base value is 8, keeping it below economic objectives unless the risk is low. Existing town, mine, resource, and neutral-guard base values remain unchanged. Existing distance cost and deterministic ID tie-break remain unchanged.
 
 These are heuristic preference weights, not guarantees or statistical confidence intervals. Twenty samples are intentionally coarse.
 

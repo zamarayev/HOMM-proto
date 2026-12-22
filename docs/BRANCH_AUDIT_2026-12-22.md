@@ -158,3 +158,17 @@ The current `.github/workflows/` directory on `develop` contains:
 The retained `audit/p0-baseline-validation` workflow is correctly rejected as-is: its trigger is branch-specific and its checks duplicate the existing test/lint/build suite. However, the current CI has a real integration-branch coverage gap: `develop` is not validated automatically on push or pull request. This gap should be fixed in a separate, explicitly scoped CI change by adding `develop` to the appropriate Quality Checks triggers (and deciding whether feature PRs should target `develop` rather than `main`). Do not copy the old baseline workflow.
 
 **Branch disposition:** the contents of `audit/p0-baseline-validation` are not needed; the branch can be deleted after owner approval. Its discovery did reveal the independent `develop` trigger gap, which is recorded above. No workflow files were changed in this audit.
+
+
+## Final branch inventory and CI correction — 2026-12-22
+
+The six retained branches listed in the historical sections above were subsequently deleted with the owner's explicit approval. A fresh GitHub API inventory confirmed that only the three permanent branches remain: `main`, `develop`, and `sandbox`. The older statements that those six branches remain are historical and superseded by this final inventory.
+
+### Develop CI correction
+
+- Created `fix/develop-ci-coverage` from the verified current `develop` head.
+- Updated `.github/workflows/quality-checks.yml` so the standard test/lint/build workflow runs on pushes to `develop` and on pull requests targeting `develop`.
+- Preserved coverage for pushes to `main`, `feature/**`, and `fix/**`, and pull requests targeting `main`.
+- Removed the obsolete `release/2026-12-21-mainline` trigger from this workflow; the release branch is not part of the three-branch policy.
+- No gameplay source, tests, save data, map/movement/combat behavior, Vercel configuration, merge, or Production deployment was changed.
+- Validation of the PR head is required before merging. Merge and deployment remain owner-controlled.

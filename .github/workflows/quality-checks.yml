@@ -2,11 +2,13 @@ name: Quality Checks
 
 on:
   pull_request:
-    branches: [main, release/2026-12-21-mainline]
+    branches:
+      - develop
+      - main
   push:
     branches:
+      - develop
       - main
-      - release/2026-12-21-mainline
       - 'feature/**'
       - 'fix/**'
 

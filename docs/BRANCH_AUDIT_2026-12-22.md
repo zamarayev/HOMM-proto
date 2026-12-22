@@ -79,3 +79,47 @@ These 20 branches have one or more commits not reachable from `main`. Do **not**
 
 - Read-only branch inventory and ahead/behind comparisons.
 - No branch deletion, merge, force-push, Vercel setting change, or deployment.
+
+
+## Group B follow-up — content/PR review
+
+The following branches are now strong cleanup candidates because their changes are represented in current `main`, their relevant PRs were merged, or current `main` contains a strict functional superset. Their unique commit counts are historical graph differences, not missing features.
+
+| Branch | Evidence | Recommendation |
+| --- | --- | --- |
+| `chore/vercel-deploy-control` | PR #15 merged; `vercel.json` blob is identical to `main` | Delete candidate |
+| `docs/project-governance-structure` | PR #25 merged; governance docs are present on `main` | Delete candidate |
+| `docs/sync-cp-progress-main-2026-12-22` | PR #23 merged | Delete candidate |
+| `fix/p0-6-6-defender-ai-turn` | PR #22 merged | Delete candidate |
+| `fix/p0-6-5-hero-town-lifecycle` | PR #21 merged; checked `src/core/hero-selection.js` blob is identical to `main` | Delete candidate |
+| `fix/p0-1-army-stack-hp` | P0.1 included in merged release PR #20; checked `src/core/army.js` blob is identical to `main` | Delete candidate |
+| `fix/p0-2-end-day-cycle-guard` | P0.2 included in merged release PR #20; current `src/core/adventure.js` has additional exports beyond branch snapshot | Delete candidate |
+| `feature/p0-3-ai-opponent` | AI work included in merged release PR #20; current `src/core/ai-player.js` has additional functionality beyond branch snapshot | Delete candidate |
+| `feature/p0-3b-ai-faction-visible-turns` | AI/faction work included in merged release PR #20; branch export surface is covered by current `main` | Delete candidate |
+| `fix/p0-3b3-player-hero-and-town-capture` | PR #18 merged into release; release PR #20 subsequently merged into `main` | Delete candidate |
+| `feature/package-3-3c7-2-road-width-turns` | PR #9 merged; branch renderer exports are a subset of current `main` | Delete candidate after final visual-history check |
+| `feature/package-3-3c7-3-production-road-renderer` | PR #10 merged; branch renderer exports are a subset of current `main` | Delete candidate after final visual-history check |
+| `feature/package-3-4-water-shoreline-polish` | PR #17 closed without merge, but its implementation was transplanted into release and included in merged PR #20; shoreline test file blob is identical to `main` | Delete candidate |
+| `release/2026-12-21-mainline` | PR #20 merged; release integration report is already present in `main` with identical blob | Delete candidate after preserving the release report in the documentation archive if desired |
+
+The following branches should **not** be deleted yet:
+
+| Branch | Reason |
+| --- | --- |
+| `audit/p0-3-player-ownership` | Contains a useful 103-line audit and owner-decision record not present in current `main`; archive the report before deleting the branch |
+| `audit/p0-baseline-validation` | Contains a unique 39-line validation workflow; inspect whether it is still needed or archive it before deleting |
+| `docs/p0-b2-faction-architecture` | Contains a 287-line faction contract not currently in `main`; preserve/merge the current contract into canonical docs first |
+| `docs/project-development-spec` | Contains a 277-line development specification not currently in `main`; preserve it in canonical docs/archive first |
+| `feature/p0-b3-faction-registry` | Contains a unique earlier faction registry implementation and tests; verify against the published B3 registry before deleting |
+| `test/chatgpt-connector-2026-12-20` | Contains a small connector-test note not present in `main`; low value, but archive or explicitly discard the note before deletion |
+
+## Cleanup capability limitation
+
+The connected GitHub actions available in this session support branch listing, comparison, creation, and ref updates, but do not expose a branch-delete operation. The generic GitHub fetch action is read-only (GET only). Therefore no remote branch has been deleted in this session, despite owner approval. Do not emulate deletion by force-updating a branch ref. Execute approved deletions through GitHub UI or a GitHub CLI/API session with `contents:write` / repository administration permission, then rerun the branch inventory to verify.
+
+## Expanded cleanup proposal
+
+- Group A: 10 branches — approved by owner for deletion.
+- Group B: 14 additional strong deletion candidates above — recommend deleting after archival note preservation where specified.
+- Remaining 6 branches: preserve pending content review/archival.
+- No branches have been deleted by this audit.

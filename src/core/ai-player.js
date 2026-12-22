@@ -78,6 +78,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
   const assignedDefenseTownIds = new Set();
   const assignedDefenseMineIds = new Set();
+  const assignedObjectiveIds = new Set();
   // Build one offensive concentration plan before movement. Any hero that can
   // cover an urgent town or mine defense is excluded; defense always wins.
   const defenseEligibleHeroIds = new Set();
@@ -141,7 +142,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             : null;
         target = plannedTarget
           ? { ...plannedTarget, objectiveType: planned.targetType }
-          : chooseObjective(state, h, playerId);
+          : chooseObjective(state, h, playerId, assignedObjectiveIds);
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,
@@ -174,6 +175,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
     }
     if (!target) continue;
+    if (!['town_defense', 'mine_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
+      assignedObjectiveIds.add(String(target.id));
+    }
     const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
     if (!path?.tiles?.length) continue;
 
@@ -625,7 +629,7 @@ function getObjectiveCombatStages(state, candidate, playerId) {
   return [];
 }
 
-export function chooseObjective(state, hero, playerId) {
+export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set()) {
   const candidates = [];
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
@@ -646,6 +650,7 @@ export function chooseObjective(state, hero, playerId) {
   const heroThreatBonuses = getEnemyHeroThreatBonuses(state, playerId);
   let best = null;
   for (const candidate of candidates) {
+    if (excludedObjectiveIds.has(String(candidate.id))) continue;
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
     const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
     if (!path || !path.tiles.length) continue;

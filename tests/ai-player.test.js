@@ -1318,6 +1318,7 @@ test('AI prioritizes and recaptures a previously owned town when the assault is 
 
   assert.ok(result.battles > 0);
   assert.equal(lostTown.owner, 1);
+  updateAiTownRecoveryState(state, 1);
   assert.deepEqual(getAiTownRecoveryRecords(state, 1), {},
     'the recovery record clears once the town is owned again');
 });

@@ -120,3 +120,23 @@ test('empty towns receive no extra score over otherwise identical guarded towns'
   });
   assert.equal(emptyScore, guardedScore);
 });
+
+
+test('mine objective score accounts for the distance needed to return to friendly territory', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  state.players[1].resources.wood = 0;
+  const mine = {
+    id: 'remote-wood-mine', type: 'mine', resource: 'wood',
+    dailyIncome: 8, owner: null, objectiveType: 'mine'
+  };
+  const nearbyScore = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 500, returnCost: 500
+  });
+  const remoteScore = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 500, returnCost: 2500
+  });
+  assert.ok(nearbyScore > remoteScore,
+    'a mine with a long return route should be less attractive than an otherwise identical nearby mine');
+  assert.ok(Number.isFinite(remoteScore),
+    'return distance is a soft penalty, not a hard ban on multi-turn expeditions');
+});

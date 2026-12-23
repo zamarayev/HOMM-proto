@@ -106,6 +106,35 @@ test('AI captures an unowned mine and leaves human assets untouched', () => {
   assert.equal(state.players[0].resources.gold, 100);
 });
 
+test('AI does not divert a hero to defend an owned mine; it continues normal objectives', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = state.heroes.filter(entry => entry.id !== 'human-hero');
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+
+  state.map.objects.push(
+    { type: 'mine', id: 'owned-ore-mine', x: 5, y: 2, resource: 'ore', owner: 1, dailyIncome: 1 },
+    { type: 'resource', id: 'routine-gold', x: 1, y: 1, resource: 'gold', amount: 500 }
+  );
+  const enemy = createHero({
+    id: 'mine-threat', owner: 0, name: 'Mine threat', x: 3, y: 2,
+    attack: 2, defense: 2, movementPoints: 0, movementMax: 500
+  });
+  enemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved > 0);
+  assert.equal(state.map.objects.some(object => object.id === 'owned-ore-mine' && object.owner === 1), true);
+  assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), false,
+    'the hero should continue its ordinary nearby economic objective');
+  assert.ok(hero.y < 2, 'the hero should move toward the resource, not back toward the owned mine');
+});
+
 test('AI auto-resolves a weak neutral encounter and removes the defeated monster', () => {
   const state = fixture();
   state.towns[0].x = 7;

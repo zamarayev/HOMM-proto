@@ -1190,6 +1190,8 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
     'the hero should continue toward the original strategic mine'
   );
   const resumedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === originalTaskId);
-  assert.equal(resumedTask?.status, 'active');
+  assert.equal(resumedTask?.status, 'completed',
+    'the original task should complete only after the hero resumes and captures its target');
   assert.equal(resumedTask?.targetId, 'strategic-mine-after-excursion');
+  assert.equal(restored.map.objects.find(object => object.id === 'strategic-mine-after-excursion')?.owner, 1);
 });

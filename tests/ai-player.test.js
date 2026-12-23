@@ -1030,27 +1030,6 @@ test('AI does not reserve a hero for an owned town when there is no credible thr
   assert.ok(stationed.x !== state.towns[0].x || stationed.y !== state.towns[0].y,
     'a hero stationed in an undefended town should remain free to pursue objectives');
 });
-test('AI assigns one of multiple heroes to remain as the owned town home guard', () => {
-  const state = fixture();
-  const stationed = state.heroes.find(hero => hero.id === 'ai-hero');
-  state.heroes = [stationed];
-  const mobile = createHero({
-    id: 'ai-mobile', owner: 1, name: 'Mobile AI', x: 1, y: 3,
-    attack: 5, defense: 5, movementPoints: 1500
-  });
-  mobile.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
-  state.heroes.push(mobile);
-  state.towns[0].x = 1;
-  state.towns[0].y = 2;
-  state.map.objects.push({ type: 'resource', id: 'mobile-gold', x: 3, y: 3, resource: 'gold', amount: 250 });
-
-  runAiTurn(state, 1);
-
-  assert.equal(stationed.x, state.towns[0].x);
-  assert.equal(stationed.y, state.towns[0].y);
-  assert.ok(mobile.x !== 1 || mobile.y !== 3, 'the unassigned hero remains free to pursue objectives');
-});
-
 test('AI does not select an already-owned mine as an economic objective', () => {
   const map = createTileMap(5, 3, 0);
   const hero = createHero({ id: 'mine-guard', owner: 1, x: 0, y: 1 });

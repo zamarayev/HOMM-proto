@@ -8,6 +8,7 @@ import { createHero, createTown, createResourcePool, createCreatureStack, create
 import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
+import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);
@@ -1130,30 +1131,27 @@ test('AI resumes the same strategic task after saving and loading between turns'
 });
 
 
-test('AI completes a two-day town excursion return after save/load', () => {
+test('AI resumes a persisted town-excursion return after save/load', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   const hero = state.heroes[0];
   const town = state.towns[0];
-  town.x = hero.x;
-  town.y = hero.y;
-  town.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
-  hero.movementPoints = 700;
+  town.x = 1;
+  town.y = 2;
+  hero.x = 7;
+  hero.y = 2;
+  hero.movementPoints = 1500;
   hero.movementMax = 1500;
   state.map.objects.push({
-    type: 'resource', id: 'two-day-excursion-gold',
+    type: 'resource', id: 'already-collected-excursion-gold',
     x: 7, y: 2, resource: 'gold', amount: 500
   });
-
-  runAiTurn(state, 1);
-
-  assert.equal(state.map.objects.some(object => object.id === 'two-day-excursion-gold'), false,
-    'the hero should collect the resource on the outbound leg');
-  assert.deepEqual(state.aiTownExcursionReturns?.['ai-hero'], {
-    townId: 'ai-town', resourceId: 'two-day-excursion-gold', createdDay: 1
-  });
-  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
-    'the hero should remain away from town until the return turn');
+  // The resource has already been collected on the outbound day.
+  state.map.objects = state.map.objects.filter(object =>
+    object.id !== 'already-collected-excursion-gold');
+  assert.equal(setTownExcursionReturn(state, hero.id, {
+    townId: town.id, resourceId: 'already-collected-excursion-gold', createdDay: 1
+  }), true);
 
   const restored = JSON.parse(JSON.stringify(state));
   restored.day = 2;

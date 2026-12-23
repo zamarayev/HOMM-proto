@@ -59,6 +59,23 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     const reservationKey = DEFENSE_TASKS.has(taskType)
       ? 'town_defense:' + targetKey
       : (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
+    // Check the new reservation before cancelling the hero's current task.
+    // A rejected replacement must not discard a still-valid assignment.
+    const reservationConflict = manager.getTasks().some(task =>
+      task.id !== existingAssignment?.taskId
+      && task.assignedHeroId != null
+      && task.reservationKey === reservationKey
+      && !(managerType === 'concentrate_force'
+        && task.type === 'concentrate_force'
+        && groupId != null
+        && task.groupId === String(groupId))
+    );
+    if (reservationConflict) return false;
+    if (existingAssignment) {
+      const existingTask = manager.getTask(existingAssignment.taskId);
+      if (existingTask && !manager.cancelTask(existingTask.id)) return false;
+      assignments.delete(heroKey);
+    }
     const task = manager.createTask({
       type: managerType, targetId: targetKey, reservationKey, priority, groupId, metadata
     });

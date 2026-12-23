@@ -182,3 +182,34 @@ test('multiple hero assignments and shared concentration reservations survive sa
   assert.deepEqual([...restored.getReservedTargetIds('objective')].sort(),
     ['enemy-town', 'ore-mine']);
 });
+
+
+test('global task plan pauses a strategic assignment and resumes it after defense', () => {
+  const state = {};
+  const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 4 });
+  assert.equal(first.claim({
+    heroId: 'a', taskType: 'objective', targetId: 'distant-mine',
+    metadata: { objectiveType: 'mine' }
+  }), true);
+  const strategicTaskId = first.getAssignment('a').taskId;
+  assert.equal(first.pause('a'), true);
+  assert.equal(first.getTask('a'), null);
+  assert.equal(first.claim({
+    heroId: 'a', taskType: 'town_defense', targetId: 'home-town'
+  }), true);
+  assert.equal(first.getTask('a').targetId, 'home-town');
+
+  assert.equal(first.complete('a'), true);
+  assert.equal(first.resumePaused('a'), true);
+  assert.equal(first.getTask('a').id, strategicTaskId);
+  assert.equal(first.getTask('a').targetId, 'distant-mine');
+  assert.equal(first.getTask('a').status, 'active');
+
+  const restoredState = JSON.parse(JSON.stringify(state));
+  const restored = createAiGlobalTaskPlan(heroes, {
+    state: restoredState, playerId: 1, day: 5,
+    snapshot: restoredState.aiTaskSnapshots['1']
+  });
+  assert.equal(restored.getTask('a').targetId, 'distant-mine');
+  assert.equal(restored.getTask('a').status, 'active');
+});

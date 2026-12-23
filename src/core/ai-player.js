@@ -20,6 +20,7 @@ import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
 // Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
+const AI_TOWN_EXCURSION_RETURNS = new WeakMap();
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
@@ -42,6 +43,16 @@ function getObjectiveCommitments(state) {
   }
   return commitments;
 }
+
+function getTownExcursionReturns(state) {
+  let returns = AI_TOWN_EXCURSION_RETURNS.get(state);
+  if (!returns) {
+    returns = new Map();
+    AI_TOWN_EXCURSION_RETURNS.set(state, returns);
+  }
+  return returns;
+}
+
 
 
 /**
@@ -166,9 +177,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           : planned?.targetType === 'hero'
             ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
             : null;
-        target = plannedTarget
-          ? { ...plannedTarget, objectiveType: planned.targetType }
-          : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        const pendingReturn = getTownExcursionReturns(state).get(String(h.id));
+        const returnTown = pendingReturn
+          ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
+          : null;
+        if (pendingReturn && returnTown) {
+          target = { ...returnTown, objectiveType: 'town_excursion_return' };
+        } else {
+          if (pendingReturn) getTownExcursionReturns(state).delete(String(h.id));
+          target = plannedTarget
+            ? { ...plannedTarget, objectiveType: planned.targetType }
+            : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        }
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,
@@ -234,9 +254,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
-    const path = townExcursion && (target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
-      ? townExcursion.path
-      : valuedRoute?.path ?? directPath;
+    const path = target.objectiveType === 'town_excursion_return'
+      ? directPath
+      : townExcursion && (target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
+        ? townExcursion.path
+        : valuedRoute?.path ?? directPath;
+    if (townExcursion?.twoDay && path === townExcursion.path) {
+      getTownExcursionReturns(state).set(String(h.id), { townId: String(townExcursion.town.id) });
+    }
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];
@@ -267,6 +292,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       if (!stepHero(h, tile)) break;
       summary.moved++;
       const events = visitTile(state, h);
+      const pendingReturn = getTownExcursionReturns(state).get(String(h.id));
+      if (pendingReturn && state.towns.some(town => String(town.id) === pendingReturn.townId
+        && town.owner === playerId && town.x === h.x && town.y === h.y)) {
+        getTownExcursionReturns(state).delete(String(h.id));
+      }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
         if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;

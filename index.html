@@ -139,6 +139,18 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <div id="hero-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Меню героя"></div>
 <div id="msg" aria-live="polite"></div>
 <div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="export-save" type="button" title="Скачать текущее сохранение">Скачать сохранение</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', {
+      scope: './',
+      updateViaCache: 'none'
+    }).catch(error => {
+      console.error('Service Worker registration failed:', error);
+    });
+  });
+}
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -3,7 +3,6 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
-import { getAiTownRecoveryUrgency } from './ai-town-recovery.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -84,13 +83,13 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
     if (candidate.objectiveType === 'recapture_town') {
-      const recoveryAge = getAiTownRecoveryUrgency(candidate.recoveryAgeDays ?? 0);
       const dwellingCount = Object.keys(BUILDINGS).filter(id =>
         BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;
-      // Lost territory is a persistent strategic liability: daily income,
-      // creature production and the approaching seven-day recovery window matter.
-      // This raises priority without bypassing the combat viability check.
-      value += 15 + recoveryAge * 2 + Math.min(6, dwellingCount * 1.5);
+      // Lost territory remains strategically valuable because of its daily
+      // income and creature production. Do not apply a day-based deadline:
+      // the future seven-day defeat countdown applies only after losing the
+      // last castle and is deliberately not part of this implementation.
+      value += 15 + Math.min(6, dwellingCount * 1.5);
     }
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));

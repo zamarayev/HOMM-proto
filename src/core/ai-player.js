@@ -302,6 +302,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         resourceId: String(townExcursion.resource.id),
         createdDay: Number(state.day ?? 1)
       });
+      // Keep the strategic task and persist the temporary execution overlay
+      // independently, so save/load cannot turn the excursion into a new goal.
+      taskPlan.updateExecution(h.id, {
+        mode: 'town_excursion',
+        temporaryTargetId: String(townExcursion.resource.id),
+        returnTargetId: String(townExcursion.town.id)
+      });
     }
 
     for (let i = 0; i < path.tiles.length; i++) {
@@ -337,6 +344,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       if (pendingReturn && state.towns.some(town => String(town.id) === pendingReturn.townId
         && town.owner === playerId && town.x === h.x && town.y === h.y)) {
         clearTownExcursionReturn(state, h.id);
+        taskPlan.updateExecution(h.id, {
+          mode: 'direct', temporaryTargetId: null, returnTargetId: null
+        });
       }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {

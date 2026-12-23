@@ -9,6 +9,10 @@ function armyAlive(army) {
   return Array.isArray(army) && army.some(stack => stack && stack.count > 0);
 }
 
+function armySize(army) {
+  return (army ?? []).reduce((total, stack) => total + Math.max(0, Number(stack?.count) || 0), 0);
+}
+
 function clamp(value, min = 0, max = 1) {
   return Math.max(min, Math.min(max, Number(value) || 0));
 }
@@ -27,7 +31,9 @@ export function estimateTownRecoveryPotential(state, town, ownerId, excludedHero
   const enemies = (state.heroes ?? [])
     .filter(hero => hero.owner !== ownerId && armyAlive(hero.army)
       && (!threatenedIds.size || threatenedIds.has(String(hero.id))))
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => armySize(b.army) - armySize(a.army)
+      || String(a.id).localeCompare(String(b.id)))
+    .slice(0, 1);
   const allies = (state.heroes ?? [])
     .filter(hero => hero.owner === ownerId && String(hero.id) !== String(excludedHeroId) && armyAlive(hero.army))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));

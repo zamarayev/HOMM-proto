@@ -7,6 +7,7 @@ import {
   AI_ROUTE_VALUE_MAX_DETOUR,
   AI_ROUTE_VALUE_MAX_CANDIDATES,
   AI_ROUTE_VALUE_MAX_INTERMEDIATES,
+  AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS,
   findValuableIntermediateRoute
 } from '../src/core/ai-route-value.js';
 
@@ -143,6 +144,7 @@ test('AI route can collect two distinct safe rewards before its unchanged town o
   assert.equal(new Set(visited).size, visited.length);
 });
 
-test('AI action sequences remain capped at two intermediate rewards', () => {
+test('AI action sequence search remains bounded', () => {
   assert.equal(AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
+  assert.equal(AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS, 24);
 });

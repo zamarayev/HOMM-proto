@@ -18,7 +18,7 @@ import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
-import { getAiTownRecoveryRecords, getAiTownRecoveryAge, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
+import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -870,9 +870,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       const recoveryRecord = recoveryRecords[String(town.id)];
       candidates.push({
         ...town,
-        objectiveType: recoveryRecord ? 'recapture_town' : 'town',
-        recoveryAgeDays: recoveryRecord
-          ? getAiTownRecoveryAge(recoveryRecord, Number(state.day ?? 1)) : 0
+        objectiveType: recoveryRecord ? 'recapture_town' : 'town'
       });
     }
   }

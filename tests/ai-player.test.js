@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
 import { assessTownThreat } from '../src/core/ai-town-defense.js';
+import { findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
 import { findPath } from '../src/core/pathfinding.js';
 import { getAdventureBlockers } from '../src/core/adventure.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
@@ -1127,4 +1128,69 @@ test('AI rejects a guarded town as an objective when its solo assault is not via
   const target = chooseObjective(state, hero, 1);
   assert.equal(target?.id, 'nearby-sulfur-mine',
     'the hero should pursue a useful alternative instead of repeatedly approaching an unwinnable town');
+});
+
+
+test('AI makes a same-turn round trip to capture a nearby mine despite a dangerous nearby enemy', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
+  const town = state.towns[0];
+  hero.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  town.garrison = [createCreatureStack('spearman', 1, CREATURES.spearman.hp), null, null, null, null, null, null];
+  town.dwellings = {};
+  town.builtToday = true;
+  enemy.x = 1;
+  enemy.y = 1;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const mine = {
+    type: 'mine', id: 'short-trip-ore', x: 2, y: 2,
+    resource: 'ore', owner: null, dailyIncome: 10
+  };
+  state.map.objects.push(mine);
+
+  const garrisonThreat = assessTownThreat(state, town, 1, { excludeStationedHero: true });
+  assert.ok(['high', 'critical'].includes(garrisonThreat.level),
+    'the garrison alone should be under real pressure');
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved > 0);
+  assert.equal(mine.owner, 1, 'the short excursion should capture the mine');
+  assert.equal(hero.x, town.x, 'the hero must return to town in the same turn');
+  assert.equal(hero.y, town.y, 'the hero must return to town in the same turn');
+});
+
+test('AI allows a short two-day mine excursion when the garrison can defend without the hero', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
+  const town = state.towns[0];
+  town.garrison = [createCreatureStack('spearman', 100, CREATURES.spearman.hp), null, null, null, null, null, null];
+  hero.movementMax = 1500;
+  enemy.x = 1;
+  enemy.y = 1;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const mine = {
+    type: 'mine', id: 'two-day-ore', x: 3, y: 2,
+    resource: 'ore', owner: null, dailyIncome: 10
+  };
+  state.map.objects.push(mine);
+
+  const outbound = findPath(state.map, { x: hero.x, y: hero.y }, mine, getAdventureBlockers(state, hero));
+  const returnPath = findPath(state.map, mine, town, getAdventureBlockers(state, hero));
+  assert.ok(outbound?.total > 0 && returnPath?.total > 0);
+  hero.movementPoints = outbound.total;
+  hero.movementMax = returnPath.total * 2;
+
+  const excursion = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  });
+
+  assert.equal(excursion?.resource.id, mine.id);
+  assert.equal(excursion?.twoDay, true);
 });

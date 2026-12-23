@@ -76,7 +76,13 @@ export function estimateTownRecoveryPotential(state, town, ownerId, excludedHero
 export function evaluateTownStrategicRisk({
   state, town, threat, objective, recoveryPotential = 0
 }) {
-  const strongest = (threat?.threats ?? [])[0] ?? null;
+  const strongest = (threat?.threats ?? []).reduce((best, item) => {
+    const urgency = item.arrivalTurns <= 0 ? 1
+      : item.arrivalTurns === 1 ? 0.85
+        : item.arrivalTurns === 2 ? 0.55 : 0.25;
+    const score = clamp(item.attackWinRate / 100) * urgency;
+    return !best || score > best.score ? { ...item, score } : best;
+  }, null);
   if (!strongest || threat.level === 'safe') {
     return { action: 'continue', defenseRisk: 0, offensiveValue: Number(objective?.score) || 0, recoveryPotential };
   }

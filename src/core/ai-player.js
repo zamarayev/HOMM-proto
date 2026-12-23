@@ -267,7 +267,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
     // A nearby owned town can serve as a temporary home base: collect a
-    // valuable resource only when the hero can return there this same turn.
+    // resource or capture a mine when the hero can complete the short route.
     // Do not interrupt coordinated assaults or town/hero objectives.
     const townExcursion = stationedTownExcursion ?? (['resource', 'mine'].includes(target.objectiveType)
       && !forceConcentrationPlan.has(String(h.id))

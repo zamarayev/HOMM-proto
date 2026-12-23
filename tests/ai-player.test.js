@@ -10,6 +10,7 @@ import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
 import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
 import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
+import { findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);
@@ -1235,6 +1236,11 @@ test('AI creates a two-day town excursion through normal route planning and resu
       stalledTurns: 0
     }
   };
+
+  const blocked = getAdventureBlockers(state, hero);
+  const plannedExcursion = findSafeTownExcursionRoute({ state, hero, playerId: 1, blocked });
+  assert.equal(plannedExcursion?.twoDay, true,
+    'the fixture should expose a safe two-day excursion through the normal route helper');
 
   runAiTurn(state, 1);
 

@@ -112,8 +112,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   }
 
   const taskPlan = createAiGlobalTaskPlan(ownHeroes, { state, playerId, day: Number(state.day ?? 1), snapshot: getAiTaskSnapshot(state, playerId) });
-  const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
-  const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
   taskPlan.reconcile(task => {
     if (isAiTaskTargetCompleted(state, playerId, task)) return false;
     const id = String(task.targetId);
@@ -136,6 +134,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       return state.towns.some(t => String(t.id) === id && t.owner === playerId);
     return true;
   });
+  // Read reservations only after stale/completed tasks have been reconciled;
+  // otherwise released targets remain excluded for the rest of this AI turn.
+  const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
+  const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
   // Build one offensive concentration plan before movement. Heroes eligible
   // for urgent town defense are excluded; town defense always wins.
   const defenseEligibleHeroIds = new Set();

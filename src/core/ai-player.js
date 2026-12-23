@@ -18,6 +18,7 @@ import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTo
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
+import { estimateTownRecoveryPotential, evaluateTownStrategicRisk } from './ai-strategic-risk.js';
 
 // Runtime-only strategic memory. WeakMaps keep commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
@@ -59,6 +60,23 @@ function getObjectiveCommitments(state) {
  * @param {number} playerId
  * @returns {{playerId:number, built:string[], recruited:string[], moved:number, captured:number, battles:number, losses:number}}
  */
+function shouldPrioritizeTownDefense(state, hero, assignment, playerId, excludedObjectiveIds = new Set()) {
+  if (!assignment?.town) return false;
+  const objective = chooseObjective(state, hero, playerId, excludedObjectiveIds);
+  const threat = assessTownThreat(state, assignment.town, playerId);
+  const recoveryPotential = estimateTownRecoveryPotential(
+    state, assignment.town, playerId, hero.id, threat
+  );
+  const decision = evaluateTownStrategicRisk({
+    state,
+    town: assignment.town,
+    threat,
+    objective,
+    recoveryPotential
+  });
+  return decision.action === 'defend';
+}
+
 function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
@@ -129,7 +147,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const candidate of ownHeroes) {
     if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
     const stationedTown = ownTowns.find(town => town.x === candidate.x && town.y === candidate.y);
-    if (chooseTownDefenseAssignment(state, candidate, playerId)
+    const townDefense = chooseTownDefenseAssignment(state, candidate, playerId);
+    if ((townDefense && shouldPrioritizeTownDefense(state, candidate, townDefense, playerId, assignedObjectiveIds))
       || chooseMineDefenseAssignment(state, candidate, playerId)) {
       defenseEligibleHeroIds.add(String(candidate.id));
     }
@@ -192,9 +211,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       // and the hero returned to town within this same movement allowance.
       continue;
     } else {
-      const defenseAssignment = chooseTownDefenseAssignment(
+      const candidateDefenseAssignment = chooseTownDefenseAssignment(
         state, h, playerId, assignedDefenseTownIds
       );
+      const defenseAssignment = candidateDefenseAssignment
+        && shouldPrioritizeTownDefense(state, h, candidateDefenseAssignment, playerId, assignedObjectiveIds)
+        ? candidateDefenseAssignment
+        : null;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
       taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
@@ -208,7 +231,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       // available hero can still cover a High/Critical town threat.
       const laterHeroCanDefendTown = ownHeroes.slice(heroIndex + 1).some(candidate =>
         candidate.movementPoints > 0 && armyAlive(candidate)
-        && chooseTownDefenseAssignment(state, candidate, playerId, assignedDefenseTownIds)
+        && (() => {
+          const assignment = chooseTownDefenseAssignment(state, candidate, playerId, assignedDefenseTownIds);
+          return assignment && shouldPrioritizeTownDefense(state, candidate, assignment, playerId, assignedObjectiveIds);
+        })()
       );
       const mineAssignment = laterHeroCanDefendTown
         ? null

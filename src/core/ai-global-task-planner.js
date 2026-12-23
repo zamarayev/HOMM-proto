@@ -12,6 +12,14 @@ const TASK_PRIORITIES = Object.freeze({
   town_defense_fallback: 20
 });
 const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration']);
+const MANAGER_TYPES = Object.freeze({
+  town_defense: 'defend_town',
+  force_concentration: 'concentrate_force',
+  objective: 'objective',
+  regroup: 'regroup',
+  recruitment_fallback: 'recruitment_fallback',
+  town_defense_fallback: 'town_defense_fallback'
+});
 
 /**
  * Create the per-turn task facade used by the existing AI execution loop.
@@ -28,12 +36,12 @@ export function createAiGlobalTaskPlan(heroes = []) {
   }) => {
     const heroKey = heroId == null ? null : String(heroId);
     const targetKey = targetId == null ? null : String(targetId);
-    if (!heroKey || !targetKey || !Object.hasOwn(TASK_PRIORITIES, taskType)
-      || assignments.has(heroKey)) return false;
+    const managerType = MANAGER_TYPES[taskType];
+    if (!heroKey || !targetKey || !managerType || assignments.has(heroKey)) return false;
 
     const reservationKey = (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
     const task = manager.createTask({
-      type: taskType,
+      type: managerType,
       targetId: targetKey,
       reservationKey,
       priority,
@@ -46,13 +54,12 @@ export function createAiGlobalTaskPlan(heroes = []) {
       return false;
     }
 
-    const assignment = {
+    assignments.set(heroKey, {
       heroId: heroKey, taskType, targetId: targetKey,
       priority: task.priority,
       groupId: groupId == null ? null : String(groupId),
       metadata
-    };
-    assignments.set(heroKey, assignment);
+    });
     return true;
   };
 
@@ -66,10 +73,10 @@ export function createAiGlobalTaskPlan(heroes = []) {
     },
     getReservedTargetIds(taskType) {
       const types = taskType === 'objective'
-        ? new Set(['objective', 'force_concentration'])
+        ? new Set(['objective', 'concentrate_force'])
         : taskType === 'town_defense'
-          ? new Set(['town_defense', 'town_defense_fallback'])
-          : new Set([taskType]);
+          ? new Set(['defend_town', 'town_defense_fallback'])
+          : new Set([MANAGER_TYPES[taskType] ?? taskType]);
       return new Set(manager.getTasks()
         .filter(task => types.has(task.type))
         .map(task => task.targetId));

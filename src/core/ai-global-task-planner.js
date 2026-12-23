@@ -5,14 +5,14 @@ import { createAiTaskManager } from './ai-task-manager.js';
 import { setAiTaskSnapshot } from './ai-task-persistence.js';
 
 const TASK_PRIORITIES = Object.freeze({
-  town_defense: 100, force_concentration: 80, objective: 60,
+  town_defense: 100, force_concentration: 80, recapture_town: 90, objective: 60,
   regroup: 40, recruitment_fallback: 30, town_defense_fallback: 20
 });
-const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration']);
+const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration', 'recapture_town']);
 const DEFENSE_TASKS = new Set(['town_defense', 'town_defense_fallback']);
 const MANAGER_TYPES = Object.freeze({
   town_defense: 'defend_town', force_concentration: 'concentrate_force',
-  objective: 'objective', regroup: 'regroup',
+  recapture_town: 'capture_town', objective: 'objective', regroup: 'regroup',
   recruitment_fallback: 'recruitment_fallback',
   town_defense_fallback: 'town_defense_fallback'
 });
@@ -148,7 +148,7 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     },
     getReservedTargetIds(taskType) {
       const types = taskType === 'objective'
-        ? new Set(['objective', 'concentrate_force'])
+        ? new Set(['objective', 'concentrate_force', 'capture_town'])
         : taskType === 'town_defense'
           ? new Set(['defend_town', 'town_defense_fallback'])
           : new Set([MANAGER_TYPES[taskType] ?? taskType]);

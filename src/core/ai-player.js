@@ -149,13 +149,23 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseTownId = null;
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    let stationedTownExcursion = null;
+    let forceStationedTownExcursion = false;
     if (stationedTown) {
-      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // A nearby enemy is not, by itself, a reason to pin the hero to town.
-      // Watch-level threats are informational: leave the hero free to pursue
-      // economic and offensive objectives. Only credible High/Critical threats
-      // justify keeping the stationed defender in place.
-      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+      // The stationed hero must not be counted as part of the defense when
+      // deciding whether the garrison can hold the town without that hero.
+      const garrisonThreat = assessTownThreat(state, stationedTown, playerId, {
+        excludeStationedHero: true
+      });
+      if (garrisonThreat.level === 'high' || garrisonThreat.level === 'critical') {
+        // Even under pressure, allow a same-turn round trip: the hero returns
+        // before the opponent can exploit the temporary absence.
+        stationedTownExcursion = findSafeTownExcursionRoute({
+          state, hero: h, playerId, blocked: getAdventureBlockers(state, h)
+        });
+        if (!stationedTownExcursion || stationedTownExcursion.twoDay) continue;
+        forceStationedTownExcursion = true;
+      }
     }
 
     const defenseAssignment = chooseTownDefenseAssignment(
@@ -181,8 +191,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const returnTown = pendingReturn
           ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
           : null;
-        const resourceStillPresent = pendingReturn && (state.map.objects ?? []).some(object =>
-          String(object.id) === pendingReturn.resourceId && object.type === 'resource');
+        const pendingObjective = pendingReturn && (state.map.objects ?? []).find(object =>
+          String(object.id) === pendingReturn.resourceId && object.type === pendingReturn.resourceType);
+        const resourceStillPresent = Boolean(pendingObjective)
+          && (pendingReturn.resourceType !== 'mine' || pendingObjective.owner !== playerId);
         if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
@@ -249,22 +261,26 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // A nearby owned town can serve as a temporary home base: collect a
     // valuable resource only when the hero can return there this same turn.
     // Do not interrupt coordinated assaults or town/hero objectives.
-    const townExcursion = ['resource', 'mine'].includes(target.objectiveType)
+    const townExcursion = stationedTownExcursion ?? (['resource', 'mine'].includes(target.objectiveType)
       && !forceConcentrationPlan.has(String(h.id))
       ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
-      : null;
+      : null);
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townExcursion && (target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
+      : townExcursion && (forceStationedTownExcursion
+        || target.objectiveType === 'resource'
+        || (target.objectiveType === 'mine' && String(townExcursion.resource.id) === String(target.id))
+        || townExcursion.score > objectiveScore)
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
       getTownExcursionReturns(state).set(String(h.id), {
         townId: String(townExcursion.town.id),
-        resourceId: String(townExcursion.resource.id)
+        resourceId: String(townExcursion.resource.id),
+        resourceType: townExcursion.resource.type
       });
     }
 

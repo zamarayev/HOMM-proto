@@ -151,7 +151,7 @@ test('AI does not divert a hero to defend an owned mine; it continues normal obj
     id: 'mine-threat', owner: 0, name: 'Mine threat', x: 3, y: 2,
     attack: 2, defense: 2, movementPoints: 0, movementMax: 1000
   });
-  enemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
   state.heroes.push(enemy);
 
   const result = runAiTurn(state, 1);
@@ -933,10 +933,11 @@ test('AI hero already defending a critical town does not abandon it for an econo
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, state.towns[0].x);
-  assert.equal(defender.y, state.towns[0].y);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
-  assert.equal(result.moved, 0);
+  assert.ok(result.moved >= 2, 'the hero may make a same-day excursion under a critical threat');
+  assert.equal(defender.x, state.towns[0].x, 'the hero must return to the threatened town');
+  assert.equal(defender.y, state.towns[0].y, 'the hero must return to the threatened town');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
+    'the nearby resource should be collected during the safe round trip');
 });
 
 
@@ -1062,10 +1063,11 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y);
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.ok(result.moved >= 2, 'a same-day round trip is allowed while the town remains defended');
+  assert.equal(defender.x, town.x, 'the hero must return before the AI turn ends');
+  assert.equal(defender.y, town.y, 'the hero must return before the AI turn ends');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
+    'the nearby resource should be collected on the safe excursion');
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {

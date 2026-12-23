@@ -979,10 +979,9 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 });
 
 
-test('AI keeps its stationed defender in town when a weak enemy enters the approach zone', () => {
+test('AI may leave its town for a useful objective when only a weak Watch-level threat is nearby', () => {
   const state = fixture();
   const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
-  state.heroes = [aiHero];
   const enemy = createHero({
     id: 'nearby-weak-enemy', owner: 0, name: 'Weak nearby enemy',
     x: 3, y: 2, attack: 2, defense: 2
@@ -990,8 +989,7 @@ test('AI keeps its stationed defender in town when a weak enemy enters the appro
   enemy.movementPoints = 0;
   enemy.movementMax = 1500;
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
-  state.heroes.push(enemy);
-  state.map.objects.push({ type: 'resource', id: 'near-town-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
+  state.heroes = [aiHero, enemy];
   state.towns[0].x = 1;
   state.towns[0].y = 2;
   aiHero.x = 1;
@@ -999,6 +997,7 @@ test('AI keeps its stationed defender in town when a weak enemy enters the appro
   aiHero.movementPoints = 1500;
   state.towns[0].dwellings = {};
   state.towns[0].buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  state.map.objects.push({ type: 'resource', id: 'near-town-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
 
   const threat = assessTownThreat(state, state.towns[0], 1);
   assert.equal(threat.level, 'watch');
@@ -1006,13 +1005,31 @@ test('AI keeps its stationed defender in town when a weak enemy enters the appro
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(result.moved, 0);
-  assert.equal(state.players[1].resources.gold, 10000);
-  assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), true);
-  assert.equal(aiHero.x, state.towns[0].x);
-  assert.equal(aiHero.y, state.towns[0].y);
+  assert.ok(result.moved > 0);
+  assert.ok(aiHero.x !== state.towns[0].x || aiHero.y !== state.towns[0].y);
+  assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), false);
 });
 
+test('AI does not reserve a hero for an owned town when there is no credible threat', () => {
+  const state = fixture();
+  const stationed = state.heroes.find(hero => hero.id === 'ai-hero');
+  const mobile = createHero({
+    id: 'ai-mobile', owner: 1, name: 'Mobile AI', x: 1, y: 3,
+    attack: 5, defense: 5, movementPoints: 1500
+  });
+  mobile.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.heroes = [stationed, mobile];
+  state.heroes = state.heroes.filter(hero => hero.owner === 1);
+  state.towns[0].x = stationed.x;
+  state.towns[0].y = stationed.y;
+  state.map.objects.push({ type: 'resource', id: 'stationed-hero-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved > 0);
+  assert.ok(stationed.x !== state.towns[0].x || stationed.y !== state.towns[0].y,
+    'a hero stationed in an undefended town should remain free to pursue objectives');
+});
 test('AI assigns one of multiple heroes to remain as the owned town home guard', () => {
   const state = fixture();
   const stationed = state.heroes.find(hero => hero.id === 'ai-hero');

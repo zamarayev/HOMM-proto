@@ -44,48 +44,6 @@ function getForceConcentrationCommitments(state) {
 }
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
-/**
- * Assign one permanent-in-turn home defender to each owned town when the AI
- * has more than one living hero. A stationed hero is preferred; otherwise
- * the nearest available hero is selected, with army strength as a tie-breaker.
- * A lone hero remains mobile so the faction is not strategically immobilized.
- */
-function chooseHomeGuardAssignments(state, towns, heroes) {
-  const assignments = new Map();
-  if (heroes.length <= 1 || !towns.length) return assignments;
-
-  const available = new Map(heroes.filter(armyAlive).map(hero => [String(hero.id), hero]));
-  const orderedTowns = [...towns].sort((a, b) => {
-    const aStationed = heroes.some(hero => hero.x === a.x && hero.y === a.y) ? 0 : 1;
-    const bStationed = heroes.some(hero => hero.x === b.x && hero.y === b.y) ? 0 : 1;
-    return aStationed - bStationed || String(a.id).localeCompare(String(b.id));
-  });
-
-  for (const town of orderedTowns) {
-    const candidates = [];
-    for (const hero of available.values()) {
-      const stationed = hero.x === town.x && hero.y === town.y;
-      if (!stationed && (!Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0)) continue;
-      const path = stationed ? { total: 0 } : findPath(
-        state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero)
-      );
-      if (!path) continue;
-      candidates.push({ hero, pathCost: path.total, stationed });
-    }
-    candidates.sort((a, b) =>
-      Number(b.stationed) - Number(a.stationed)
-      || a.pathCost - b.pathCost
-      || armyStrength(b.hero) - armyStrength(a.hero)
-      || String(a.hero.id).localeCompare(String(b.hero.id))
-    );
-    const selected = candidates[0]?.hero;
-    if (!selected) continue;
-    assignments.set(String(selected.id), town);
-    available.delete(String(selected.id));
-  }
-  return assignments;
-}
-
 function getObjectiveCommitments(state) {
   return getRuntimeMemory(state?.map ?? state, AI_OBJECTIVE_COMMITMENTS);
 }
@@ -163,21 +121,16 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
   const assignedDefenseMineIds = taskPlan.getReservedTargetIds('mine_defense');
   const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
-  // Establish a home defender for every owned town when enough heroes exist.
-  // These assignments take precedence over optional economic exploration.
-  const homeGuardAssignments = chooseHomeGuardAssignments(state, ownTowns, ownHeroes);
-  const defenseEligibleHeroIds = new Set(homeGuardAssignments.keys());
-  for (const town of homeGuardAssignments.values()) {
-    assignedDefenseTownIds.add(String(town.id));
-  }
+  // Only heroes with a credible defensive assignment are withheld from
+  // offensive concentration; ownership of a town alone does not reserve one. 
+  const defenseEligibleHeroIds = new Set();
   // Build one offensive concentration plan before movement. Any hero that can
   // cover an urgent town or mine defense is excluded; defense always wins.
   for (const candidate of ownHeroes) {
     if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
     const stationedTown = ownTowns.find(town => town.x === candidate.x && town.y === candidate.y);
     const nearbyThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    if ((nearbyThreat?.level === 'watch' && nearbyThreat.withinApproachRadius)
-      || chooseTownDefenseAssignment(state, candidate, playerId)
+    if (chooseTownDefenseAssignment(state, candidate, playerId)
       || chooseMineDefenseAssignment(state, candidate, playerId)) {
       defenseEligibleHeroIds.add(String(candidate.id));
     }
@@ -220,19 +173,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    // A stationed home guard does not leave its town for optional rewards.
-    // Watch-zone proximity is an early warning, not permission to send the
-    // defender away; High/Critical threats retain the existing hard lock.
+    // Hold a hero only for a High/Critical town threat. Watch is an early
+    // warning, not a blanket order to keep the stationed hero idle.
     if (stationedThreat?.level === 'high' || stationedThreat?.level === 'critical') continue;
-    if (homeGuardAssignments.has(String(h.id))
-      && stationedTown?.id === homeGuardAssignments.get(String(h.id)).id) continue;
-    if (stationedTown && stationedThreat?.level === 'watch'
-      && stationedThreat.withinApproachRadius) continue;
 
-    const homeGuardTown = homeGuardAssignments.get(String(h.id));
-    const defenseAssignment = homeGuardTown
-      ? { town: homeGuardTown }
-      : chooseTownDefenseAssignment(state, h, playerId, assignedDefenseTownIds);
+    const defenseAssignment = chooseTownDefenseAssignment(
+      state, h, playerId, assignedDefenseTownIds
+    );
     let target;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);

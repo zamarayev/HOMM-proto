@@ -739,7 +739,7 @@ test('AI autonomously reinforces a critical town garrison without a stationed he
   assert.equal(town.dwellings.spearman < 10, true);
 });
 
-test('AI does not emergency-recruit for a safe town', () => {
+test('AI purchases available creatures into a safe town garrison while the hero is away', () => {
   const state = fixture();
   state.heroes = [];
   const town = state.towns[0];
@@ -749,9 +749,11 @@ test('AI does not emergency-recruit for a safe town', () => {
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual(result.recruited, []);
-  assert.deepEqual(town.garrison, Array(7).fill(null));
-  assert.equal(town.dwellings.spearman, 10);
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx/);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'available units should accumulate in the owned town while its hero is on an expedition');
+  assert.equal(town.dwellings.spearman < 10, true);
 });
 
 test('High town threat preserves the reserve for the next faction-priority building', () => {
@@ -1133,6 +1135,45 @@ test('AI resumes the same strategic task after saving and loading between turns'
   assert.equal(restored.aiObjectiveCommitments?.['ai-hero']?.key, 'resource:long-route-wood');
 });
 
+
+test('AI keeps a strategic expedition active beyond ten days while it still owns its only castle', () => {
+  const state = fixture();
+  state.map = createTileMap(22, 5, 0);
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  town.builtToday = true;
+  town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  town.dwellings = {};
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 100;
+  state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
+  state.map.objects.push({
+    type: 'resource', id: 'long-expedition-target',
+    x: 21, y: 2, resource: 'gold', amount: 1000
+  });
+
+  let originalTaskId = null;
+  for (let day = 1; day <= 12; day++) {
+    state.day = day;
+    hero.movementPoints = 100;
+    runAiTurn(state, 1);
+    const active = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+      task.status === 'active' && task.targetId === 'long-expedition-target');
+    assert.ok(active, `the strategic task should remain active on day ${day}`);
+    if (originalTaskId == null) originalTaskId = active.id;
+    assert.equal(active.id, originalTaskId,
+      'ordinary elapsed days must not replace or expire the strategic commitment');
+    assert.equal(state.towns.filter(entry => entry.owner === 1).length, 1,
+      'the AI still owns its only castle throughout the expedition');
+  }
+
+  assert.ok(hero.x > town.x, 'the hero should actively advance instead of remaining in the castle');
+  assert.ok(hero.x < 21, 'the long strategic expedition should still be in progress after twelve days');
+});
 
 test('AI resumes a persisted town-excursion return after save/load', () => {
   const state = fixture();

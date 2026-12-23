@@ -113,7 +113,7 @@ test('reconciliation invalidates stale targets and releases their reservation', 
   const plan = createAiGlobalTaskPlan(heroes, { state, playerId: 1 });
   assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-1' }), true);
   assert.equal(plan.reconcile(task => task.targetId !== 'mine-1'), true);
-  assert.equal(plan.getTask('a').status, 'invalid');
+  assert.equal(plan.getTask('a'), null);
   assert.equal(plan.hasAssignment('a'), false);
   assert.equal(plan.claim({ heroId: 'b', taskType: 'objective', targetId: 'mine-1' }), true);
 });

@@ -688,7 +688,7 @@ test('AI reinforces its town garrison for a weak one-turn Watch threat before he
   town.builtToday = true;
   town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
   town.dwellings = { spearman: 10 };
-  defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  defender.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   defender.attack = 10;
   defender.defense = 10;
   enemy.x = town.x;
@@ -710,7 +710,7 @@ test('AI reinforces its town garrison for a weak one-turn Watch threat before he
   assert.match(result.recruited[0], /^ai-town:spearmanx/);
   assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
     'the defensive purchase must remain in the town garrison');
-  assert.equal(defender.army[0].count, 10,
+  assert.equal(defender.army[0].count, 100,
     'the defensive purchase must not be transferred into the stationed hero');
 });
 
@@ -1040,7 +1040,7 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
   assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
 });
 
-test('AI keeps its stationed town defender when a weak enemy is within one move', () => {
+test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -1060,7 +1060,7 @@ test('AI keeps its stationed town defender when a weak enemy is within one move'
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  state.map.objects.push({ type: 'resource', id: 'economic-target-near-town', x: 3, y: 2, resource: 'gold', amount: 500 });
+  state.map.objects.push({ type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 });
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.threats[0].arrivalTurns, 1);
@@ -1068,10 +1068,10 @@ test('AI keeps its stationed town defender when a weak enemy is within one move'
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y);
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target-near-town'), true);
+  assert.ok(result.moved > 0, 'the hero should not be pinned to town by a weak enemy');
+  assert.equal(defender.x === town.x && defender.y === town.y, false);
+  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y },
+    'the hero should leave town to pursue the nearby mine');
 });
 
 

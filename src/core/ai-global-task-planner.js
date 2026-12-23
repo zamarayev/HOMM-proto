@@ -110,6 +110,14 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     invalidate(heroId) { return transition(heroId, 'invalidateTask'); },
     fail(heroId) { return transition(heroId, 'failTask'); },
     cancel(heroId) { return transition(heroId, 'cancelTask'); },
+    updateExecution(heroId, execution) {
+      const assignment = assignments.get(String(heroId));
+      const changed = assignment
+        ? manager.updateExecution(assignment.taskId, execution)
+        : false;
+      if (changed) persist();
+      return changed;
+    },
     getReservedTargetIds(taskType) {
       const types = taskType === 'objective'
         ? new Set(['objective', 'concentrate_force'])

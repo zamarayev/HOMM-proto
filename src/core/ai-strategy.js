@@ -55,10 +55,13 @@ export function getAiResourceDemand(state, playerId) {
 /**
  * Deterministic strategic objective score. Enemy heroes gain a bounded bonus
  * only when the shared town-threat model identifies them as credible threats.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null,heroThreatBonus?:number}} input
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,returnCost?:number,combatRisk?:{winRate:number,averageLossRatio:number}|null,heroThreatBonus?:number}} input
  */
-export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0 }) {
-  const distanceCost = Math.max(0, pathCost) / ROAD_COST;
+export function scoreStrategicObjective({ state, candidate, playerId, pathCost, returnCost = 0, combatRisk = null, heroThreatBonus = 0 }) {
+  const outboundCost = Math.max(0, pathCost);
+  // Return distance is weighted below outbound distance so valuable remote
+  // mines remain possible multi-turn expeditions rather than being forbidden.
+  const distanceCost = (outboundCost + Math.max(0, returnCost) * 0.75) / ROAD_COST;
   const demand = getAiResourceDemand(state, playerId);
   const player = state?.players?.find((entry, index) => (entry.id ?? index) === playerId);
   let value = 0;

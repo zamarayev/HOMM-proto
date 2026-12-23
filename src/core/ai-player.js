@@ -152,12 +152,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let stationedTownExcursion = null;
     let forceStationedTownExcursion = false;
     if (stationedTown) {
-      // The stationed hero must not be counted as part of the defense when
-      // deciding whether the garrison can hold the town without that hero.
-      const garrisonThreat = assessTownThreat(state, stationedTown, playerId, {
-        excludeStationedHero: true
-      });
-      if (garrisonThreat.level === 'high' || garrisonThreat.level === 'critical') {
+      // Keep the normal combined-defense threat as the signal for a dangerous
+      // town. Even then, a same-turn round trip is allowed because the hero is
+      // back before the opponent can exploit the temporary absence.
+      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
+      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') {
         // Even under pressure, allow a same-turn round trip: the hero returns
         // before the opponent can exploit the temporary absence.
         stationedTownExcursion = findSafeTownExcursionRoute({

@@ -118,7 +118,12 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     },
     resumePaused(heroId) {
       const heroKey = String(heroId);
-      if (assignments.has(heroKey)) return false;
+      const currentAssignment = assignments.get(heroKey);
+      if (currentAssignment) {
+        const currentTask = manager.getTask(currentAssignment.taskId);
+        if (!currentTask || !['completed', 'invalid', 'cancelled', 'failed'].includes(currentTask.status)) return false;
+        assignments.delete(heroKey);
+      }
       const paused = manager.getPausedHeroTask(heroKey);
       if (!paused || !manager.resumeTask(paused.id)) return false;
       assignments.set(heroKey, {

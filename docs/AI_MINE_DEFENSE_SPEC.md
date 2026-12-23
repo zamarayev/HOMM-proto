@@ -1,10 +1,10 @@
 # AI-STRAT-07 — Owned-Mine Defense (Slice F)
 
-Status: SPECIFICATION FOR OWNER REVIEW  
+Status: RETIRED — owned-mine defense assignments removed by `fix/ai-stop-defending-owned-mines`. This document is retained as historical design context.  
 Date: 2026-12-22  
 Base: `develop` at `b7488ac6361ab008c5d69fc3368832efd3580066` (PR #47)
 
-## 1. Goal
+## 1. Goal (historical; no longer implemented)
 
 Add a bounded, turn-local defensive response for **owned mines only**. The AI should recognize reachable enemy heroes that can capture an owned mine, value the mine's ongoing income, and redirect an eligible hero only when it can materially reduce the risk without abandoning a more urgent town defense or making an obviously poor strategic trade.
 

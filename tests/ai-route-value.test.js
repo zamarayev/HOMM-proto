@@ -8,6 +8,7 @@ import {
   AI_ROUTE_VALUE_MAX_CANDIDATES,
   AI_ROUTE_VALUE_MAX_INTERMEDIATES,
   AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS,
+  AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO,
   findValuableIntermediateRoute
 } from '../src/core/ai-route-value.js';
 
@@ -147,4 +148,90 @@ test('AI route can collect two distinct safe rewards before its unchanged town o
 test('AI action sequence search remains bounded', () => {
   assert.equal(AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
   assert.equal(AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS, 24);
+});
+
+
+test('AI takes a valuable resource near its owned town and returns there in the same turn', async () => {
+  const { state, hero } = fixture([
+    { id: 'home-cache', type: 'resource', resource: 'wood', amount: 50, x: 3, y: 2 }
+  ]);
+  const home = { id: 'home-town', owner: 1, x: 0, y: 2 };
+  state.towns.push(home);
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementPoints = 1000;
+  const { findSafeTownExcursionRoute } = await import('../src/core/ai-route-value.js');
+  const route = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  });
+
+  assert.ok(route);
+  assert.equal(route.resource.id, 'home-cache');
+  assert.equal(route.town.id, 'home-town');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: home.x, y: home.y }
+  );
+  assert.ok(route.path.total <= hero.movementPoints);
+});
+
+test('AI does not take a town resource excursion if it cannot return in the same turn', async () => {
+  const { state, hero } = fixture([
+    { id: 'distant-cache', type: 'resource', resource: 'wood', amount: 50, x: 7, y: 4 }
+  ]);
+  const home = { id: 'home-town', owner: 1, x: 0, y: 2 };
+  state.towns.push(home);
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementPoints = 200;
+  const { findSafeTownExcursionRoute } = await import('../src/core/ai-route-value.js');
+  const route = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  });
+
+  assert.equal(route, null);
+});
+
+
+test('AI allows a guarded overnight resource excursion when the return costs at most half a day', async () => {
+  const { state, hero } = fixture([
+    { id: 'overnight-cache', type: 'resource', resource: 'wood', amount: 50, x: 4, y: 2 }
+  ]);
+  const home = { id: 'home-town', owner: 1, x: 0, y: 2, garrison: Array(7).fill(null) };
+  home.garrison[0] = { creatureId: 'spearman', count: 20, topHp: 10 };
+  state.towns.push(home);
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 1000;
+  hero.movementPoints = 500;
+  const { findSafeTownExcursionRoute } = await import('../src/core/ai-route-value.js');
+  const route = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  });
+
+  assert.ok(route);
+  assert.equal(route.twoDay, true);
+  assert.equal(route.resource.id, 'overnight-cache');
+  assert.ok(route.returnPath.total <= hero.movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO);
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: route.resource.x, y: route.resource.y }
+  );
+});
+
+test('AI refuses an overnight resource excursion when the town has no garrison', async () => {
+  const { state, hero } = fixture([
+    { id: 'overnight-cache', type: 'resource', resource: 'wood', amount: 50, x: 4, y: 2 }
+  ]);
+  state.towns.push({ id: 'unguarded-town', owner: 1, x: 0, y: 2, garrison: Array(7).fill(null) });
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 1000;
+  hero.movementPoints = 500;
+  const { findSafeTownExcursionRoute } = await import('../src/core/ai-route-value.js');
+  const route = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  });
+
+  assert.equal(route, null);
 });

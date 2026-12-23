@@ -1040,7 +1040,7 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
   assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
 });
 
-test('AI keeps its stationed town defender when a weak enemy is within one move', () => {
+test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -1068,10 +1068,10 @@ test('AI keeps its stationed town defender when a weak enemy is within one move'
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y);
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target-near-town'), true);
+  assert.ok(result.moved > 0, 'the hero should not be pinned to town by a weak enemy');
+  assert.equal(defender.x === town.x && defender.y === town.y, false);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target-near-town'), false,
+    'the hero should collect the nearby economic objective');
 });
 
 

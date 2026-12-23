@@ -46,7 +46,16 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     const heroKey = heroId == null ? null : String(heroId);
     const targetKey = targetId == null ? null : String(targetId);
     const managerType = MANAGER_TYPES[taskType];
-    if (!heroKey || !targetKey || !managerType || assignments.has(heroKey)) return false;
+    if (!heroKey || !targetKey || !managerType) return false;
+    const existingAssignment = assignments.get(heroKey);
+    if (existingAssignment) {
+      const existingTask = manager.getTask(existingAssignment.taskId);
+      if (existingTask?.type === managerType && existingTask.targetId === targetKey
+        && existingTask.groupId === (groupId == null ? null : String(groupId))) return true;
+      if (!existingTask || priority < existingTask.priority) return false;
+      manager.cancelTask(existingTask.id);
+      assignments.delete(heroKey);
+    }
     const reservationKey = DEFENSE_TASKS.has(taskType)
       ? 'town_defense:' + targetKey
       : (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;

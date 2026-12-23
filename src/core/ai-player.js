@@ -115,6 +115,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
   const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
   taskPlan.reconcile(task => {
+    if (isAiTaskTargetCompleted(state, playerId, task)) return false;
     const id = String(task.targetId);
     const type = task.metadata?.objectiveType;
     if (task.type === 'objective') {

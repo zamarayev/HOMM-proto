@@ -1062,7 +1062,16 @@ test('AI leaves town to pursue an objective when only a weak enemy is within one
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  state.map.objects.push({ type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 });
+  const nearbyMine = {
+    type: 'mine', id: 'economic-target-near-town', x: 4, y: 2,
+    resource: 'gold', owner: null, dailyIncome: 1
+  };
+  state.map.objects.push(nearbyMine);
+  // Limit the remaining movement to the outbound leg: this test is about
+  // leaving town for a nearby mine, not completing a round trip in one day.
+  const minePath = findPath(state.map, { x: defender.x, y: defender.y }, nearbyMine, getAdventureBlockers(state, defender));
+  assert.ok(minePath?.total > 0);
+  defender.movementPoints = minePath.total;
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.threats[0].arrivalTurns, 1);

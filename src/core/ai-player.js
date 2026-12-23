@@ -215,7 +215,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (!directPath?.tiles?.length) continue;
     const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
-      isForceConcentrationParticipant: heroRoles.get(String(h.id)) === AI_HERO_ROLES.MAIN_ATTACKER
+      isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
     const path = valuedRoute?.path ?? directPath;
 

@@ -140,8 +140,8 @@ export function assessTownThreat(state, town, ownerId) {
  * @param {number} ownerId
  */
 export function canHeroLeaveTownSafely(state, hero, town, ownerId) {
-  const remainingStages = getTownDefenseStages(state, town, ownerId).stages
-    .filter(stage => stage.army !== hero.army);
+  const currentStages = getTownDefenseStages(state, town, ownerId).stages;
+  const remainingStages = currentStages.filter(stage => stage.army !== hero.army);
   const enemies = (state.heroes ?? [])
     .filter(enemy => enemy.owner !== ownerId && armyAlive(enemy.army))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -158,14 +158,22 @@ export function canHeroLeaveTownSafely(state, hero, town, ownerId) {
       ? enemy.movementMax : 1500;
     if (path.total > movementMax) continue;
 
-    const risk = remainingStages.length
-      ? estimateAiCombatRisk(enemy.army, remainingStages, {
-        attackerAttack: enemy.attack ?? 0,
-        attackerDefense: enemy.defense ?? 0,
-        seed: stableSeed(state.day, ownerId, town.id, enemy.id)
-      })
+    const options = {
+      attackerAttack: enemy.attack ?? 0,
+      attackerDefense: enemy.defense ?? 0,
+      seed: stableSeed(state.day, ownerId, town.id, enemy.id)
+    };
+    const currentRisk = currentStages.length
+      ? estimateAiCombatRisk(enemy.army, currentStages, options)
       : { winRate: 100 };
-    if (risk.winRate >= 30) return false;
+    // If the stationed force is already unlikely to hold, allow it to withdraw.
+    // The anti-oscillation guard is only for towns the hero can actually protect.
+    if (currentRisk.winRate >= 30) continue;
+
+    const exposedRisk = remainingStages.length
+      ? estimateAiCombatRisk(enemy.army, remainingStages, options)
+      : { winRate: 100 };
+    if (exposedRisk.winRate >= 30) return false;
   }
   return true;
 }

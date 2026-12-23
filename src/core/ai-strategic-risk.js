@@ -22,9 +22,11 @@ function clamp(value, min = 0, max = 1) {
  * @param {number} ownerId
  * @param {string|number} excludedHeroId
  */
-export function estimateTownRecoveryPotential(state, town, ownerId, excludedHeroId) {
+export function estimateTownRecoveryPotential(state, town, ownerId, excludedHeroId, threat = null) {
+  const threatenedIds = new Set((threat?.threats ?? []).map(item => String(item.heroId)));
   const enemies = (state.heroes ?? [])
-    .filter(hero => hero.owner !== ownerId && armyAlive(hero.army))
+    .filter(hero => hero.owner !== ownerId && armyAlive(hero.army)
+      && (!threatenedIds.size || threatenedIds.has(String(hero.id))))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const allies = (state.heroes ?? [])
     .filter(hero => hero.owner === ownerId && String(hero.id) !== String(excludedHeroId) && armyAlive(hero.army))

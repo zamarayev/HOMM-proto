@@ -829,7 +829,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
   assert.ok(result.captured > 0);
 });
 
-test('AI hero already defending a critical town does not abandon it for an economic objective', () => {
+test('AI hero can leave a critical town when its stationed force cannot defend it', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
@@ -843,10 +843,9 @@ test('AI hero already defending a critical town does not abandon it for an econo
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, state.towns[0].x);
-  assert.equal(defender.y, state.towns[0].y);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
-  assert.equal(result.moved, 0);
+  assert.ok(result.moved > 0, 'a hopelessly outmatched hero must not be frozen by the threat forecast');
+  assert.ok(defender.x !== state.towns[0].x || defender.y !== state.towns[0].y,
+    'the hero should be free to withdraw or pursue a safer objective');
 });
 
 

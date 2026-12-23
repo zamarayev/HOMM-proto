@@ -1,0 +1,25 @@
+# AI Progress-Aware Replanning v1
+
+## Purpose
+
+Keep a hero committed to a useful route while it is making progress, but allow it to reconsider a stale objective after repeated turns without positional progress.
+
+## Implemented
+
+- Objective commitments remain runtime-only and do not change save data.
+- The existing objective score and deterministic tie-breaking remain authoritative.
+- A hero that changes position between objective evaluations resets its no-progress counter.
+- Each consecutive day without positional progress reduces the normal objective-switch margin by 4 points.
+- After two no-progress turns the margin reaches zero: a strictly better reachable objective can replace the stale commitment.
+- Switching objectives resets the no-progress counter, so the normal hysteresis is restored and immediate back-and-forth switching is discouraged.
+- The policy is bounded and deterministic.
+
+## Compatibility boundaries
+
+- No changes to objective scoring, combat-risk estimates, defense priorities, force-concentration simulation, task reservations, pathfinding, movement, combat, or turn order.
+- No persistent hero roles, task assignments, or save-schema fields are introduced.
+- This is objective-level replanning only. Dynamic rebuilding of the shared force-concentration plan is intentionally out of scope.
+
+## Validation
+
+Dedicated tests cover progress resets, one-turn hysteresis, repeated no-progress replanning, and fresh/invalid commitments. Full repository CI remains the test, lint, and build gate.

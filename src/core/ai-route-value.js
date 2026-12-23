@@ -114,6 +114,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
       if (!second?.tiles?.length) continue;
 
       const blockedAfterSecond = new Set(blockedAfterFirst);
+      blockedAfterSecond.add(tileIndex(state.map, firstObject.x, firstObject.y));
       for (const tile of second.tiles.slice(0, -1)) {
         blockedAfterSecond.add(tileIndex(state.map, tile.x, tile.y));
       }

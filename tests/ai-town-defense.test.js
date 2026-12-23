@@ -242,7 +242,7 @@ test('nearby route-cost threat is exposed as an approach-zone signal without esc
   const town = createTown({ id: 'approach-town', owner: 1, name: 'Approach town', x: 6, y: 1 });
   const enemy = hero('approaching-but-weak', 0, 2, 1, 1);
   enemy.movementPoints = 0;
-  enemy.movementMax = 1500;
+  enemy.movementMax = 100;
   const state = { day: 4, map, towns: [town], heroes: [enemy] };
   const result = assessTownThreat(state, town, 1);
   assert.equal(result.level, 'watch');

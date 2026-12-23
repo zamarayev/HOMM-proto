@@ -14,6 +14,7 @@ This Stage-only correction addresses strategic behavior observed after the defen
 - Objective and force-concentration commitments are scoped to the map object rather than a transient state wrapper, retaining runtime memory when the game creates a new state object for the next day.
 - After the AI captures a mine, it will not immediately recommit to retaking that same mine if an opponent captures it again. The short three-day cooldown is runtime-only and does not prevent the AI from defending other mines or retaking the mine after the cooldown.
 - Already-owned mines remain excluded from economic objective selection.
+- Surplus resource piles and low-income mines receive lower scores; strategic town expansion outranks routine economic pickups unless the economy has a concrete building-resource deficit.
 
 ## Validation targets
 

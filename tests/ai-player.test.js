@@ -1201,6 +1201,9 @@ test('AI creates a two-day town excursion through normal route planning and resu
   state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   const hero = state.heroes[0];
   const town = state.towns[0];
+  // A large gold deficit makes the nearby resource valuable enough to justify
+  // the temporary excursion, while the mine remains the committed strategic goal.
+  state.players[1].resources.gold = 0;
   town.x = 1;
   town.y = 2;
   town.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);

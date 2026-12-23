@@ -72,3 +72,20 @@ export function clearAiObjectiveCommitment(state, heroId) {
   if (Object.keys(store).length === 0) delete state.aiObjectiveCommitments;
   return true;
 }
+
+/** Per-player Task Manager snapshots are included in the ordinary game save. */
+export function getAiTaskSnapshot(state, playerId) {
+  const snapshots = state?.aiTaskSnapshots;
+  if (!snapshots || typeof snapshots !== 'object' || Array.isArray(snapshots)) return null;
+  const snapshot = snapshots[String(playerId)];
+  return snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot : null;
+}
+
+export function setAiTaskSnapshot(state, playerId, snapshot) {
+  if (!state || typeof state !== 'object' || playerId == null
+    || snapshot?.version !== 1 || !Array.isArray(snapshot.tasks)) return false;
+  if (!state.aiTaskSnapshots || typeof state.aiTaskSnapshots !== 'object'
+    || Array.isArray(state.aiTaskSnapshots)) state.aiTaskSnapshots = {};
+  state.aiTaskSnapshots[String(playerId)] = structuredClone(snapshot);
+  return true;
+}

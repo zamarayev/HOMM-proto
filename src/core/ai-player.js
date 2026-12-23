@@ -16,7 +16,7 @@ import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
-import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn } from './ai-task-persistence.js';
+import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
@@ -111,9 +111,30 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
   }
 
-  const taskPlan = createAiGlobalTaskPlan(ownHeroes);
+  const taskPlan = createAiGlobalTaskPlan(ownHeroes, { state, playerId, day: Number(state.day ?? 1), snapshot: getAiTaskSnapshot(state, playerId) });
   const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
   const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
+  taskPlan.reconcile(task => {
+    const id = String(task.targetId);
+    const type = task.metadata?.objectiveType;
+    if (task.type === 'objective') {
+      if (type === 'town') return state.towns.some(t => String(t.id) === id && t.owner !== playerId);
+      if (type === 'hero') return state.heroes.some(h => String(h.id) === id && h.owner !== playerId);
+      return (state.map.objects ?? []).some(o => String(o.id) === id
+        && (type ? o.type === type : ['resource', 'monster', 'mine'].includes(o.type))
+        && (o.type !== 'mine' || o.owner !== playerId));
+    }
+    if (task.type === 'defend_town' || task.type === 'town_defense_fallback')
+      return state.towns.some(t => String(t.id) === id && t.owner === playerId);
+    if (task.type === 'concentrate_force')
+      return state.towns.some(t => String(t.id) === id && t.owner !== playerId)
+        || state.heroes.some(h => String(h.id) === id && h.owner !== playerId);
+    if (task.type === 'regroup')
+      return state.heroes.some(h => String(h.id) === id && h.owner === playerId);
+    if (task.type === 'recruitment_fallback')
+      return state.towns.some(t => String(t.id) === id && t.owner === playerId);
+    return true;
+  });
   // Build one offensive concentration plan before movement. Heroes eligible
   // for urgent town defense are excluded; town defense always wins.
   const defenseEligibleHeroIds = new Set();
@@ -184,7 +205,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           if (pendingReturn) clearTownExcursionReturn(state, h.id);
           target = plannedTarget
             ? { ...plannedTarget, objectiveType: planned.targetType }
-            : chooseObjective(state, h, playerId, assignedObjectiveIds);
+            : (() => {
+              const excluded = new Set(assignedObjectiveIds);
+              const existingTask = taskPlan.getTask(h.id);
+              if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
+                excluded.delete(String(existingTask.targetId));
+              return chooseObjective(state, h, playerId, excluded);
+            })();
         }
         if (!target) {
           const excludedReceivers = new Set([

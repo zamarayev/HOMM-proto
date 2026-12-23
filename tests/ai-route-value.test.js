@@ -148,3 +148,42 @@ test('AI action sequence search remains bounded', () => {
   assert.equal(AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
   assert.equal(AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS, 24);
 });
+
+test('AI can collect safe rewards on the way to an enemy hero objective', () => {
+  const { state, hero, blocked } = fixture([
+    { id: 'return-wood', type: 'resource', resource: 'wood', amount: 5, x: 4, y: 2 }
+  ]);
+  const target = { id: 'enemy-hero', owner: 0, objectiveType: 'hero', x: 8, y: 2 };
+  const directPath = findPath(state.map, hero, target, blocked);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.ok(route);
+  assert.equal(route.intermediate.id, 'return-wood');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: target.x, y: target.y }
+  );
+});
+
+test('AI can collect safe rewards on the way to a neutral monster objective', () => {
+  const { state, hero, blocked } = fixture([
+    { id: 'return-gold', type: 'resource', resource: 'gold', amount: 500, x: 4, y: 2 }
+  ]);
+  const target = {
+    id: 'guarded-monster', objectiveType: 'monster',
+    type: 'monster', creatureId: 'spearman', count: 1, x: 8, y: 2
+  };
+  const directPath = findPath(state.map, hero, target, blocked);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.ok(route);
+  assert.equal(route.intermediate.id, 'return-gold');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: target.x, y: target.y }
+  );
+});

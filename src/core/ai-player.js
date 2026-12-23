@@ -19,8 +19,19 @@ import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
-// Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
+// Runtime-only strategic memory. WeakMaps keep commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
+const AI_FORCE_CONCENTRATION_COMMITMENTS = new WeakMap();
+
+function getForceConcentrationCommitments(state) {
+  if (!state || typeof state !== 'object') return null;
+  let commitments = AI_FORCE_CONCENTRATION_COMMITMENTS.get(state);
+  if (!commitments) {
+    commitments = new Map();
+    AI_FORCE_CONCENTRATION_COMMITMENTS.set(state, commitments);
+  }
+  return commitments;
+}
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 function getObjectiveCommitments(state) {
@@ -109,9 +120,24 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       defenseEligibleHeroIds.add(String(candidate.id));
     }
   }
+  // Keep a coordinated assault target stable across turns while it remains
+  // viable. Re-evaluating the best target every day can otherwise make the
+  // same heroes abandon one assault and regroup toward another on small score
+  // fluctuations.
+  const forceCommitments = getForceConcentrationCommitments(state);
+  const preferredForceTarget = forceCommitments?.get(String(playerId)) ?? null;
   const forceConcentrationPlan = buildForceConcentrationPlan(
-    state, playerId, ownHeroes, defenseEligibleHeroIds
+    state, playerId, ownHeroes, defenseEligibleHeroIds, preferredForceTarget
   );
+  if (forceConcentrationPlan.size) {
+    const selected = forceConcentrationPlan.values().next().value;
+    forceCommitments?.set(String(playerId), {
+      targetType: selected.targetType,
+      targetId: selected.targetId
+    });
+  } else {
+    forceCommitments?.delete(String(playerId));
+  }
   const heroRoles = createHeroRoleAssignments(
     ownHeroes, defenseEligibleHeroIds, forceConcentrationPlan
   );

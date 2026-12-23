@@ -25,9 +25,9 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
   // Coordinated attackers must preserve the shared assault route instead of
   // independently diverting through economic rewards.
   if (isForceConcentrationParticipant) return null;
-  // Any strategic destination can be approached via safe economic rewards.
-  // Resource piles themselves are excluded to avoid routing away from the reward.
-  if (target.objectiveType === 'resource') return null;
+  // Safe economic rewards may be collected on ordinary strategic routes,
+  // but never divert heroes from defense, regrouping or recruitment assignments.
+  if (!['town', 'mine', 'hero', 'monster'].includes(target.objectiveType)) return null;
 
   const objects = (state.map.objects ?? [])
     .filter(object => {

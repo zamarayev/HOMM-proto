@@ -187,3 +187,18 @@ test('AI can collect safe rewards on the way to a neutral monster objective', ()
     { x: target.x, y: target.y }
   );
 });
+
+test('AI never diverts a town-defense assignment through an optional resource reward', () => {
+  const { state, hero, blocked } = fixture([
+    { id: 'optional-wood', type: 'resource', resource: 'wood', amount: 50, x: 4, y: 2 }
+  ]);
+  const target = {
+    id: 'owned-town', owner: 1, objectiveType: 'town_defense', x: 8, y: 2
+  };
+  const directPath = findPath(state.map, hero, target, blocked);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.equal(route, null);
+});

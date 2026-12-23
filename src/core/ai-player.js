@@ -22,51 +22,72 @@ import { evaluateObjectiveReplanning } from './ai-replanning.js';
 // Runtime-only strategic memory. WeakMaps keep commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
 const AI_FORCE_CONCENTRATION_COMMITMENTS = new WeakMap();
+const AI_MINE_CAPTURE_COOLDOWNS = new WeakMap();
+const AI_MINE_RECAPTURE_COOLDOWN_DAYS = 3;
+
+function getRuntimeMemory(scope, store) {
+  if (!scope || typeof scope !== 'object') return null;
+  let memory = store.get(scope);
+  if (!memory) {
+    memory = new Map();
+    store.set(scope, memory);
+  }
+  return memory;
+}
+
+function getMineCaptureCooldowns(state) {
+  return getRuntimeMemory(state?.map ?? state, AI_MINE_CAPTURE_COOLDOWNS);
+}
 
 function getForceConcentrationCommitments(state) {
-  if (!state || typeof state !== 'object') return null;
-  let commitments = AI_FORCE_CONCENTRATION_COMMITMENTS.get(state);
-  if (!commitments) {
-    commitments = new Map();
-    AI_FORCE_CONCENTRATION_COMMITMENTS.set(state, commitments);
-  }
-  return commitments;
+  return getRuntimeMemory(state?.map ?? state, AI_FORCE_CONCENTRATION_COMMITMENTS);
 }
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
-function chooseTownExcursion(state, hero, town) {
-  const blocked = getAdventureBlockers(state, hero);
-  const candidates = [];
-  for (const resource of (state.map?.objects ?? [])
-    .filter(object => object.type === 'resource' && Number.isFinite(object.amount) && object.amount > 0)
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
-    if (!outbound?.tiles?.length) continue;
-    const returning = findPath(state.map, resource, { x: town.x, y: town.y }, blocked);
-    if (!returning?.tiles?.length) continue;
-    const roundTripCost = outbound.total + returning.total;
-    // A cautious sortie must be fully reversible within this turn's movement budget.
-    if (roundTripCost > Math.max(0, hero.movementPoints)) continue;
-    candidates.push({
-      resource,
-      roundTripCost,
-      path: { tiles: [...outbound.tiles, ...returning.tiles], total: roundTripCost }
-    });
+/**
+ * Assign one permanent-in-turn home defender to each owned town when the AI
+ * has more than one living hero. A stationed hero is preferred; otherwise
+ * the nearest available hero is selected, with army strength as a tie-breaker.
+ * A lone hero remains mobile so the faction is not strategically immobilized.
+ */
+function chooseHomeGuardAssignments(state, towns, heroes) {
+  const assignments = new Map();
+  if (heroes.length <= 1 || !towns.length) return assignments;
+
+  const available = new Map(heroes.filter(armyAlive).map(hero => [String(hero.id), hero]));
+  const orderedTowns = [...towns].sort((a, b) => {
+    const aStationed = heroes.some(hero => hero.x === a.x && hero.y === a.y) ? 0 : 1;
+    const bStationed = heroes.some(hero => hero.x === b.x && hero.y === b.y) ? 0 : 1;
+    return aStationed - bStationed || String(a.id).localeCompare(String(b.id));
+  });
+
+  for (const town of orderedTowns) {
+    const candidates = [];
+    for (const hero of available.values()) {
+      const stationed = hero.x === town.x && hero.y === town.y;
+      if (!stationed && (!Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0)) continue;
+      const path = stationed ? { total: 0 } : findPath(
+        state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero)
+      );
+      if (!path) continue;
+      candidates.push({ hero, pathCost: path.total, stationed });
+    }
+    candidates.sort((a, b) =>
+      Number(b.stationed) - Number(a.stationed)
+      || a.pathCost - b.pathCost
+      || armyStrength(b.hero) - armyStrength(a.hero)
+      || String(a.hero.id).localeCompare(String(b.hero.id))
+    );
+    const selected = candidates[0]?.hero;
+    if (!selected) continue;
+    assignments.set(String(selected.id), town);
+    available.delete(String(selected.id));
   }
-  candidates.sort((a, b) => a.roundTripCost - b.roundTripCost
-    || (b.resource.amount ?? 0) - (a.resource.amount ?? 0)
-    || String(a.resource.id).localeCompare(String(b.resource.id)));
-  return candidates[0] ?? null;
+  return assignments;
 }
 
 function getObjectiveCommitments(state) {
-  if (!state || typeof state !== 'object') return null;
-  let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
-  if (!commitments) {
-    commitments = new Map();
-    AI_OBJECTIVE_COMMITMENTS.set(state, commitments);
-  }
-  return commitments;
+  return getRuntimeMemory(state?.map ?? state, AI_OBJECTIVE_COMMITMENTS);
 }
 
 
@@ -135,9 +156,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
   const assignedDefenseMineIds = taskPlan.getReservedTargetIds('mine_defense');
   const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
+  // Establish a home defender for every owned town when enough heroes exist.
+  // These assignments take precedence over optional economic exploration.
+  const homeGuardAssignments = chooseHomeGuardAssignments(state, ownTowns, ownHeroes);
+  const defenseEligibleHeroIds = new Set(homeGuardAssignments.keys());
+  for (const town of homeGuardAssignments.values()) {
+    assignedDefenseTownIds.add(String(town.id));
+  }
   // Build one offensive concentration plan before movement. Any hero that can
   // cover an urgent town or mine defense is excluded; defense always wins.
-  const defenseEligibleHeroIds = new Set();
   for (const candidate of ownHeroes) {
     if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
     const stationedTown = ownTowns.find(town => town.x === candidate.x && town.y === candidate.y);
@@ -186,21 +213,19 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    // Imminent threats keep the defender in place. A nearby Watch-level threat permits
-    // only a short resource sortie that is guaranteed to return within this movement budget.
+    // A stationed home guard does not leave its town for optional rewards.
+    // Watch-zone proximity is an early warning, not permission to send the
+    // defender away; High/Critical threats retain the existing hard lock.
     if (stationedThreat?.level === 'high' || stationedThreat?.level === 'critical') continue;
-    const townExcursion = stationedTown
-      && stationedThreat?.level === 'watch'
-      && stationedThreat.withinApproachRadius
-      && !forceConcentrationPlan.has(String(h.id))
-      ? chooseTownExcursion(state, h, stationedTown)
-      : null;
+    if (homeGuardAssignments.has(String(h.id))
+      && stationedTown?.id === homeGuardAssignments.get(String(h.id)).id) continue;
     if (stationedTown && stationedThreat?.level === 'watch'
-      && stationedThreat.withinApproachRadius && !townExcursion) continue;
+      && stationedThreat.withinApproachRadius) continue;
 
-    const defenseAssignment = chooseTownDefenseAssignment(
-      state, h, playerId, assignedDefenseTownIds
-    );
+    const homeGuardTown = homeGuardAssignments.get(String(h.id));
+    const defenseAssignment = homeGuardTown
+      ? { town: homeGuardTown }
+      : chooseTownDefenseAssignment(state, h, playerId, assignedDefenseTownIds);
     let target;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
@@ -231,11 +256,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           : planned?.targetType === 'hero'
             ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
             : null;
-        target = townExcursion
-          ? { ...townExcursion.resource, objectiveType: 'town_excursion' }
-          : plannedTarget
-            ? { ...plannedTarget, objectiveType: planned.targetType }
-            : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        target = plannedTarget
+          ? { ...plannedTarget, objectiveType: planned.targetType }
+          : chooseObjective(state, h, playerId, assignedObjectiveIds);
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,
@@ -288,11 +311,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) continue;
-    const valuedRoute = townExcursion ? null : findValuableIntermediateRoute({
+    const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
-    const path = townExcursion?.path ?? valuedRoute?.path ?? directPath;
+    const path = valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];
@@ -325,7 +348,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       const events = visitTile(state, h);
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
-        if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+        if (event.type === 'capture_mine') {
+          summary.captured++;
+          getMineCaptureCooldowns(state)?.set(String(event.id), {
+            owner: playerId, day: Number(state.day ?? 1)
+          });
+        } else if (event.type === 'capture_town') {
+          summary.captured++;
+        }
       }
       const heroEncounter = events.find(event => event.type === 'hero_encounter');
       if (heroEncounter) {
@@ -748,6 +778,11 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   // The target tile itself remains enterable because findPath permits a blocked goal.
   const blocked = getAdventureBlockers(state, hero);
   for (const object of state.map.objects ?? []) {
+    if (object.type === 'mine' && object.owner !== playerId) {
+      const lastCapture = getMineCaptureCooldowns(state)?.get(String(object.id));
+      if (lastCapture?.owner === playerId
+        && Number(state.day ?? 1) - lastCapture.day < AI_MINE_RECAPTURE_COOLDOWN_DAYS) continue;
+    }
     if (object.type === 'resource' || object.type === 'monster'
       || (object.type === 'mine' && object.owner !== playerId)) {
       candidates.push({ ...object, objectiveType: object.type });

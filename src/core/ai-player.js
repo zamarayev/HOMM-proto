@@ -18,6 +18,7 @@ import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
+import { getAiTownRecoveryRecords, getAiTownRecoveryAge, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -69,12 +70,17 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const ownHeroes = state.heroes
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
+  const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
+  const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 
   // Each faction supplies preferences; shared town rules remain the authority
   // on whether a candidate is legal, affordable and constructible.
   for (const town of ownTowns) {
-    const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
-    if (!Array.isArray(priorities)) continue;
+    const basePriorities = FACTIONS[town.faction]?.ai?.buildingPriority;
+    if (!Array.isArray(basePriorities)) continue;
+    const priorities = recoveringLostTown
+      ? getAiTownRecoveryBuildingPriority(town, basePriorities)
+      : basePriorities;
     for (const id of priorities) {
       if (typeof id !== 'string' || !BUILDINGS[id] || town.buildings?.[id]) continue;
       const result = buildStructure(town, player, id);
@@ -91,11 +97,17 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   // the stationed hero must remain on guard, and purchases should stay in town.
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = assessTownThreat(state, town, playerId);
-    if (!threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)) continue;
-    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
-    if (recruited) {
+    const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
+    const recruited = hasImmediateThreat
+      ? recruitDefensiveGarrison(town, player, state, playerId, threat)
+      : null;
+    const recoveryRecruitment = !recruited && recoveringLostTown
+      ? recruitRecoveryGarrison(town, player)
+      : null;
+    const purchase = recruited ?? recoveryRecruitment;
+    if (purchase) {
       recruitedTownIds.add(town.id);
-      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
+      summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
     }
   }
 
@@ -117,7 +129,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const id = String(task.targetId);
     const type = task.metadata?.objectiveType;
     if (task.type === 'objective') {
-      if (type === 'town') return state.towns.some(t => String(t.id) === id && t.owner !== playerId);
+      if (type === 'town' || type === 'recapture_town') return state.towns.some(t => String(t.id) === id && t.owner !== playerId);
       if (type === 'hero') return state.heroes.some(h => String(h.id) === id && h.owner !== playerId);
       return (state.map.objects ?? []).some(o => String(o.id) === id
         && (type ? o.type === type : ['resource', 'monster', 'mine'].includes(o.type))
@@ -743,6 +755,30 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
   return { gain, efficiency: gain / Math.max(1, unitCost) };
 }
 
+function recruitRecoveryGarrison(town, player) {
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, 'watch');
+  const candidates = Object.keys(town.dwellings ?? {})
+    .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
+    .sort();
+  let best = null;
+  for (const creatureId of candidates) {
+    const creature = CREATURES[creatureId];
+    const count = maxRecruitCount(town, budget, creatureId);
+    if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
+    const power = count * (creature.attack + creature.defense + creature.minDmg + creature.maxDmg + creature.speed);
+    const cost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {
+      const weight = resource === 'gold' ? 1 : resource === 'wood' || resource === 'ore' ? 250 : 500;
+      return sum + weight * amount * count;
+    }, 0);
+    const candidate = { creatureId, count, efficiency: power / Math.max(1, cost) };
+    if (!best || candidate.efficiency > best.efficiency
+      || (candidate.efficiency === best.efficiency && creatureId.localeCompare(best.creatureId) < 0)) best = candidate;
+  }
+  if (!best) return null;
+  const result = recruitCreature(town, null, player, best.creatureId, best.count);
+  return result.ok ? { creatureId: best.creatureId, count: best.count } : null;
+}
+
 function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
   const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
   const candidates = Object.keys(town.dwellings ?? {})
@@ -798,7 +834,7 @@ function getObjectiveCombatStages(state, candidate, playerId) {
       : [];
   }
 
-  if (candidate.objectiveType === 'town') {
+  if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town') {
     const stages = (state.heroes ?? [])
       .filter(enemy => enemy.owner !== playerId && enemy.x === candidate.x && enemy.y === candidate.y
         && enemy.army?.some(stack => stack && stack.count > 0))
@@ -826,8 +862,17 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       candidates.push({ ...object, objectiveType: object.type });
     }
   }
+  const recoveryRecords = getAiTownRecoveryRecords(state, playerId);
   for (const town of state.towns ?? []) {
-    if (town.owner !== playerId) candidates.push({ ...town, objectiveType: 'town' });
+    if (town.owner !== playerId) {
+      const recoveryRecord = recoveryRecords[String(town.id)];
+      candidates.push({
+        ...town,
+        objectiveType: recoveryRecord ? 'recapture_town' : 'town',
+        recoveryAgeDays: recoveryRecord
+          ? getAiTownRecoveryAge(recoveryRecord, Number(state.day ?? 1)) : 0
+      });
+    }
   }
   for (const enemy of state.heroes ?? []) {
     if (enemy.owner !== playerId) candidates.push({ ...enemy, objectiveType: 'hero' });
@@ -858,7 +903,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     // the current hero cannot win a bounded combat projection without
     // catastrophic losses, leave it out of objective ranking entirely.
     // This also invalidates a stale commitment when the garrison was reinforced.
-    if (candidate.objectiveType === 'town' && combatStages.length
+    if (['town', 'recapture_town'].includes(candidate.objectiveType) && combatStages.length
       && !isTownAssaultViable(combatRisk)) continue;
 
     const score = scoreStrategicObjective({

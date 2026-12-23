@@ -87,3 +87,33 @@ test('task lifecycle facade exposes completion, invalidation and failure transit
   assert.equal(plan.fail('c'), true);
   assert.equal(plan.getTask('c').status, 'failed');
 });
+
+test('active task assignments survive a JSON save/load and restore reservations', () => {
+  const state = {};
+  const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 4 });
+  assert.equal(first.claim({
+    heroId: 'a', taskType: 'objective', targetId: 'mine-1',
+    metadata: { objectiveType: 'mine' }
+  }), true);
+  const restoredState = JSON.parse(JSON.stringify(state));
+  const restored = createAiGlobalTaskPlan(heroes, {
+    state: restoredState, playerId: 1, day: 5,
+    snapshot: restoredState.aiTaskSnapshots['1']
+  });
+  assert.equal(restored.getTask('a').targetId, 'mine-1');
+  assert.equal(restored.getTask('a').status, 'active');
+  assert.equal(restored.claim({
+    heroId: 'b', taskType: 'objective', targetId: 'mine-1'
+  }), false);
+  assert.equal(restored.getAssignment('a').taskType, 'objective');
+});
+
+test('reconciliation invalidates stale targets and releases their reservation', () => {
+  const state = {};
+  const plan = createAiGlobalTaskPlan(heroes, { state, playerId: 1 });
+  assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-1' }), true);
+  assert.equal(plan.reconcile(task => task.targetId !== 'mine-1'), true);
+  assert.equal(plan.getTask('a').status, 'invalid');
+  assert.equal(plan.hasAssignment('a'), false);
+  assert.equal(plan.claim({ heroId: 'b', taskType: 'objective', targetId: 'mine-1' }), true);
+});

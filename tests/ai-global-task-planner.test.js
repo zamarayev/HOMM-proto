@@ -117,3 +117,39 @@ test('reconciliation invalidates stale targets and releases their reservation', 
   assert.equal(plan.hasAssignment('a'), false);
   assert.equal(plan.claim({ heroId: 'b', taskType: 'objective', targetId: 'mine-1' }), true);
 });
+
+
+test('multiple hero assignments and shared concentration reservations survive save/load', () => {
+  const state = {};
+  const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 7 });
+  assert.equal(first.claim({
+    heroId: 'a', taskType: 'force_concentration',
+    targetId: 'enemy-town', groupId: 'assault-east'
+  }), true);
+  assert.equal(first.claim({
+    heroId: 'b', taskType: 'force_concentration',
+    targetId: 'enemy-town', groupId: 'assault-east'
+  }), true);
+  assert.equal(first.claim({
+    heroId: 'c', taskType: 'objective', targetId: 'ore-mine'
+  }), true);
+
+  const restoredState = JSON.parse(JSON.stringify(state));
+  const restored = createAiGlobalTaskPlan(heroes, {
+    state: restoredState, playerId: 1, day: 8,
+    snapshot: restoredState.aiTaskSnapshots['1']
+  });
+
+  assert.equal(restored.getTask('a').groupId, 'assault-east');
+  assert.equal(restored.getTask('b').groupId, 'assault-east');
+  assert.equal(restored.getTask('c').targetId, 'ore-mine');
+  assert.equal(restored.claim({
+    heroId: 'c', taskType: 'objective', targetId: 'enemy-town'
+  }), false, 'a restored concentration group must retain its exclusive reservation');
+  assert.equal(restored.claim({
+    heroId: 'c', taskType: 'force_concentration',
+    targetId: 'enemy-town', groupId: 'assault-west'
+  }), false, 'a different group must not join the restored concentration reservation');
+  assert.deepEqual([...restored.getReservedTargetIds('objective')].sort(),
+    ['enemy-town', 'ore-mine']);
+});

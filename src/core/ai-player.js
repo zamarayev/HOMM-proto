@@ -170,8 +170,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseTownId = null;
     let assignedDefenseMineId = null;
     let fallbackRecruitment = null;
-    const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
-    const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
     // A threat forecast is not a permanent movement lock. The assignment
     // system below decides whether this hero can materially improve defense;
     // otherwise it remains free to pursue objectives or withdraw.

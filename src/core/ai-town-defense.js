@@ -5,6 +5,7 @@ import { getAdventureBlockers } from './adventure.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
 const THREAT_RANK = Object.freeze({ safe: 0, watch: 1, high: 2, critical: 3 });
+export const AI_TOWN_THREAT_PROXIMITY_STEPS = 5;
 
 function armyAlive(army) {
   return Array.isArray(army) && army.some(stack => stack && stack.count > 0);
@@ -52,7 +53,7 @@ function getTownDefenseStages(state, town, ownerId) {
  * @returns {{
  *   townId:string, ownerId:number, level:'safe'|'watch'|'high'|'critical',
  *   stationedHeroId:string|null, reachableEnemyHeroIds:string[],
- *   threats:Array<{heroId:string,routeCost:number,arrivalTurns:number,attackWinRate:number,
+ *   threats:Array<{heroId:string,routeCost:number,distanceSteps:number,arrivalTurns:number,attackWinRate:number,
  *     defenderWinRate:number,expectedAttackerLossRatio:number}>,
  *   strongestAttackWinRate:number
  * }}
@@ -93,6 +94,7 @@ export function assessTownThreat(state, town, ownerId) {
     threats.push({
       heroId: enemy.id,
       routeCost: path.total,
+      distanceSteps: path.tiles.length,
       arrivalTurns,
       attackWinRate: risk.winRate,
       defenderWinRate: 100 - risk.winRate,
@@ -121,6 +123,7 @@ export function assessTownThreat(state, town, ownerId) {
     level,
     stationedHeroId: defense.stationedHeroId,
     reachableEnemyHeroIds: threats.map(threat => threat.heroId),
+    nearbyThreat: threats.some(threat => threat.distanceSteps <= AI_TOWN_THREAT_PROXIMITY_STEPS),
     threats,
     strongestAttackWinRate: threats.reduce((max, threat) => Math.max(max, threat.attackWinRate), 0)
   };

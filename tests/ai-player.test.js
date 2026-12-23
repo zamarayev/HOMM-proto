@@ -1061,6 +1061,8 @@ test('AI delays repeatedly contesting a mine immediately after losing it', () =>
   assert.equal(mine.owner, 1, 'the AI first captures the neutral mine');
 
   mine.owner = 0;
+  hero.x = 1;
+  hero.y = 2;
   const nextDayState = { ...state, day: 2, heroes: [structuredClone(hero)] };
   assert.equal(chooseObjective(nextDayState, nextDayState.heroes[0], 1), null,
     'the same map retains a short runtime cooldown across new state objects');

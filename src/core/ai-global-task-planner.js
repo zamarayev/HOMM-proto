@@ -32,7 +32,7 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     if (state && playerId != null) setAiTaskSnapshot(state, playerId, manager.serialize());
   };
   for (const task of manager.getTasks()) {
-    if (!task.assignedHeroId || !LEGACY_TYPES[task.type]) continue;
+    if (!task.assignedHeroId || task.status === 'paused' || !LEGACY_TYPES[task.type]) continue;
     assignments.set(task.assignedHeroId, {
       taskId: task.id, heroId: task.assignedHeroId,
       taskType: LEGACY_TYPES[task.type], targetId: task.targetId,
@@ -107,6 +107,29 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
       return assignment ? manager.getTask(assignment.taskId) : null;
     },
     complete(heroId) { return transition(heroId, 'completeTask'); },
+    pause(heroId) {
+      const assignment = assignments.get(String(heroId));
+      const changed = assignment ? manager.pauseTask(assignment.taskId) : false;
+      if (changed) {
+        assignments.delete(String(heroId));
+        persist();
+      }
+      return changed;
+    },
+    resumePaused(heroId) {
+      const heroKey = String(heroId);
+      if (assignments.has(heroKey)) return false;
+      const paused = manager.getPausedHeroTask(heroKey);
+      if (!paused || !manager.resumeTask(paused.id)) return false;
+      assignments.set(heroKey, {
+        taskId: paused.id, heroId: heroKey,
+        taskType: LEGACY_TYPES[paused.type] ?? paused.type,
+        targetId: paused.targetId, priority: paused.priority,
+        groupId: paused.groupId, metadata: paused.metadata
+      });
+      persist();
+      return true;
+    },
     invalidate(heroId) { return transition(heroId, 'invalidateTask'); },
     fail(heroId) { return transition(heroId, 'failTask'); },
     cancel(heroId) { return transition(heroId, 'cancelTask'); },

@@ -1301,6 +1301,7 @@ test('AI prioritizes and recaptures a previously owned town when the assault is 
   lostTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   updateAiTownRecoveryState(state, 1);
   lostTown.owner = 0;
+  updateAiTownRecoveryState(state, 1);
   state.day = 2;
   state.map.objects.push({
     type: 'resource', id: 'nearby-recovery-distraction',

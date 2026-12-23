@@ -116,10 +116,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   );
   // Reserve the shared assault target for every planned participant before
   // individual objectives are selected; non-participants must not duplicate it.
-  const concentrationGroups = new Map();
   for (const [heroId, assignment] of forceConcentrationPlan) {
     const groupId = assignment.targetType + ':' + assignment.targetId;
-    concentrationGroups.set(groupId, assignment);
     taskPlan.claim({
       heroId, taskType: 'force_concentration', targetId: assignment.targetId, groupId
     });

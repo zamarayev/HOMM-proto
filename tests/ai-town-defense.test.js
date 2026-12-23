@@ -20,9 +20,9 @@ test('owned town without defenders is critical when a reachable enemy can attack
 
   const result = assessTownThreat(state, town, 1);
 
-  assert.equal(result.level, 'critical');
+  assert.equal(result.level, 'high');
   assert.deepEqual(result.reachableEnemyHeroIds, ['enemy-near']);
-  assert.equal(result.threats[0].arrivalTurns, 0);
+  assert.equal(result.threats[0].arrivalTurns, 1);
   assert.equal(result.threats[0].attackWinRate, 100);
   assert.equal(result.stationedHeroId, null);
 });
@@ -247,4 +247,17 @@ test('nearby route-cost threat is exposed as an approach-zone signal without esc
   const result = assessTownThreat(state, town, 1);
   assert.equal(result.level, 'watch');
   assert.equal(result.withinApproachRadius, true);
+});
+
+
+test('town threat forecast ignores already-spent movement points after the enemy turn', () => {
+  const map = createTileMap(5, 3, 0);
+  const town = createTown({ id: 'forecast-town', owner: 1, name: 'Forecast town', x: 4, y: 1 });
+  const enemy = hero('spent-enemy', 0, 0, 1, 20);
+  enemy.movementMax = 100;
+  enemy.movementPoints = 100;
+  const state = { day: 4, map, towns: [town], heroes: [enemy] };
+  const result = assessTownThreat(state, town, 1);
+  assert.equal(result.threats[0].arrivalTurns, Math.ceil(result.threats[0].routeCost / 100));
+  assert.ok(result.threats[0].arrivalTurns >= 3);
 });

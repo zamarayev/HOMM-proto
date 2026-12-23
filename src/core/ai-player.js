@@ -22,51 +22,30 @@ import { evaluateObjectiveReplanning } from './ai-replanning.js';
 // Runtime-only strategic memory. WeakMaps keep commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
 const AI_FORCE_CONCENTRATION_COMMITMENTS = new WeakMap();
+const AI_MINE_CAPTURE_COOLDOWNS = new WeakMap();
+const AI_MINE_RECAPTURE_COOLDOWN_DAYS = 3;
+
+function getRuntimeMemory(scope, store) {
+  if (!scope || typeof scope !== 'object') return null;
+  let memory = store.get(scope);
+  if (!memory) {
+    memory = new Map();
+    store.set(scope, memory);
+  }
+  return memory;
+}
+
+function getMineCaptureCooldowns(state) {
+  return getRuntimeMemory(state?.map ?? state, AI_MINE_CAPTURE_COOLDOWNS);
+}
 
 function getForceConcentrationCommitments(state) {
-  if (!state || typeof state !== 'object') return null;
-  let commitments = AI_FORCE_CONCENTRATION_COMMITMENTS.get(state);
-  if (!commitments) {
-    commitments = new Map();
-    AI_FORCE_CONCENTRATION_COMMITMENTS.set(state, commitments);
-  }
-  return commitments;
+  return getRuntimeMemory(state?.map ?? state, AI_FORCE_CONCENTRATION_COMMITMENTS);
 }
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
-function chooseTownExcursion(state, hero, town) {
-  const blocked = getAdventureBlockers(state, hero);
-  const candidates = [];
-  for (const resource of (state.map?.objects ?? [])
-    .filter(object => object.type === 'resource' && Number.isFinite(object.amount) && object.amount > 0)
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
-    if (!outbound?.tiles?.length) continue;
-    const returning = findPath(state.map, resource, { x: town.x, y: town.y }, blocked);
-    if (!returning?.tiles?.length) continue;
-    const roundTripCost = outbound.total + returning.total;
-    // A cautious sortie must be fully reversible within this turn's movement budget.
-    if (roundTripCost > Math.max(0, hero.movementPoints)) continue;
-    candidates.push({
-      resource,
-      roundTripCost,
-      path: { tiles: [...outbound.tiles, ...returning.tiles], total: roundTripCost }
-    });
-  }
-  candidates.sort((a, b) => a.roundTripCost - b.roundTripCost
-    || (b.resource.amount ?? 0) - (a.resource.amount ?? 0)
-    || String(a.resource.id).localeCompare(String(b.resource.id)));
-  return candidates[0] ?? null;
-}
-
 function getObjectiveCommitments(state) {
-  if (!state || typeof state !== 'object') return null;
-  let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
-  if (!commitments) {
-    commitments = new Map();
-    AI_OBJECTIVE_COMMITMENTS.set(state, commitments);
-  }
-  return commitments;
+  return getRuntimeMemory(state?.map ?? state, AI_OBJECTIVE_COMMITMENTS);
 }
 
 
@@ -95,7 +74,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of ownTowns) {
     const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
     if (!Array.isArray(priorities)) continue;
-    for (const id of priorities) {
+    const townThreat = assessTownThreat(state, town, playerId);
+    const orderedPriorities = townThreat.level === 'high' || townThreat.level === 'critical'
+      ? [...priorities.filter(id => id === 'fort' || id === 'citadel'),
+        ...priorities.filter(id => id !== 'fort' && id !== 'citadel')]
+      : priorities;
+    for (const id of orderedPriorities) {
       if (typeof id !== 'string' || !BUILDINGS[id] || town.buildings?.[id]) continue;
       const result = buildStructure(town, player, id);
       if (result.ok) {
@@ -123,7 +107,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     if (recruitedTownIds.has(town.id)) continue;
     const threat = assessTownThreat(state, town, playerId);
-    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    // A Watch-level threat is not an emergency, but an empty town can
+    // prepare a garrison when simulated defensive gain justifies the cost.
+    if (threat.level === 'safe') continue;
     const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
     if (recruited) {
       recruitedTownIds.add(town.id);
@@ -135,15 +121,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
   const assignedDefenseMineIds = taskPlan.getReservedTargetIds('mine_defense');
   const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
+  // Only heroes with a credible defensive assignment are withheld from
+  // offensive concentration; ownership of a town alone does not reserve one. 
+  const defenseEligibleHeroIds = new Set();
   // Build one offensive concentration plan before movement. Any hero that can
   // cover an urgent town or mine defense is excluded; defense always wins.
-  const defenseEligibleHeroIds = new Set();
   for (const candidate of ownHeroes) {
     if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
     const stationedTown = ownTowns.find(town => town.x === candidate.x && town.y === candidate.y);
-    const nearbyThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    if ((nearbyThreat?.level === 'watch' && nearbyThreat.withinApproachRadius)
-      || chooseTownDefenseAssignment(state, candidate, playerId)
+    if (chooseTownDefenseAssignment(state, candidate, playerId)
       || chooseMineDefenseAssignment(state, candidate, playerId)) {
       defenseEligibleHeroIds.add(String(candidate.id));
     }
@@ -186,17 +172,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    // Imminent threats keep the defender in place. A nearby Watch-level threat permits
-    // only a short resource sortie that is guaranteed to return within this movement budget.
+    // Hold a hero only for a High/Critical town threat. Watch is an early
+    // warning, not a blanket order to keep the stationed hero idle.
     if (stationedThreat?.level === 'high' || stationedThreat?.level === 'critical') continue;
-    const townExcursion = stationedTown
-      && stationedThreat?.level === 'watch'
-      && stationedThreat.withinApproachRadius
-      && !forceConcentrationPlan.has(String(h.id))
-      ? chooseTownExcursion(state, h, stationedTown)
-      : null;
-    if (stationedTown && stationedThreat?.level === 'watch'
-      && stationedThreat.withinApproachRadius && !townExcursion) continue;
 
     const defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -231,11 +209,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           : planned?.targetType === 'hero'
             ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
             : null;
-        target = townExcursion
-          ? { ...townExcursion.resource, objectiveType: 'town_excursion' }
-          : plannedTarget
-            ? { ...plannedTarget, objectiveType: planned.targetType }
-            : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        target = plannedTarget
+          ? { ...plannedTarget, objectiveType: planned.targetType }
+          : chooseObjective(state, h, playerId, assignedObjectiveIds);
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,
@@ -288,11 +264,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) continue;
-    const valuedRoute = townExcursion ? null : findValuableIntermediateRoute({
+    const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
-    const path = townExcursion?.path ?? valuedRoute?.path ?? directPath;
+    const path = valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];
@@ -325,7 +301,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       const events = visitTile(state, h);
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
-        if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+        if (event.type === 'capture_mine') {
+          summary.captured++;
+          getMineCaptureCooldowns(state)?.set(String(event.id), {
+            owner: playerId, day: Number(state.day ?? 1)
+          });
+        } else if (event.type === 'capture_town') {
+          summary.captured++;
+        }
       }
       const heroEncounter = events.find(event => event.type === 'hero_encounter');
       if (heroEncounter) {
@@ -609,7 +592,7 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
       Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
       buildingReserve
     );
-    const retained = level === 'critical'
+    const retained = level === 'critical' || level === 'high'
       ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
       : normalReserve;
     budget[resourceId] = Math.max(0, balance - retained);
@@ -748,6 +731,11 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   // The target tile itself remains enterable because findPath permits a blocked goal.
   const blocked = getAdventureBlockers(state, hero);
   for (const object of state.map.objects ?? []) {
+    if (object.type === 'mine' && object.owner !== playerId) {
+      const lastCapture = getMineCaptureCooldowns(state)?.get(String(object.id));
+      if (lastCapture?.owner === playerId
+        && Number(state.day ?? 1) - lastCapture.day < AI_MINE_RECAPTURE_COOLDOWN_DAYS) continue;
+    }
     if (object.type === 'resource' || object.type === 'monster'
       || (object.type === 'mine' && object.owner !== playerId)) {
       candidates.push({ ...object, objectiveType: object.type });

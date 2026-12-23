@@ -86,6 +86,25 @@ test('a high-demand high-income mine can outrank an undefended town', () => {
   assert.ok(mineScore > townScore, 'economic value must be able to outrank an empty town');
 });
 
+test('surplus resources and low-income mines do not outrank strategic town expansion', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  state.towns[0].buildings.town_hall = true;
+  const town = createTown({ id: 'strategic-town', owner: 0, name: 'Strategic town', faction: 'castle', x: 4, y: 2 });
+  const resource = { id: 'surplus-gold', type: 'resource', resource: 'gold', amount: 5, x: 3, y: 2 };
+  const mine = { id: 'low-income-ore', type: 'mine', resource: 'ore', dailyIncome: 1, owner: null, x: 3, y: 3, objectiveType: 'mine' };
+  const townScore = scoreStrategicObjective({
+    state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0
+  });
+  const resourceScore = scoreStrategicObjective({
+    state, candidate: resource, playerId: 1, pathCost: 0
+  });
+  const mineScore = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0
+  });
+  assert.ok(townScore > resourceScore);
+  assert.ok(townScore > mineScore);
+});
+
 test('empty towns receive no extra score over otherwise identical guarded towns', () => {
   const state = threatFixture({ x: 7, y: 4 }, 0);
   const town = createTown({ id: 'empty-town', owner: 0, name: 'Empty', faction: 'castle', x: 4, y: 2 });

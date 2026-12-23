@@ -46,7 +46,7 @@ function getTownDefenseStages(state, town, ownerId) {
  * Assess credible enemy-hero threats to one owned town.
  *
  * Arrival turns use the existing route cost and hero movement values:
- * 0 means the enemy can reach the town with its remaining movement this turn.
+ * Forecast assumes the enemy's current turn is over and uses its full movement allowance.
  * No pathfinding, movement, combat, or game-state mutation is performed.
  *
  * @param {any} state
@@ -80,11 +80,9 @@ export function assessTownThreat(state, town, ownerId) {
     const movementMax = Number.isFinite(enemy.movementMax) && enemy.movementMax > 0
       ? enemy.movementMax
       : 1500;
-    const movementPoints = Number.isFinite(enemy.movementPoints)
-      ? Math.max(0, enemy.movementPoints)
-      : 0;
-    const remainingCost = Math.max(0, path.total - movementPoints);
-    const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
+    // The AI acts after this opponent has finished its turn. Forecast the
+    // next opportunity using a full movement allowance.
+    const arrivalTurns = path.total <= 0 ? 0 : Math.ceil(path.total / movementMax);
     const risk = defense.stages.length
       ? estimateAiCombatRisk(enemy.army, defense.stages, {
         attackerAttack: enemy.attack ?? 0,

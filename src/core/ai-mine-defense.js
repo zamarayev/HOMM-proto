@@ -59,10 +59,9 @@ export function assessMineThreat(state, mine, ownerId) {
 
     const movementMax = Number.isFinite(enemy.movementMax) && enemy.movementMax > 0
       ? enemy.movementMax : 1500;
-    const movementPoints = Number.isFinite(enemy.movementPoints)
-      ? Math.max(0, enemy.movementPoints) : 0;
-    const remainingCost = Math.max(0, path.total - movementPoints);
-    const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
+    // The AI acts after the opponent has completed its turn. Use a full
+    // movement allowance for the opponent's next opportunity.
+    const arrivalTurns = path.total <= 0 ? 0 : Math.ceil(path.total / movementMax);
     const risk = defense.stages.length
       ? estimateAiCombatRisk(enemy.army, defense.stages, {
         attackerAttack: enemy.attack ?? 0,

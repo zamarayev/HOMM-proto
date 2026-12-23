@@ -687,7 +687,7 @@ test('AI does not emergency-recruit for a safe town', () => {
   assert.equal(town.dwellings.spearman, 10);
 });
 
-test('High town threat preserves the reserve for the next faction-priority building', () => {
+test('High town threat can recruit while retaining part of the next-building reserve', () => {
   const state = fixture();
   const town = state.towns[0];
   town.x = 3; town.y = 2;
@@ -703,10 +703,11 @@ test('High town threat preserves the reserve for the next faction-priority build
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual(result.recruited, []);
-  assert.equal(town.dwellings.spearman, 10);
-  assert.deepEqual(town.garrison, Array(7).fill(null));
-  assert.equal(state.players[1].resources.gold, 1000);
+  assert.equal(result.recruited.length, 1);
+  assert.equal(town.dwellings.spearman, 2);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 8));
+  assert.ok(state.players[1].resources.gold >= 500);
+  assert.ok(state.players[1].resources.gold < 1000);
 });
 
 test('Critical threat may release only the configured half of the strategic reserve', () => {
@@ -978,10 +979,9 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 });
 
 
-test('AI makes a cautious resource excursion and returns to its town in the same turn', () => {
+test('AI may leave its town for a useful objective when only a weak Watch-level threat is nearby', () => {
   const state = fixture();
   const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
-  state.heroes = [aiHero];
   const enemy = createHero({
     id: 'nearby-weak-enemy', owner: 0, name: 'Weak nearby enemy',
     x: 3, y: 2, attack: 2, defense: 2
@@ -989,8 +989,7 @@ test('AI makes a cautious resource excursion and returns to its town in the same
   enemy.movementPoints = 0;
   enemy.movementMax = 1500;
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
-  state.heroes.push(enemy);
-  state.map.objects.push({ type: 'resource', id: 'near-town-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
+  state.heroes = [aiHero, enemy];
   state.towns[0].x = 1;
   state.towns[0].y = 2;
   aiHero.x = 1;
@@ -998,6 +997,7 @@ test('AI makes a cautious resource excursion and returns to its town in the same
   aiHero.movementPoints = 1500;
   state.towns[0].dwellings = {};
   state.towns[0].buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  state.map.objects.push({ type: 'resource', id: 'near-town-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
 
   const threat = assessTownThreat(state, state.towns[0], 1);
   assert.equal(threat.level, 'watch');
@@ -1005,9 +1005,95 @@ test('AI makes a cautious resource excursion and returns to its town in the same
 
   const result = runAiTurn(state, 1);
 
-  assert.ok(result.moved >= 2, 'the hero should travel to the resource and back');
-  assert.equal(state.players[1].resources.gold, 10250);
+  assert.ok(result.moved > 0);
+  assert.ok(aiHero.x !== state.towns[0].x || aiHero.y !== state.towns[0].y);
   assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), false);
-  assert.equal(aiHero.x, state.towns[0].x);
-  assert.equal(aiHero.y, state.towns[0].y);
+});
+
+test('AI does not reserve a hero for an owned town when there is no credible threat', () => {
+  const state = fixture();
+  const stationed = state.heroes.find(hero => hero.id === 'ai-hero');
+  const mobile = createHero({
+    id: 'ai-mobile', owner: 1, name: 'Mobile AI', x: 1, y: 3,
+    attack: 5, defense: 5, movementPoints: 1500
+  });
+  mobile.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.heroes = [stationed, mobile];
+  state.heroes = state.heroes.filter(hero => hero.owner === 1);
+  state.towns[0].x = stationed.x;
+  state.towns[0].y = stationed.y;
+  state.map.objects.push({ type: 'resource', id: 'stationed-hero-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved > 0);
+  assert.ok(stationed.x !== state.towns[0].x || stationed.y !== state.towns[0].y,
+    'a hero stationed in an undefended town should remain free to pursue objectives');
+});
+test('AI does not select an already-owned mine as an economic objective', () => {
+  const map = createTileMap(5, 3, 0);
+  const hero = createHero({ id: 'mine-guard', owner: 1, x: 0, y: 1 });
+  map.objects.push({
+    type: 'mine', id: 'already-owned-mine', x: 2, y: 1,
+    resource: 'ore', owner: 1, dailyIncome: 2
+  });
+  const state = { day: 1, map, heroes: [hero], towns: [] };
+
+  assert.equal(chooseObjective(state, hero, 1), null);
+});
+
+test('AI delays repeatedly contesting a mine immediately after losing it', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  const mine = {
+    type: 'mine', id: 'contested-ore-mine', x: 3, y: 2,
+    resource: 'ore', owner: null, dailyIncome: 2
+  };
+  state.map.objects.push(mine);
+
+  runAiTurn(state, 1);
+  assert.equal(mine.owner, 1, 'the AI first captures the neutral mine');
+
+  mine.owner = 0;
+  hero.x = 1;
+  hero.y = 2;
+  const nextDayState = { ...state, day: 2, heroes: [structuredClone(hero)] };
+  assert.equal(chooseObjective(nextDayState, nextDayState.heroes[0], 1), null,
+    'the same map retains a short runtime cooldown across new state objects');
+
+  const cooldownExpiredState = { ...nextDayState, day: 4 };
+  assert.equal(chooseObjective(cooldownExpiredState, cooldownExpiredState.heroes[0], 1)?.id, mine.id);
+});
+
+
+test('AI prioritizes fort construction when its town faces an imminent attack', () => {
+  const state = fixture();
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.army[0].count = 5000;
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+  state.towns[0].buildings = { village_hall: true };
+  state.towns[0].builtToday = false;
+  const result = runAiTurn(state, 1);
+  assert.equal(result.built[0], 'ai-town:fort');
+  assert.equal(state.towns[0].buildings.fort, true);
+});
+
+test('AI may recruit a defensive garrison for a Watch-level threat when the town is empty', () => {
+  const state = fixture();
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.x = 0; enemy.y = 2; enemy.army[0].count = 1;
+  enemy.movementMax = 50; enemy.movementPoints = 0;
+  state.heroes = [enemy];
+  state.towns[0].builtToday = true;
+  state.towns[0].garrison = Array(7).fill(null);
+  state.towns[0].dwellings = { spearman: 10 };
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+  const threat = assessTownThreat(state, state.towns[0], 1);
+  assert.equal(threat.level, 'watch');
+  const result = runAiTurn(state, 1);
+  assert.equal(result.recruited.length, 1);
+  assert.ok(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman'));
 });

@@ -37,8 +37,8 @@ function stateWithMine({ mineX = 4, enemyX = 1, enemyCount = 100, enemyMovement 
 test('undefended owned mine is critical when a reachable enemy can arrive this turn', () => {
   const fixture = stateWithMine({ enemyX: 3, enemyMovement: 1500 });
   const result = assessMineThreat(fixture, fixture.mine, 1);
-  assert.equal(result.level, 'critical');
-  assert.equal(result.threats[0].arrivalTurns, 0);
+  assert.equal(result.level, 'high');
+  assert.equal(result.threats[0].arrivalTurns, 1);
   assert.equal(result.threats[0].attackWinRate, 100);
   assert.deepEqual(result.stationedHeroIds, []);
 });
@@ -96,11 +96,14 @@ test('hero is assigned only when it can arrive strictly before the enemy and imp
   assert.ok(assignment.improvement >= 15);
 });
 
-test('hero is not assigned when enemy can reach the mine in the same turn', () => {
+test('hero can reinforce a mine before the enemy next turn when it has finished moving', () => {
   const fixture = stateWithMine({ mineX: 4, enemyX: 3, enemyMovement: 1500 });
   fixture.defender.x = 1;
   fixture.defender.y = 0;
-  assert.equal(chooseMineDefenseAssignment(fixture, fixture.defender, 1), null);
+  const assignment = chooseMineDefenseAssignment(fixture, fixture.defender, 1);
+  assert.ok(assignment);
+  assert.equal(assignment.mine.id, fixture.mine.id);
+  assert.equal(assignment.arrivalTurns, 0);
 });
 
 test('mine assignment respects turn-local reservations', () => {
@@ -119,4 +122,14 @@ test('safe owned mine is not selected as a defensive assignment', () => {
   fixture.defender.x = 3;
   fixture.defender.y = 0;
   assert.equal(chooseMineDefenseAssignment(fixture, fixture.defender, 1), null);
+});
+
+
+test('mine threat forecast ignores already-spent movement points after the enemy turn', () => {
+  const fixture = stateWithMine({ mineX: 6, enemyX: 1, enemyMovement: 100 });
+  fixture.enemy.movementMax = 100;
+  fixture.enemy.movementPoints = 100;
+  const result = assessMineThreat(fixture, fixture.mine, 1);
+  assert.equal(result.threats[0].arrivalTurns, Math.ceil(result.threats[0].routeCost / 100));
+  assert.ok(result.threats[0].arrivalTurns >= 3);
 });

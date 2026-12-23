@@ -6,6 +6,7 @@ import { getAdventureBlockers } from '../src/core/adventure.js';
 import {
   AI_ROUTE_VALUE_MAX_DETOUR,
   AI_ROUTE_VALUE_MAX_CANDIDATES,
+  AI_ROUTE_VALUE_MAX_INTERMEDIATES,
   findValuableIntermediateRoute
 } from '../src/core/ai-route-value.js';
 
@@ -142,7 +143,6 @@ test('AI route can collect two distinct safe rewards before its unchanged town o
   assert.equal(new Set(visited).size, visited.length);
 });
 
-test('AI action sequences remain capped at two intermediate rewards', async () => {
-  const source = await import('../src/core/ai-route-value.js');
-  assert.equal(source.AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
+test('AI action sequences remain capped at two intermediate rewards', () => {
+  assert.equal(AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
 });

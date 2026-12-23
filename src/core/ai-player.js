@@ -12,6 +12,7 @@ import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallbac
 import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
+import { findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 
@@ -195,8 +196,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (!['town_defense', 'mine_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
       assignedObjectiveIds.add(String(target.id));
     }
-    const path = findPath(state.map, { x: h.x, y: h.y }, target, getAdventureBlockers(state, h));
-    if (!path?.tiles?.length) continue;
+    const blocked = getAdventureBlockers(state, h);
+    const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
+    if (!directPath?.tiles?.length) continue;
+    const valuedRoute = findValuableIntermediateRoute({
+      state, hero: h, target, playerId, blocked, directPath
+    });
+    const path = valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];

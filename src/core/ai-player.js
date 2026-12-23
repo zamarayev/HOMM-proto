@@ -11,7 +11,7 @@ import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
-import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
+import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
@@ -157,13 +157,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       // back before the opponent can exploit the temporary absence.
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
       if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') {
-        // Even under pressure, allow a same-turn round trip: the hero returns
-        // before the opponent can exploit the temporary absence.
-        stationedTownExcursion = findSafeTownExcursionRoute({
-          state, hero: h, playerId, blocked: getAdventureBlockers(state, h)
+        const garrisonThreat = assessTownThreat(state, stationedTown, playerId, {
+          excludeStationedHero: true
         });
-        if (!stationedTownExcursion || stationedTownExcursion.twoDay) continue;
-        forceStationedTownExcursion = true;
+        const garrisonCannotHold = garrisonThreat.threats.some(item =>
+          item.arrivalTurns <= 1
+          && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE
+        );
+        if (garrisonCannotHold) {
+          // Even when the garrison cannot safely hold overnight, allow a
+          // same-turn round trip: the hero is back before the opponent acts.
+          stationedTownExcursion = findSafeTownExcursionRoute({
+            state, hero: h, playerId, blocked: getAdventureBlockers(state, h)
+          });
+          if (!stationedTownExcursion || stationedTownExcursion.twoDay) continue;
+          forceStationedTownExcursion = true;
+        }
       }
     }
 

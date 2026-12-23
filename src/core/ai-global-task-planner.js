@@ -4,7 +4,6 @@
 
 const TASK_PRIORITIES = Object.freeze({
   town_defense: 100,
-  mine_defense: 90,
   force_concentration: 80,
   objective: 60,
   regroup: 40,

@@ -9,7 +9,7 @@ Keep a hero committed to a useful route while it is making progress, but allow i
 - Objective commitments remain runtime-only and do not change save data.
 - The existing objective score and deterministic tie-breaking remain authoritative.
 - A hero resets its no-progress counter only when its remaining path cost to the committed objective decreases. Moving sideways, looping, or moving farther away does not count as progress.
-- Each consecutive day without positional progress reduces the normal objective-switch margin by 4 points.
+- Each consecutive day without route-distance progress reduces the normal objective-switch margin by 4 points.
 - After two no-progress turns the margin reaches zero: a strictly better reachable objective can replace the stale commitment.
 - Switching objectives resets the no-progress counter, so the normal hysteresis is restored and immediate back-and-forth switching is discouraged.
 - The policy is bounded and deterministic.

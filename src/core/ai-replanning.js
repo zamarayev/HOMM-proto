@@ -8,7 +8,9 @@ export const AI_OBJECTIVE_REPLAN_MARGIN_STEP = 4;
 /**
  * Evaluate whether a better objective should replace the hero's commitment.
  * Progress resets the stall counter; repeated no-progress turns gradually
- * reduce the switching margin, but never below zero.
+ * reduce the switching margin. At the stall limit, a different best target
+ * may replace the commitment even when its raw score is lower: the old route
+ * has demonstrated that it is not producing useful progress.
  *
  * @param {{commitment:any,hero:any,day:number,currentDistance?:number,bestScore:number,committedScore:number,switchMargin?:number}} input
  */
@@ -46,9 +48,11 @@ export function evaluateObjectiveReplanning({
   }
 
   const margin = Math.max(0, Number(switchMargin) - stalledTurns * AI_OBJECTIVE_REPLAN_MARGIN_STEP);
-  const shouldSwitch = Number.isFinite(bestScore) && Number.isFinite(committedScore)
-    ? bestScore > committedScore + margin
-    : false;
+  const hasComparableScores = Number.isFinite(bestScore) && Number.isFinite(committedScore);
+  const shouldSwitch = hasComparableScores && (
+    stalledTurns >= AI_OBJECTIVE_REPLAN_STALL_LIMIT
+      || bestScore > committedScore + margin
+  );
 
   return { stalledTurns, effectiveMargin: margin, shouldSwitch };
 }

@@ -140,7 +140,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const defenseEligibleHeroIds = new Set();
   for (const candidate of ownHeroes) {
     if (candidate.movementPoints <= 0 || !armyAlive(candidate)) continue;
-    if (chooseTownDefenseAssignment(state, candidate, playerId)
+    const stationedTown = ownTowns.find(town => town.x === candidate.x && town.y === candidate.y);
+    const nearbyThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
+    if ((nearbyThreat?.level === 'watch' && nearbyThreat.withinApproachRadius)
+      || chooseTownDefenseAssignment(state, candidate, playerId)
       || chooseMineDefenseAssignment(state, candidate, playerId)) {
       defenseEligibleHeroIds.add(String(candidate.id));
     }

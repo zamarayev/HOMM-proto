@@ -73,7 +73,9 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     if (reservationConflict) return false;
     if (existingAssignment) {
       const existingTask = manager.getTask(existingAssignment.taskId);
-      if (existingTask && !manager.cancelTask(existingTask.id)) return false;
+      if (existingTask
+        && ['proposed', 'assigned', 'active', 'paused'].includes(existingTask.status)
+        && !manager.cancelTask(existingTask.id)) return false;
       assignments.delete(heroKey);
     }
     const task = manager.createTask({

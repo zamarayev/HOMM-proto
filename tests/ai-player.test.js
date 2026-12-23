@@ -81,6 +81,35 @@ test('AI keeps recruited creatures in town garrison when stationed hero has seve
   assert.equal(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 10), true);
   assert.equal(state.towns[0].dwellings.spearman, 0);
 });
+test('AI makes a same-day resource excursion from a threatened town and returns home', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const town = state.towns[0];
+  hero.x = town.x;
+  hero.y = town.y;
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+  state.heroes = state.heroes.filter(entry => entry.id !== 'human-hero');
+  const nearbyEnemy = createHero({
+    id: 'nearby-threat', owner: 0, name: 'Nearby threat', x: 1, y: 1,
+    attack: 2, defense: 2, movementPoints: 1500, movementMax: 1500
+  });
+  nearbyEnemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  state.heroes.push(nearbyEnemy);
+  state.map.objects.push({
+    type: 'resource', id: 'safe-excursion-gold', x: 2, y: 2, resource: 'gold', amount: 500
+  });
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'critical');
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved >= 2, 'the hero should travel out and back');
+  assert.equal(hero.x, town.x);
+  assert.equal(hero.y, town.y);
+  assert.equal(state.map.objects.some(object => object.id === 'safe-excursion-gold'), false);
+  assert.equal(state.players[1].resources.gold, 8000);
+});
+
 test('AI moves toward and collects a reachable resource for its own player', () => {
   const state = fixture();
   // Keep this objective-scoring test isolated from the separate town-defense behavior.

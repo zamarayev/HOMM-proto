@@ -137,3 +137,53 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
   return best;
 }
+
+
+/**
+ * Plan a safe economic excursion from a threatened town and back to that town
+ * within the hero's current movement allowance. This lets a sole defender
+ * collect nearby rewards without leaving the town exposed between turns.
+ * @param {{state:any,hero:any,town:any,playerId:number,blocked:Set<number>,excludedObjectiveIds?:Set<string>}} input
+ */
+export function findSafeTownExcursionRoute({
+  state, hero, town, playerId, blocked, excludedObjectiveIds = new Set()
+}) {
+  if (!state?.map || !hero || !town || !Number.isFinite(hero.movementPoints)) return null;
+  let best = null;
+  const candidates = (state.map.objects ?? [])
+    .filter(object => object.id != null && !excludedObjectiveIds.has(String(object.id))
+      && (object.type === 'resource' && Number(object.amount) > 0
+        || object.type === 'mine' && object.owner == null && Number(object.dailyIncome) > 0))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+  for (const object of candidates) {
+    if (object.x === hero.x && object.y === hero.y) continue;
+    const outbound = findPath(state.map, { x: hero.x, y: hero.y }, object, blocked);
+    if (!outbound?.tiles?.length) continue;
+    const returning = findPath(state.map, { x: object.x, y: object.y }, town, blocked);
+    if (!returning?.tiles?.length) continue;
+    const total = outbound.total + returning.total;
+    if (total > hero.movementPoints) continue;
+
+    const strategicValue = scoreStrategicObjective({
+      state,
+      candidate: { ...object, objectiveType: object.type },
+      playerId,
+      pathCost: outbound.total
+    });
+    const score = strategicValue - total / ROAD_COST;
+    const candidate = {
+      target: { ...object, objectiveType: object.type },
+      path: { tiles: [...outbound.tiles, ...returning.tiles], total },
+      score,
+      total
+    };
+    if (!best || candidate.score > best.score
+      || (candidate.score === best.score && candidate.total < best.total)
+      || (candidate.score === best.score && candidate.total === best.total
+        && String(object.id).localeCompare(String(best.target.id)) < 0)) {
+      best = candidate;
+    }
+  }
+  return best;
+}

@@ -17,6 +17,7 @@ import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
+import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
 // Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
@@ -712,7 +713,8 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const heroThreatBonuses = getEnemyHeroThreatBonuses(state, playerId);
   const commitments = getObjectiveCommitments(state);
   const heroKey = hero?.id == null ? null : String(hero.id);
-  const committedKey = heroKey == null ? null : commitments?.get(heroKey);
+  const commitment = heroKey == null ? null : commitments?.get(heroKey);
+  const committedKey = typeof commitment === 'string' ? commitment : commitment?.key ?? null;
   let committed = null;
   let best = null;
 
@@ -749,13 +751,30 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     return null;
   }
 
-  // Keep the current target through small score fluctuations. Switch only when
-  // another reachable objective is materially better or the current target vanishes.
+  // Preserve a useful route while the hero makes progress. Repeated days
+  // without positional progress gradually lower hysteresis so stale targets
+  // cannot hold a hero indefinitely.
+  const replanning = committed
+    ? evaluateObjectiveReplanning({
+      commitment, hero, day: state.day ?? 1,
+      bestScore: best.score, committedScore: committed.score,
+      switchMargin: AI_OBJECTIVE_SWITCH_MARGIN
+    })
+    : { stalledTurns: 0, shouldSwitch: true };
   const selected = committed && best.commitmentKey !== committed.commitmentKey
-    && best.score <= committed.score + AI_OBJECTIVE_SWITCH_MARGIN
+    && !replanning.shouldSwitch
     ? committed
     : best;
-  if (heroKey != null) commitments?.set(heroKey, selected.commitmentKey);
+  if (heroKey != null) {
+    const switched = !committed || selected.commitmentKey !== committed.commitmentKey;
+    commitments?.set(heroKey, {
+      key: selected.commitmentKey,
+      lastDay: Number(state.day ?? 1),
+      lastX: hero.x,
+      lastY: hero.y,
+      stalledTurns: switched ? 0 : replanning.stalledTurns
+    });
+  }
   const { commitmentKey, ...target } = selected;
   return target;
 }

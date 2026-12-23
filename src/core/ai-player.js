@@ -15,6 +15,7 @@ import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
+import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 
 // Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
@@ -108,6 +109,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const forceConcentrationPlan = buildForceConcentrationPlan(
     state, playerId, ownHeroes, defenseEligibleHeroIds
   );
+  const heroRoles = createHeroRoleAssignments(
+    ownHeroes, defenseEligibleHeroIds, forceConcentrationPlan
+  );
   for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
     const h = ownHeroes[heroIndex];
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
@@ -193,6 +197,16 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
     }
     if (!target) continue;
+    const selectedRole = ['town_defense', 'mine_defense', 'town_defense_fallback'].includes(target.objectiveType)
+      ? AI_HERO_ROLES.DEFENDER
+      : target.objectiveType === 'regroup'
+        ? AI_HERO_ROLES.SUPPORT
+        : target.objectiveType === 'recruitment_fallback'
+          ? AI_HERO_ROLES.REINFORCEMENT
+          : forceConcentrationPlan.has(String(h.id))
+            ? AI_HERO_ROLES.MAIN_ATTACKER
+            : AI_HERO_ROLES.EXPLORER;
+    setHeroRole(heroRoles, h.id, selectedRole);
     if (!['town_defense', 'mine_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
       assignedObjectiveIds.add(String(target.id));
     }

@@ -1,6 +1,7 @@
 // @ts-check
-// Turn-local global task ledger shared by every hero in one AI turn.
-// It coordinates reservations without changing target scoring or execution order.
+// Compatibility facade: the global per-turn planner now delegates task
+// lifecycle and reservations to the central AI task manager.
+import { createAiTaskManager } from './ai-task-manager.js';
 
 const TASK_PRIORITIES = Object.freeze({
   town_defense: 100,
@@ -10,28 +11,16 @@ const TASK_PRIORITIES = Object.freeze({
   recruitment_fallback: 30,
   town_defense_fallback: 20
 });
-
 const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration']);
 
 /**
- * Create a deterministic task ledger for one AI turn.
- * Each hero receives at most one active task. Exclusive targets are reserved
- * globally; a force-concentration group may share one target intentionally.
- *
+ * Create the per-turn task facade used by the existing AI execution loop.
+ * Target scoring and movement remain in ai-player.js for this migration step.
  * @param {any[]} heroes
  */
 export function createAiGlobalTaskPlan(heroes = []) {
-  const heroIds = new Set((heroes ?? [])
-    .filter(hero => hero?.id != null)
-    .map(hero => String(hero.id)));
+  const manager = createAiTaskManager({ heroes });
   const assignments = new Map();
-  const reservations = new Map();
-  const reservedByType = new Map();
-
-  const getTypeSet = type => {
-    if (!reservedByType.has(type)) reservedByType.set(type, new Set());
-    return reservedByType.get(type);
-  };
 
   const claim = ({
     heroId, taskType, targetId, priority = TASK_PRIORITIES[taskType] ?? 0,
@@ -39,34 +28,31 @@ export function createAiGlobalTaskPlan(heroes = []) {
   }) => {
     const heroKey = heroId == null ? null : String(heroId);
     const targetKey = targetId == null ? null : String(targetId);
-    if (!heroKey || !heroIds.has(heroKey) || !targetKey
-      || !Object.hasOwn(TASK_PRIORITIES, taskType) || assignments.has(heroKey)) return false;
+    if (!heroKey || !targetKey || !Object.hasOwn(TASK_PRIORITIES, taskType)
+      || assignments.has(heroKey)) return false;
 
     const reservationKey = (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
-    const existing = reservations.get(reservationKey);
-    if (existing && (!groupId || existing.groupId !== String(groupId))) return false;
+    const task = manager.createTask({
+      type: taskType,
+      targetId: targetKey,
+      reservationKey,
+      priority,
+      groupId,
+      metadata
+    });
+    if (!task || !manager.assignTask(task.id, heroKey)
+      || !manager.activateTask(task.id)) {
+      if (task) manager.cancelTask(task.id);
+      return false;
+    }
 
     const assignment = {
-      heroId: heroKey,
-      taskType,
-      targetId: targetKey,
-      priority: Number.isFinite(priority) ? priority : TASK_PRIORITIES[taskType] ?? 0,
+      heroId: heroKey, taskType, targetId: targetKey,
+      priority: task.priority,
       groupId: groupId == null ? null : String(groupId),
       metadata
     };
     assignments.set(heroKey, assignment);
-
-    if (existing) {
-      existing.heroIds.add(heroKey);
-    } else {
-      reservations.set(reservationKey, {
-        groupId: assignment.groupId,
-        heroIds: new Set([heroKey])
-      });
-    }
-    getTypeSet(taskType).add(targetKey);
-    if (taskType === 'town_defense_fallback') getTypeSet('town_defense').add(targetKey);
-    if (OBJECTIVE_TASKS.has(taskType)) getTypeSet('objective').add(targetKey);
     return true;
   };
 
@@ -79,7 +65,14 @@ export function createAiGlobalTaskPlan(heroes = []) {
       return [...assignments.values()].map(assignment => ({ ...assignment }));
     },
     getReservedTargetIds(taskType) {
-      return getTypeSet(taskType);
+      const types = taskType === 'objective'
+        ? new Set(['objective', 'force_concentration'])
+        : taskType === 'town_defense'
+          ? new Set(['town_defense', 'town_defense_fallback'])
+          : new Set([taskType]);
+      return new Set(manager.getTasks()
+        .filter(task => types.has(task.type))
+        .map(task => task.targetId));
     },
     hasAssignment(heroId) {
       return assignments.has(String(heroId));

@@ -8,7 +8,7 @@ Keep a hero committed to a useful route while it is making progress, but allow i
 
 - Objective commitments remain runtime-only and do not change save data.
 - The existing objective score and deterministic tie-breaking remain authoritative.
-- A hero that changes position between objective evaluations resets its no-progress counter.
+- A hero resets its no-progress counter only when its remaining path cost to the committed objective decreases. Moving sideways, looping, or moving farther away does not count as progress.
 - Each consecutive day without positional progress reduces the normal objective-switch margin by 4 points.
 - After two no-progress turns the margin reaches zero: a strictly better reachable objective can replace the stale commitment.
 - Switching objectives resets the no-progress counter, so the normal hysteresis is restored and immediate back-and-forth switching is discouraged.
@@ -23,3 +23,8 @@ Keep a hero committed to a useful route while it is making progress, but allow i
 ## Validation
 
 Dedicated tests cover progress resets, one-turn hysteresis, repeated no-progress replanning, and fresh/invalid commitments. Full repository CI remains the test, lint, and build gate.
+
+
+## Distance-aware follow-up
+
+The runtime commitment stores the last evaluated path cost to its target. On the next day, the AI compares the newly computed path cost against that value. This detects route stagnation even when the hero changes tiles, while still recognizing progress around obstacles when the remaining path becomes shorter.

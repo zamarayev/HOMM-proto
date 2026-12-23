@@ -1195,3 +1195,85 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
   assert.equal(resumedTask?.targetId, 'strategic-mine-after-excursion');
   assert.equal(restored.map.objects.find(object => object.id === 'strategic-mine-after-excursion')?.owner, 1);
 });
+
+test('AI creates a two-day town excursion through normal route planning and resumes its strategic mine after save/load', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  town.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+
+  hero.x = 2;
+  hero.y = 2;
+  hero.movementPoints = 100;
+  hero.movementMax = 1500;
+
+  const resource = {
+    type: 'resource', id: 'two-day-excursion-gold',
+    x: 3, y: 2, resource: 'gold', amount: 5000
+  };
+  const mine = {
+    type: 'mine', id: 'strategic-mine-after-normal-excursion',
+    x: 5, y: 2, resource: 'ore', owner: null, dailyIncome: 1000
+  };
+  state.map.objects.push(resource, mine);
+
+  // Keep the higher-value mine as the strategic commitment while the normal
+  // route planner evaluates the nearby resource as a temporary town excursion.
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:strategic-mine-after-normal-excursion',
+      lastDay: 1,
+      lastX: hero.x,
+      lastY: hero.y,
+      lastDistance: 300,
+      stalledTurns: 0
+    }
+  };
+
+  runAiTurn(state, 1);
+
+  assert.deepEqual({ x: hero.x, y: hero.y }, { x: 3, y: 2 },
+    'the first turn should execute the outbound leg selected by normal route planning');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+    'the resource should be collected on the outbound leg');
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.townId, town.id,
+    'normal route planning should persist the return destination');
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.resourceId, resource.id);
+  const firstTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.status === 'active');
+  assert.ok(firstTask, 'the original strategic mine task should remain active during the excursion');
+  assert.equal(firstTask.targetId, mine.id);
+
+  // The ordinary JSON save/load path must preserve the unfinished excursion.
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: town.x, y: town.y },
+    'the next turn should return the hero to its owned town'
+  );
+  assert.equal(restored.aiTownExcursionReturns, undefined,
+    'the return record should clear after reaching town');
+  const taskAfterReturn = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === firstTask.id);
+  assert.equal(taskAfterReturn?.status, 'active',
+    'the strategic mine task must survive the temporary return leg');
+
+  restored.day = 3;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: mine.x, y: mine.y },
+    'the hero should resume its original strategic route after returning home'
+  );
+  assert.equal(restored.map.objects.find(object => object.id === mine.id)?.owner, 1,
+    'the resumed strategic objective should be captured');
+  const completedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === firstTask.id);
+  assert.equal(completedTask?.status, 'completed');
+});

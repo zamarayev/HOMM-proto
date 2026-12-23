@@ -66,6 +66,19 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   }
 
   const recruitedTownIds = new Set();
+  // Reinforce a town's own garrison before ordinary hero-stationed recruitment.
+  // Watch-level threats are included when an enemy can arrive within one turn:
+  // the stationed hero must remain on guard, and purchases should stay in town.
+  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const threat = assessTownThreat(state, town, playerId);
+    if (!threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)) continue;
+    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
+    if (recruited) {
+      recruitedTownIds.add(town.id);
+      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
+    }
+  }
+
   const heroRecruitmentAttemptedTownIds = new Set();
   const heroRecruitmentAttemptedHeroIds = new Set();
   for (const h of ownHeroes) {
@@ -76,19 +89,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const before = summary.recruited.length;
     recruitAtTown(town, h, player, summary);
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
-  }
-
-  // Towns without a successful hero-stationed purchase can independently
-  // reinforce their garrisons when a reachable enemy presents a High/Critical threat.
-  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    if (recruitedTownIds.has(town.id)) continue;
-    const threat = assessTownThreat(state, town, playerId);
-    if (threat.level !== 'high' && threat.level !== 'critical') continue;
-    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
-    if (recruited) {
-      recruitedTownIds.add(town.id);
-      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
-    }
   }
 
   const assignedDefenseTownIds = new Set();

@@ -9,6 +9,7 @@ import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
+import { chooseSafeTownExcursion } from './ai-town-excursions.js';
 import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
@@ -157,18 +158,27 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseMineId = null;
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    let defensiveExcursion = null;
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
       // A hero already holding a town under an imminent credible threat must not
       // abandon it for a routine economic or offensive objective this turn.
       if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+      // A nearby but not yet imminent enemy permits only a short, safe round trip
+      // for a resource; if no such excursion fits, the defender stays in town.
+      if (stationedThreat.nearbyThreat) {
+        defensiveExcursion = chooseSafeTownExcursion(state, h, stationedTown, playerId);
+        if (!defensiveExcursion) continue;
+      }
     }
 
-    const defenseAssignment = chooseTownDefenseAssignment(
+    const defenseAssignment = defensiveExcursion ? null : chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
     );
     let target;
-    if (defenseAssignment) {
+    if (defensiveExcursion) {
+      target = { ...defensiveExcursion.target, objectiveType: 'town_excursion' };
+    } else if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
       taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
       target = {
@@ -234,7 +244,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
     }
     if (!target) continue;
-    const selectedRole = ['town_defense', 'mine_defense', 'town_defense_fallback'].includes(target.objectiveType)
+    const selectedRole = ['town_defense', 'mine_defense', 'town_defense_fallback', 'town_excursion'].includes(target.objectiveType)
       ? AI_HERO_ROLES.DEFENDER
       : target.objectiveType === 'regroup'
         ? AI_HERO_ROLES.SUPPORT
@@ -256,7 +266,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
-    const path = valuedRoute?.path ?? directPath;
+    const path = defensiveExcursion?.path ?? valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];

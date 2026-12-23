@@ -9,6 +9,7 @@ import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
 import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
+import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);
@@ -1143,6 +1144,16 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
   hero.movementPoints = 1500;
   hero.movementMax = 1500;
   state.map.objects.push({
+    type: 'mine', id: 'strategic-mine-after-excursion',
+    x: 7, y: 3, resource: 'ore', owner: null, dailyIncome: 3
+  });
+  const taskPlan = createAiGlobalTaskPlan([hero], { state, playerId: 1, day: 1 });
+  assert.equal(taskPlan.claim({
+    heroId: hero.id, taskType: 'objective',
+    targetId: 'strategic-mine-after-excursion', metadata: { objectiveType: 'mine' }
+  }), true);
+  const originalTaskId = taskPlan.getAssignment(hero.id).taskId;
+  state.map.objects.push({
     type: 'resource', id: 'already-collected-excursion-gold',
     x: 7, y: 2, resource: 'gold', amount: 500
   });
@@ -1164,4 +1175,21 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
     { x: restoredTown.x, y: restoredTown.y });
   assert.equal(restored.aiTownExcursionReturns, undefined,
     'the persisted return record should clear after the hero reaches its town');
+  const returnSnapshot = restored.aiTaskSnapshots?.['1'];
+  const taskAfterReturn = returnSnapshot?.tasks?.find(task => task.id === originalTaskId);
+  assert.equal(taskAfterReturn?.status, 'active',
+    'the original strategic task must remain active during the temporary return leg');
+
+  restored.day = 3;
+  restored.heroes[0].movementPoints = 1500;
+  const resumed = runAiTurn(restored, 1);
+  assert.ok(resumed.moved > 0, 'the hero should resume movement after returning home');
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: 7, y: 3 },
+    'the hero should continue toward the original strategic mine'
+  );
+  const resumedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === originalTaskId);
+  assert.equal(resumedTask?.status, 'active');
+  assert.equal(resumedTask?.targetId, 'strategic-mine-after-excursion');
 });

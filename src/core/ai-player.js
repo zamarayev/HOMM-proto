@@ -8,11 +8,11 @@ import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
-import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
+import { assessTownThreat, canHeroLeaveTownSafely, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { assessMineThreat, chooseMineDefenseAssignment } from './ai-mine-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
-import { findValuableIntermediateRoute } from './ai-route-value.js';
+import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
@@ -174,10 +174,27 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // system below decides whether this hero can materially improve defense;
     // otherwise it remains free to pursue objectives or withdraw.
 
-    const defenseAssignment = chooseTownDefenseAssignment(
-      state, h, playerId, assignedDefenseTownIds
-    );
+    const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    const departureSafe = !stationedTown || canHeroLeaveTownSafely(state, h, stationedTown, playerId);
+    const safeExcursion = departureSafe ? null : findSafeTownExcursionRoute({
+      state, hero: h, town: stationedTown, playerId,
+      blocked: getAdventureBlockers(state, h),
+      excludedObjectiveIds: assignedObjectiveIds
+    });
+    let forcedPath = null;
     let target;
+    if (safeExcursion) {
+      target = safeExcursion.target;
+      forcedPath = safeExcursion.path;
+      taskPlan.claim({ heroId: h.id, taskType: 'objective', targetId: target.id });
+    } else if (stationedTown && !departureSafe) {
+      // Keep the only effective defender at home if no reward can be collected
+      // and the hero returned to town within this same movement allowance.
+      continue;
+    } else {
+      const defenseAssignment = chooseTownDefenseAssignment(
+        state, h, playerId, assignedDefenseTownIds
+      );
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
       taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
@@ -243,6 +260,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         }
       }
     }
+    }
     if (!target) continue;
     const selectedRole = ['town_defense', 'mine_defense', 'town_defense_fallback'].includes(target.objectiveType)
       ? AI_HERO_ROLES.DEFENDER
@@ -260,9 +278,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
     }
     const blocked = getAdventureBlockers(state, h);
-    const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
+    const directPath = forcedPath ?? findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) continue;
-    const valuedRoute = findValuableIntermediateRoute({
+    const valuedRoute = forcedPath ? null : findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });

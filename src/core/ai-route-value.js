@@ -138,28 +138,25 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
 
 export const AI_TOWN_EXCURSION_MAX_HOME_DISTANCE = ROAD_COST * 2;
+export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
 
 /**
- * Find a one-turn resource pickup excursion for a hero already at or near an
- * owned town. The route must collect the resource and finish back in that town
- * within the hero's current movement budget. It never routes through mines:
- * mine ownership remains an ordinary strategic objective.
- *
+ * Find a valuable resource pickup near an owned town. A hero may return the
+ * same day, or stay out overnight when a real garrison remains and the return
+ * journey costs no more than half a full movement day.
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
- * @returns {{path:{tiles:any[],total:number},resource:any,town:any,score:number}|null}
+ * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
 export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
+  const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
+    ? hero.movementMax : 1500;
 
   const homes = (state.towns ?? [])
     .filter(town => town.owner === playerId)
-    .map(town => ({
-      town,
-      path: findPath(state.map, { x: hero.x, y: hero.y }, town, blocked)
-    }))
-    .filter(entry => entry.path && entry.path.total <= AI_TOWN_EXCURSION_MAX_HOME_DISTANCE)
-    .sort((a, b) => a.path.total - b.path.total || String(a.town.id).localeCompare(String(b.town.id)));
-
+    .map(town => ({ town, homePath: findPath(state.map, { x: hero.x, y: hero.y }, town, blocked) }))
+    .filter(entry => entry.homePath && entry.homePath.total <= AI_TOWN_EXCURSION_MAX_HOME_DISTANCE)
+    .sort((a, b) => a.homePath.total - b.homePath.total || String(a.town.id).localeCompare(String(b.town.id)));
   if (!homes.length) return null;
 
   const resources = (state.map.objects ?? [])
@@ -175,32 +172,44 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
 
   let best = null;
   for (const { town } of homes) {
+    // A two-day excursion must leave at least one living stack behind.
+    const hasSmallGarrison = Array.isArray(town.garrison)
+      && town.garrison.some(stack => stack && stack.count > 0);
+    const threat = hasSmallGarrison
+      ? null
+      : null;
     for (const resource of resources) {
       if (resource.x === town.x && resource.y === town.y) continue;
       const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
-      if (!outbound?.tiles?.length) continue;
-      const inbound = findPath(state.map, resource, town, blocked);
-      if (!inbound) continue;
+      if (!outbound?.tiles?.length || outbound.total > hero.movementPoints) continue;
+      const returnPath = findPath(state.map, resource, town, blocked);
+      if (!returnPath?.tiles?.length) continue;
+      const sameDay = outbound.total + returnPath.total <= hero.movementPoints;
+      const twoDay = !sameDay && hasSmallGarrison
+        && returnPath.total <= movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO;
+      if (!sameDay && !twoDay) continue;
 
-      const total = outbound.total + inbound.total;
-      if (total > hero.movementPoints) continue;
       const score = scoreStrategicObjective({
-        state, candidate: resource, playerId, pathCost: total
-      }) - (total / ROAD_COST) * 2;
+        state, candidate: resource, playerId, pathCost: outbound.total + returnPath.total
+      }) - ((outbound.total + returnPath.total) / ROAD_COST) * 2;
       if (score < AI_ROUTE_VALUE_MIN_BONUS) continue;
-
       const candidate = {
-        path: { tiles: [...outbound.tiles, ...inbound.tiles], total },
+        path: sameDay
+          ? { tiles: [...outbound.tiles, ...returnPath.tiles], total: outbound.total + returnPath.total }
+          : outbound,
+        returnPath,
         resource,
         town,
-        score
+        score,
+        twoDay
       };
       if (!best || candidate.score > best.score
-        || (candidate.score === best.score && candidate.path.total < best.path.total)
-        || (candidate.score === best.score && candidate.path.total === best.path.total
-          && String(candidate.resource.id).localeCompare(String(best.resource.id)) < 0)) {
-        best = candidate;
-      }
+        || (candidate.score === best.score && Number(candidate.twoDay) < Number(best.twoDay))
+        || (candidate.score === best.score && candidate.twoDay === best.twoDay
+          && candidate.path.total < best.path.total)
+        || (candidate.score === best.score && candidate.twoDay === best.twoDay
+          && candidate.path.total === best.path.total
+          && String(candidate.resource.id).localeCompare(String(best.resource.id)) < 0)) best = candidate;
     }
   }
   return best;

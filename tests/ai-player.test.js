@@ -1145,7 +1145,7 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
   hero.movementMax = 1500;
   state.map.objects.push({
     type: 'mine', id: 'strategic-mine-after-excursion',
-    x: 7, y: 3, resource: 'ore', owner: null, dailyIncome: 3
+    x: 7, y: 4, resource: 'ore', owner: null, dailyIncome: 3
   });
   const taskPlan = createAiGlobalTaskPlan([hero], { state, playerId: 1, day: 1 });
   assert.equal(taskPlan.claim({
@@ -1186,7 +1186,7 @@ test('AI resumes a persisted town-excursion return after save/load', () => {
   assert.ok(resumed.moved > 0, 'the hero should resume movement after returning home');
   assert.deepEqual(
     { x: restored.heroes[0].x, y: restored.heroes[0].y },
-    { x: 7, y: 3 },
+    { x: 7, y: 4 },
     'the hero should continue toward the original strategic mine'
   );
   const resumedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === originalTaskId);

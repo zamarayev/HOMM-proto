@@ -7,6 +7,7 @@ import { scoreStrategicObjective } from './ai-strategy.js';
 
 export const AI_ROUTE_VALUE_MAX_DETOUR = ROAD_COST * 2;
 export const AI_ROUTE_VALUE_MIN_BONUS = 5;
+export const AI_ROUTE_VALUE_MAX_CANDIDATES = 12;
 const DETOUR_PENALTY_PER_ROAD = 4.5;
 
 /**
@@ -14,17 +15,33 @@ const DETOUR_PENALTY_PER_ROAD = 4.5;
  * Only map resources and neutral mines qualify; monsters, heroes and enemy-owned mines
  * are deliberately excluded from this first version.
  *
- * @param {{state:any,hero:any,target:any,playerId:number,blocked:Set<number>,directPath:any}} input
+ * @param {{state:any,hero:any,target:any,playerId:number,blocked:Set<number>,directPath:any,isForceConcentrationParticipant?:boolean}} input
  * @returns {{path:{tiles:any[],total:number},intermediate:any,bonus:number,extraCost:number}|null}
  */
-export function findValuableIntermediateRoute({ state, hero, target, playerId, blocked, directPath }) {
+export function findValuableIntermediateRoute({ state, hero, target, playerId, blocked, directPath, isForceConcentrationParticipant = false }) {
   if (!state?.map || !hero || !target || !directPath?.tiles?.length) return null;
+  // Coordinated attackers must preserve the shared assault route instead of
+  // independently diverting through economic rewards.
+  if (isForceConcentrationParticipant) return null;
   if (!['town', 'mine'].includes(target.objectiveType)) return null;
 
   const objects = (state.map.objects ?? [])
-    .filter(object => object.type === 'resource'
-      || (object.type === 'mine' && object.owner == null))
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    .filter(object => {
+      if (!Number.isFinite(Number(object.x)) || !Number.isFinite(Number(object.y))) return false;
+      if (object.type === 'resource') {
+        return Number.isFinite(Number(object.amount)) && Number(object.amount) > 0;
+      }
+      return object.type === 'mine' && object.owner == null
+        && Number.isFinite(Number(object.dailyIncome)) && Number(object.dailyIncome) > 0;
+    })
+    // Cheap lower-bound ordering keeps the expensive path searches bounded and
+    // prioritizes nearby candidates; id provides deterministic tie-breaking.
+    .sort((a, b) => {
+      const distanceA = Math.abs(a.x - hero.x) + Math.abs(a.y - hero.y);
+      const distanceB = Math.abs(b.x - hero.x) + Math.abs(b.y - hero.y);
+      return distanceA - distanceB || String(a.id).localeCompare(String(b.id));
+    })
+    .slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
   let best = null;
 
   for (const intermediate of objects) {

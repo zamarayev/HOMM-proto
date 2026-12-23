@@ -5,6 +5,7 @@ import { findPath } from '../src/core/pathfinding.js';
 import { getAdventureBlockers } from '../src/core/adventure.js';
 import {
   AI_ROUTE_VALUE_MAX_DETOUR,
+  AI_ROUTE_VALUE_MAX_CANDIDATES,
   findValuableIntermediateRoute
 } from '../src/core/ai-route-value.js';
 
@@ -88,4 +89,34 @@ test('AI may route through a neutral mine without changing the final objective',
     { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
     { x: target.x, y: target.y }
   );
+});
+
+
+test('AI ignores zero and invalid resource rewards as intermediate objectives', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'empty-cache', type: 'resource', resource: 'wood', amount: 0, x: 3, y: 2 },
+    { id: 'invalid-cache', type: 'resource', resource: 'wood', amount: 'unknown', x: 4, y: 2 },
+    { id: 'empty-mine', type: 'mine', resource: 'ore', dailyIncome: 0, owner: null, x: 5, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.equal(route, null);
+});
+
+test('AI does not divert a participant assigned to a coordinated force-concentration target', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'valuable-wood', type: 'resource', resource: 'wood', amount: 50, x: 4, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath,
+    isForceConcentrationParticipant: true
+  });
+
+  assert.equal(route, null);
+});
+
+test('AI route valuation caps the number of candidate path searches', () => {
+  assert.equal(AI_ROUTE_VALUE_MAX_CANDIDATES, 12);
 });

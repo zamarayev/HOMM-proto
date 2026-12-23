@@ -190,9 +190,13 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
         && returnPath.total <= movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO;
       if (!sameDay && !twoDay) continue;
 
+      // scoreStrategicObjective already accounts for the complete round-trip
+      // distance. Do not apply a second route-length penalty here: it would
+      // reject otherwise valuable nearby pickups before their resource value
+      // can be compared fairly.
       const score = scoreStrategicObjective({
         state, candidate: resource, playerId, pathCost: outbound.total + returnPath.total
-      }) - ((outbound.total + returnPath.total) / ROAD_COST) * 2;
+      });
       if (score < AI_ROUTE_VALUE_MIN_BONUS) continue;
       const candidate = {
         path: sameDay

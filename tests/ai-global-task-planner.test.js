@@ -107,6 +107,15 @@ test('task lifecycle facade exposes completion, invalidation and failure transit
   assert.equal(plan.getTask('c').status, 'failed');
 });
 
+test('hero can receive a new task after the previous task is completed', () => {
+  const plan = createAiGlobalTaskPlan(heroes);
+  assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-1' }), true);
+  assert.equal(plan.complete('a'), true);
+  assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-2' }), true);
+  assert.equal(plan.getTask('a').targetId, 'mine-2');
+  assert.equal(plan.getTask('a').status, 'active');
+});
+
 test('active task assignments survive a JSON save/load and restore reservations', () => {
   const state = {};
   const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 4 });

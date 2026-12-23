@@ -181,7 +181,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const returnTown = pendingReturn
           ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
           : null;
-        if (pendingReturn && returnTown) {
+        const resourceStillPresent = pendingReturn && (state.map.objects ?? []).some(object =>
+          String(object.id) === pendingReturn.resourceId && object.type === 'resource');
+        if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
           if (pendingReturn) getTownExcursionReturns(state).delete(String(h.id));
@@ -260,7 +262,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
-      getTownExcursionReturns(state).set(String(h.id), { townId: String(townExcursion.town.id) });
+      getTownExcursionReturns(state).set(String(h.id), {
+        townId: String(townExcursion.town.id),
+        resourceId: String(townExcursion.resource.id)
+      });
     }
 
     for (let i = 0; i < path.tiles.length; i++) {

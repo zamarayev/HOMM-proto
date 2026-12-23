@@ -4,6 +4,7 @@ import { findPath } from './pathfinding.js';
 import { tileIndex } from '../data/types.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
+import { assessTownThreat } from './ai-town-defense.js';
 
 export const AI_ROUTE_VALUE_MAX_DETOUR = ROAD_COST * 2;
 export const AI_ROUTE_VALUE_MIN_BONUS = 5;
@@ -175,9 +176,9 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
     // A two-day excursion must leave at least one living stack behind.
     const hasSmallGarrison = Array.isArray(town.garrison)
       && town.garrison.some(stack => stack && stack.count > 0);
-    const threat = hasSmallGarrison
-      ? null
-      : null;
+    const townThreat = hasSmallGarrison ? assessTownThreat(state, town, playerId) : null;
+    const townCanHoldWithoutHero = Boolean(townThreat)
+      && !townThreat.threats.some(item => item.arrivalTurns <= 1 && item.attackWinRate >= 30);
     for (const resource of resources) {
       if (resource.x === town.x && resource.y === town.y) continue;
       const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
@@ -185,7 +186,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
       const returnPath = findPath(state.map, resource, town, blocked);
       if (!returnPath?.tiles?.length) continue;
       const sameDay = outbound.total + returnPath.total <= hero.movementPoints;
-      const twoDay = !sameDay && hasSmallGarrison
+      const twoDay = !sameDay && hasSmallGarrison && townCanHoldWithoutHero
         && returnPath.total <= movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO;
       if (!sameDay && !twoDay) continue;
 

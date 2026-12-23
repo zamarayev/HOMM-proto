@@ -36,7 +36,7 @@ test('nearby enemy enters the five-step town threat zone before it can attack ne
   const state = fixture();
   const enemy = makeHero('enemy', 0, 3, 2, 20);
   enemy.movementPoints = 0;
-  enemy.movementMax = 200;
+  enemy.movementMax = 100;
   state.heroes.push(enemy);
 
   const threat = assessTownThreat(state, state.town, 1);

@@ -10,12 +10,13 @@ export const AI_OBJECTIVE_REPLAN_MARGIN_STEP = 4;
  * Progress resets the stall counter; repeated no-progress turns gradually
  * reduce the switching margin, but never below zero.
  *
- * @param {{commitment:any,hero:any,day:number,bestScore:number,committedScore:number,switchMargin?:number}} input
+ * @param {{commitment:any,hero:any,day:number,currentDistance?:number,bestScore:number,committedScore:number,switchMargin?:number}} input
  */
 export function evaluateObjectiveReplanning({
   commitment,
   hero,
   day,
+  currentDistance,
   bestScore,
   committedScore,
   switchMargin = 8
@@ -31,10 +32,12 @@ export function evaluateObjectiveReplanning({
   ));
 
   if (currentDay > Number(commitment.lastDay)) {
-    const didNotMove = hero
-      && hero.x === commitment.lastX
-      && hero.y === commitment.lastY;
-    stalledTurns = didNotMove
+    const hasDistanceHistory = Number.isFinite(Number(commitment.lastDistance))
+      && Number.isFinite(Number(currentDistance));
+    const didNotProgress = hasDistanceHistory
+      ? Number(currentDistance) >= Number(commitment.lastDistance)
+      : !hero || (hero.x === commitment.lastX && hero.y === commitment.lastY);
+    stalledTurns = didNotProgress
       ? Math.min(AI_OBJECTIVE_REPLAN_STALL_LIMIT, stalledTurns + Math.min(
         AI_OBJECTIVE_REPLAN_STALL_LIMIT,
         currentDay - Number(commitment.lastDay)

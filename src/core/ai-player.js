@@ -751,12 +751,12 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     return null;
   }
 
-  // Preserve a useful route while the hero makes progress. Repeated days
-  // without positional progress gradually lower hysteresis so stale targets
+  // Preserve a useful route while its remaining path cost is decreasing. Repeated days
+  // without route progress gradually lower hysteresis so stale targets
   // cannot hold a hero indefinitely.
   const replanning = committed
     ? evaluateObjectiveReplanning({
-      commitment, hero, day: state.day ?? 1,
+      commitment, hero, day: state.day ?? 1, currentDistance: committed.distance,
       bestScore: best.score, committedScore: committed.score,
       switchMargin: AI_OBJECTIVE_SWITCH_MARGIN
     })
@@ -772,6 +772,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       lastDay: Number(state.day ?? 1),
       lastX: hero.x,
       lastY: hero.y,
+      lastDistance: selected.distance,
       stalledTurns: switched ? 0 : replanning.stalledTurns
     });
   }

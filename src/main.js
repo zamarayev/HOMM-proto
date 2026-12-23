@@ -1174,6 +1174,27 @@ const syncSoundLabel = () => {
 };
 syncSoundLabel();
 soundBtn.onclick = () => { sfx.toggle(); syncSoundLabel(); };
+
+const exportSaveBtn = /** @type {HTMLButtonElement} */ ($('export-save'));
+exportSaveBtn.onclick = () => {
+  if (bridgeTestMode || moving || processingDay) {
+    say('Дождись завершения текущего действия, затем скачай сохранение.');
+    return;
+  }
+  const payload = JSON.stringify({ ...state, version: SAVE_VERSION }, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `homm-proto-save-day-${state.day ?? 'unknown'}.json`;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  say(`Сохранение дня ${state.day ?? '?'} подготовлено для скачивания.`);
+};
+
 $('reset').onclick = () => {
   if (bridgeTestMode) return;
   if (moving) return;

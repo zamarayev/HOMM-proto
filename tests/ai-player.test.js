@@ -978,7 +978,7 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 });
 
 
-test('AI makes a cautious resource excursion and returns to its town in the same turn', () => {
+test('AI keeps its stationed defender in town when a weak enemy enters the approach zone', () => {
   const state = fixture();
   const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = [aiHero];
@@ -1005,9 +1005,66 @@ test('AI makes a cautious resource excursion and returns to its town in the same
 
   const result = runAiTurn(state, 1);
 
-  assert.ok(result.moved >= 2, 'the hero should travel to the resource and back');
-  assert.equal(state.players[1].resources.gold, 10250);
-  assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), false);
+  assert.equal(result.moved, 0);
+  assert.equal(state.players[1].resources.gold, 10000);
+  assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), true);
   assert.equal(aiHero.x, state.towns[0].x);
   assert.equal(aiHero.y, state.towns[0].y);
+});
+
+test('AI assigns one of multiple heroes to remain as the owned town home guard', () => {
+  const state = fixture();
+  const stationed = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = [stationed];
+  const mobile = createHero({
+    id: 'ai-mobile', owner: 1, name: 'Mobile AI', x: 1, y: 3,
+    attack: 5, defense: 5, movementPoints: 1500
+  });
+  mobile.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.heroes.push(mobile);
+  state.towns[0].x = 1;
+  state.towns[0].y = 2;
+  state.map.objects.push({ type: 'resource', id: 'mobile-gold', x: 3, y: 3, resource: 'gold', amount: 250 });
+
+  runAiTurn(state, 1);
+
+  assert.equal(stationed.x, state.towns[0].x);
+  assert.equal(stationed.y, state.towns[0].y);
+  assert.ok(mobile.x !== 1 || mobile.y !== 3, 'the unassigned hero remains free to pursue objectives');
+});
+
+test('AI does not select an already-owned mine as an economic objective', () => {
+  const map = createTileMap(5, 3, 0);
+  const hero = createHero({ id: 'mine-guard', owner: 1, x: 0, y: 1 });
+  map.objects.push({
+    type: 'mine', id: 'already-owned-mine', x: 2, y: 1,
+    resource: 'ore', owner: 1, dailyIncome: 2
+  });
+  const state = { day: 1, map, heroes: [hero], towns: [] };
+
+  assert.equal(chooseObjective(state, hero, 1), null);
+});
+
+test('AI delays repeatedly contesting a mine immediately after losing it', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  const mine = {
+    type: 'mine', id: 'contested-ore-mine', x: 3, y: 2,
+    resource: 'ore', owner: null, dailyIncome: 2
+  };
+  state.map.objects.push(mine);
+
+  runAiTurn(state, 1);
+  assert.equal(mine.owner, 1, 'the AI first captures the neutral mine');
+
+  mine.owner = 0;
+  const nextDayState = { ...state, day: 2, heroes: [structuredClone(hero)] };
+  assert.equal(chooseObjective(nextDayState, nextDayState.heroes[0], 1), null,
+    'the same map retains a short runtime cooldown across new state objects');
+
+  const cooldownExpiredState = { ...nextDayState, day: 4 };
+  assert.equal(chooseObjective(cooldownExpiredState, cooldownExpiredState.heroes[0], 1)?.id, mine.id);
 });

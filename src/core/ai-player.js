@@ -117,9 +117,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // A hero already holding a town under an imminent credible threat must not
-      // abandon it for a routine economic or offensive objective this turn.
-      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+      // Keep the stationed defender in town whenever an enemy can reach it
+      // within one full movement turn. Combat odds still govern reinforcement
+      // assignments, but must not make the existing garrison abandon the town.
+      const enemyWithinOneMove = stationedThreat.threats.some(threat => threat.arrivalTurns <= 1);
+      if (enemyWithinOneMove || stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
     }
 
     const defenseAssignment = chooseTownDefenseAssignment(

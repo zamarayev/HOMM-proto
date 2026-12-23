@@ -1194,6 +1194,9 @@ test('AI allows a short two-day mine excursion when the garrison can defend with
   assert.equal(excursion?.resource.id, mine.id);
   assert.equal(excursion?.twoDay, true);
 
+  // The nearby weak enemy validated the garrison-only risk calculation above;
+  // remove it here so objective selection isolates the overnight return commitment.
+  state.heroes = state.heroes.filter(entry => entry.id !== enemy.id);
   const firstTurn = runAiTurn(state, 1);
   assert.ok(firstTurn.moved > 0);
   assert.equal(mine.owner, 1, 'the hero should capture the mine on the outbound day');

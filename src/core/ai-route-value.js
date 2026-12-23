@@ -9,6 +9,7 @@ export const AI_ROUTE_VALUE_MAX_DETOUR = ROAD_COST * 2;
 export const AI_ROUTE_VALUE_MIN_BONUS = 5;
 export const AI_ROUTE_VALUE_MAX_CANDIDATES = 12;
 export const AI_ROUTE_VALUE_MAX_INTERMEDIATES = 2;
+export const AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS = 24;
 const DETOUR_PENALTY_PER_ROAD = 4.5;
 
 /**
@@ -89,6 +90,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
   });
 
   // Preserve the original one-reward option as a candidate in the same ranking.
+  let sequencePairsEvaluated = 0;
   for (const firstObject of eligible) {
     const first = findPath(state.map, { x: hero.x, y: hero.y }, firstObject, blocked);
     if (!first?.tiles?.length) continue;
@@ -105,10 +107,12 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
     // A second distinct reward may be visited before the unchanged final objective.
     for (const secondObject of eligible) {
+      if (sequencePairsEvaluated >= AI_ROUTE_VALUE_MAX_SEQUENCE_PAIRS) break;
       if (secondObject === firstObject
         || (secondObject.x === firstObject.x && secondObject.y === firstObject.y)
         || (firstObject.id != null && secondObject.id != null
           && String(firstObject.id) === String(secondObject.id))) continue;
+      sequencePairsEvaluated++;
 
       const second = findPath(state.map, firstObject, secondObject, blockedAfterFirst);
       if (!second?.tiles?.length) continue;

@@ -756,7 +756,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   // cannot hold a hero indefinitely.
   const replanning = committed
     ? evaluateObjectiveReplanning({
-      commitment, hero, day: state.day ?? 1,
+      commitment, hero, day: state.day ?? 1, currentDistance: committed.distance,
       bestScore: best.score, committedScore: committed.score,
       switchMargin: AI_OBJECTIVE_SWITCH_MARGIN
     })
@@ -772,6 +772,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       lastDay: Number(state.day ?? 1),
       lastX: hero.x,
       lastY: hero.y,
+      lastDistance: selected.distance,
       stalledTurns: switched ? 0 : replanning.stalledTurns
     });
   }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseSafeTownExcursion } from '../src/core/ai-town-excursions.js';
+import { runAiTurn } from '../src/core/ai-player.js';
 import { assessTownThreat } from '../src/core/ai-town-defense.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
@@ -91,4 +92,20 @@ test('defender does not leave town for combat or enemy-owned objectives', () => 
   );
 
   assert.equal(chooseSafeTownExcursion(state, state.defender, state.town, 1), null);
+});
+
+test('AI completes a short resource excursion and ends the turn back in its threatened town', () => {
+  const state = fixture();
+  const enemy = makeHero('nearby-enemy', 0, 1, 1, 20);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  state.heroes.push(enemy);
+  state.map.objects.push({ type: 'resource', id: 'town-gold', x: 2, y: 2, resource: 'gold', amount: 500 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(state.defender.x, state.town.x);
+  assert.equal(state.defender.y, state.town.y);
+  assert.equal(state.map.objects.some(object => object.id === 'town-gold'), false);
+  assert.equal(result.moved, 2, 'the defender should step out to collect the resource and return');
 });

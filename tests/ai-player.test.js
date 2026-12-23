@@ -94,7 +94,7 @@ test('AI makes a same-day resource excursion from a threatened town and returns 
     id: 'nearby-threat', owner: 0, name: 'Nearby threat', x: 1, y: 1,
     attack: 2, defense: 2, movementPoints: 1500, movementMax: 1500
   });
-  nearbyEnemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  nearbyEnemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
   state.heroes.push(nearbyEnemy);
   state.map.objects.push({
     type: 'resource', id: 'safe-excursion-gold', x: 2, y: 2, resource: 'gold', amount: 500

@@ -66,6 +66,7 @@ export function createAiGlobalTaskPlan(heroes = []) {
       });
     }
     getTypeSet(taskType).add(targetKey);
+    if (taskType === 'town_defense_fallback') getTypeSet('town_defense').add(targetKey);
     if (OBJECTIVE_TASKS.has(taskType)) getTypeSet('objective').add(targetKey);
     return true;
   };

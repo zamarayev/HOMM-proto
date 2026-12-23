@@ -22,6 +22,8 @@ import { evaluateObjectiveReplanning } from './ai-replanning.js';
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
 const AI_TOWN_EXCURSION_RETURNS = new WeakMap();
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
+export const AI_REACHABLE_MINE_PRIORITY_BONUS = 12;
+export const AI_UNREACHABLE_TOWN_PRIORITY_PENALTY = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
@@ -768,12 +770,22 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     if (candidate.objectiveType === 'town' && combatStages.length
       && !isTownAssaultViable(combatRisk)) continue;
 
-    const score = scoreStrategicObjective({
+    let score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,
       heroThreatBonus: candidate.objectiveType === 'hero'
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0
     });
+    // Prefer a mine that can be captured this turn over a distant town approach.
+    // A town remains a valid strategic target, but travel-only progress toward
+    // an assault that cannot begin this turn should not eclipse an immediate
+    // permanent economic gain.
+    if (candidate.objectiveType === 'mine' && path.total <= Math.max(0, Number(hero.movementPoints) || 0)) {
+      score += AI_REACHABLE_MINE_PRIORITY_BONUS;
+    } else if (candidate.objectiveType === 'town'
+      && path.total > Math.max(0, Number(hero.movementPoints) || 0)) {
+      score -= AI_UNREACHABLE_TOWN_PRIORITY_PENALTY;
+    }
     const key = candidate.objectiveType + ':' + String(candidate.id);
     const evaluated = { ...candidate, distance: path.total, score, commitmentKey: key };
     if (key === committedKey) committed = evaluated;

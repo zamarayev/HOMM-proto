@@ -2,8 +2,6 @@
 // Persistent recovery records for AI towns lost between the AI's turns.
 import { BUILDINGS } from '../data/buildings.js';
 
-export const AI_TOWN_RECOVERY_WINDOW_DAYS = 7;
-
 /**
  * Detect ownership changes since this player's previous AI turn. The snapshot
  * and recovery records live on game state and therefore survive JSON saves.
@@ -88,8 +86,10 @@ export function getAiTownRecoveryBuildingPriority(town, basePriority) {
 }
 
 /**
- * Recovery urgency rises toward the seven-day planning window but never
- * expires: inability to win now means prepare and try again, not abandon town.
+ * Returns elapsed game days since ownership was lost. This is informational
+ * only: ordinary expeditions and non-final town recovery have no day limit.
+ * The separate seven-day defeat countdown for losing the last castle is a
+ * future game rule and is intentionally not implemented here.
  * @param {{lostDay:number}} record
  * @param {number} day
  */
@@ -97,9 +97,4 @@ export function getAiTownRecoveryAge(record, day) {
   const lostDay = Number(record?.lostDay);
   const currentDay = Number.isFinite(day) ? day : lostDay;
   return Number.isFinite(lostDay) ? Math.max(0, currentDay - lostDay) : 0;
-}
-
-/** @param {number} ageDays */
-export function getAiTownRecoveryUrgency(ageDays) {
-  return Math.min(AI_TOWN_RECOVERY_WINDOW_DAYS, Math.max(0, Number(ageDays) || 0));
 }

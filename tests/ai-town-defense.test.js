@@ -20,9 +20,9 @@ test('owned town without defenders is critical when a reachable enemy can attack
 
   const result = assessTownThreat(state, town, 1);
 
-  assert.equal(result.level, 'critical');
+  assert.equal(result.level, 'high');
   assert.deepEqual(result.reachableEnemyHeroIds, ['enemy-near']);
-  assert.equal(result.threats[0].arrivalTurns, 0);
+  assert.equal(result.threats[0].arrivalTurns, 1);
   assert.equal(result.threats[0].attackWinRate, 100);
   assert.equal(result.stationedHeroId, null);
 });

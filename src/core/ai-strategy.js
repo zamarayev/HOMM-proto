@@ -14,7 +14,9 @@ export function getEnemyHeroThreatBonuses(state, playerId) {
   for (const town of towns) {
     const assessment = assessTownThreat(state, town, playerId);
     for (const threat of assessment.threats) {
-      if (threat.arrivalTurns > 0) continue;
+      // An enemy with a full movement allowance can reach the town next turn;
+      // it is still a credible target for the AI's current response.
+      if (threat.arrivalTurns > 1) continue;
       let bonus = HERO_THREAT_BONUS[assessment.level] ?? 0;
       if (threat.attackWinRate >= 70) bonus += 1;
       const id = String(threat.heroId);

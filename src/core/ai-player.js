@@ -646,7 +646,7 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
       Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
       buildingReserve
     );
-    const retained = level === 'critical'
+    const retained = level === 'critical' || level === 'high'
       ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
       : normalReserve;
     budget[resourceId] = Math.max(0, balance - retained);

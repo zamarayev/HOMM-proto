@@ -134,3 +134,40 @@ test('invalid task transitions and unknown heroes are rejected', () => {
   assert.equal(manager.activateTask(task.id), false);
   assert.equal(manager.createTask({ type: 'wander', targetId: 'tile-1' }), null);
 });
+
+
+test('paused strategic task yields its hero to an urgent task and can resume', () => {
+  const manager = createAiTaskManager({ heroes, day: 9 });
+  const strategic = manager.createTask({ type: 'capture_mine', targetId: 'distant-mine' });
+  assert.equal(manager.assignTask(strategic.id, 'hero-a'), true);
+  assert.equal(manager.activateTask(strategic.id), true);
+  assert.equal(manager.pauseTask(strategic.id), true);
+
+  const defense = manager.createTask({ type: 'defend_town', targetId: 'home-town' });
+  assert.equal(manager.assignTask(defense.id, 'hero-a'), true,
+    'a paused strategic task must not prevent urgent defense assignment');
+  assert.equal(manager.activateTask(defense.id), true);
+  assert.equal(manager.getPausedHeroTask('hero-a').id, strategic.id);
+  assert.equal(manager.getHeroTask('hero-a').id, defense.id);
+
+  assert.equal(manager.completeTask(defense.id), true);
+  assert.equal(manager.resumeTask(strategic.id), true);
+  assert.equal(manager.getHeroTask('hero-a').id, strategic.id);
+  assert.equal(manager.getTask(strategic.id).status, AI_TASK_STATUS.ACTIVE);
+});
+
+test('paused strategic task and its reservation survive save/load', () => {
+  const manager = createAiTaskManager({ heroes, day: 9 });
+  const strategic = manager.createTask({ type: 'capture_mine', targetId: 'distant-mine' });
+  manager.assignTask(strategic.id, 'hero-a');
+  manager.activateTask(strategic.id);
+  manager.pauseTask(strategic.id);
+
+  const restored = createAiTaskManager({
+    heroes, day: 10, snapshot: manager.serialize()
+  });
+  assert.equal(restored.getPausedHeroTask('hero-a').id, strategic.id);
+  assert.equal(restored.getReservedTargetIds().has('distant-mine'), true);
+  assert.equal(restored.resumeTask(strategic.id), true);
+  assert.equal(restored.getHeroTask('hero-a').targetId, 'distant-mine');
+});

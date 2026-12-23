@@ -14,8 +14,8 @@ const DETOUR_PENALTY_PER_ROAD = 4.5;
 
 /**
  * Find a route through at most two non-combat rewards without changing A* movement rules.
- * Only map resources and neutral mines qualify; monsters, heroes and enemy-owned mines
- * are deliberately excluded.
+ * Only map resources and neutral mines qualify, regardless of whether the final strategic
+ * target is a town, mine, hero or monster; monsters and enemy-owned mines are excluded.
  *
  * @param {{state:any,hero:any,target:any,playerId:number,blocked:Set<number>,directPath:any,isForceConcentrationParticipant?:boolean}} input
  * @returns {{path:{tiles:any[],total:number},intermediate:any,intermediates:any[],bonus:number,extraCost:number}|null}
@@ -25,7 +25,9 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
   // Coordinated attackers must preserve the shared assault route instead of
   // independently diverting through economic rewards.
   if (isForceConcentrationParticipant) return null;
-  if (!['town', 'mine'].includes(target.objectiveType)) return null;
+  // Safe economic rewards may be collected on ordinary strategic routes,
+  // but never divert heroes from defense, regrouping or recruitment assignments.
+  if (!['town', 'mine', 'hero', 'monster'].includes(target.objectiveType)) return null;
 
   const objects = (state.map.objects ?? [])
     .filter(object => {

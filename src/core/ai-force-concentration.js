@@ -10,6 +10,8 @@ import { CREATURES } from '../data/creatures.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
 
 export const AI_FORCE_CONCENTRATION_RUNS = 20;
+// A coordinated assault is retained unless another viable target is materially better.
+export const AI_FORCE_CONCENTRATION_SWITCH_MARGIN = 8;
 
 function armyAlive(army) {
   return Array.isArray(army) && army.some(stack => stack && stack.count > 0);
@@ -154,9 +156,12 @@ export function evaluateForceConcentration(state, playerId, heroes, target) {
  * @param {number} playerId
  * @param {any[]} heroes
  * @param {Set<string>} [excludedHeroIds]
+ * @param {{targetType:string,targetId:string}|null} [preferredTarget]
  * @returns {Map<string, {targetType:'town'|'hero',targetId:string}>}
  */
-export function buildForceConcentrationPlan(state, playerId, heroes, excludedHeroIds = new Set()) {
+export function buildForceConcentrationPlan(
+  state, playerId, heroes, excludedHeroIds = new Set(), preferredTarget = null
+) {
   const eligible = (heroes ?? [])
     .filter(hero => String(hero.owner) === String(playerId)
       && !excludedHeroIds.has(String(hero.id))
@@ -182,6 +187,7 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
   );
 
   let best = null;
+  let preferredCandidate = null;
   for (const target of targets) {
     const stages = targetStages(state, target, playerId);
     // Empty towns need no coordinated assault; each hero evaluates them individually.
@@ -211,6 +217,11 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
     });
     const score = strategic + combined.winRate * 0.1 - combined.averageLossRatio * 10;
     const candidate = { target, participants, combined, bestSolo, score };
+    if (preferredTarget
+      && String(preferredTarget.targetType) === String(target.objectiveType)
+      && String(preferredTarget.targetId) === String(target.id)) {
+      preferredCandidate = candidate;
+    }
     if (!best || candidate.score > best.score
       || (candidate.score === best.score && candidate.combined.winRate > best.combined.winRate)
       || (candidate.score === best.score && candidate.combined.winRate === best.combined.winRate
@@ -221,6 +232,15 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
     }
   }
 
+  // Preserve the previous group target while it remains viable and the
+  // newly best alternative is within a bounded score margin. Invalid or
+  // materially inferior targets are still abandoned immediately.
+  if (preferredCandidate && (!best
+    || (best.target.id === preferredCandidate.target.id
+      && best.target.objectiveType === preferredCandidate.target.objectiveType)
+    || best.score <= preferredCandidate.score + AI_FORCE_CONCENTRATION_SWITCH_MARGIN)) {
+    best = preferredCandidate;
+  }
   if (!best) return new Map();
   return new Map(best.participants.map(entry => [
     String(entry.hero.id),

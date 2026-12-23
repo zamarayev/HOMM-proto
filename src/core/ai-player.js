@@ -224,11 +224,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             ? AI_HERO_ROLES.MAIN_ATTACKER
             : AI_HERO_ROLES.EXPLORER;
     setHeroRole(heroRoles, h.id, selectedRole);
-    if (!['town_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
+    if (!['town_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback', 'town_excursion_return'].includes(target.objectiveType)) {
       if (!forceConcentrationPlan.has(String(h.id))) {
-        taskPlan.claim({ heroId: h.id, taskType: 'objective', targetId: target.id });
+        taskPlan.claim({
+          heroId: h.id, taskType: 'objective', targetId: target.id,
+          metadata: { objectiveType: target.objectiveType }
+        });
       }
     }
+    // A rejected reservation must never be followed by an untracked route.
+    // The return leg of a persisted excursion is the only temporary route
+    // that intentionally has no new strategic assignment.
+    if (!taskPlan.hasAssignment(h.id) && target.objectiveType !== 'town_excursion_return') continue;
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) {

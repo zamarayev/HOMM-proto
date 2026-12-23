@@ -10,7 +10,7 @@ function ensureReturnStore(state) {
 }
 
 export function getTownExcursionReturn(state, heroId) {
-  const store = ensureReturnStore(state);
+  const store = state?.aiTownExcursionReturns;
   const key = heroId == null ? null : String(heroId);
   return store && key ? store[key] ?? null : null;
 }
@@ -28,7 +28,7 @@ export function setTownExcursionReturn(state, heroId, value) {
 }
 
 export function clearTownExcursionReturn(state, heroId) {
-  const store = ensureReturnStore(state);
+  const store = state?.aiTownExcursionReturns;
   const key = heroId == null ? null : String(heroId);
   if (!store || !key || !Object.hasOwn(store, key)) return false;
   delete store[key];

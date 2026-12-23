@@ -6,6 +6,9 @@ import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
 const THREAT_RANK = Object.freeze({ safe: 0, watch: 1, high: 2, critical: 3 });
 
+// Route-cost radius for a nearby but not yet imminent town threat (roughly five ordinary map steps).
+export const AI_TOWN_APPROACH_RADIUS = 600;
+
 function armyAlive(army) {
   return Array.isArray(army) && army.some(stack => stack && stack.count > 0);
 }
@@ -122,7 +125,8 @@ export function assessTownThreat(state, town, ownerId) {
     stationedHeroId: defense.stationedHeroId,
     reachableEnemyHeroIds: threats.map(threat => threat.heroId),
     threats,
-    strongestAttackWinRate: threats.reduce((max, threat) => Math.max(max, threat.attackWinRate), 0)
+    strongestAttackWinRate: threats.reduce((max, threat) => Math.max(max, threat.attackWinRate), 0),
+    withinApproachRadius: threats.some(threat => threat.routeCost <= AI_TOWN_APPROACH_RADIUS)
   };
 }
 

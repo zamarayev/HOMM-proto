@@ -19,8 +19,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
-// Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
-const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
+// Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
@@ -36,12 +35,18 @@ function isTownAssaultViable(combatRisk) {
 
 function getObjectiveCommitments(state) {
   if (!state || typeof state !== 'object') return null;
-  let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
-  if (!commitments) {
-    commitments = new Map();
-    AI_OBJECTIVE_COMMITMENTS.set(state, commitments);
-  }
-  return commitments;
+  if (!state.aiObjectiveCommitments || typeof state.aiObjectiveCommitments !== 'object'
+    || Array.isArray(state.aiObjectiveCommitments)) state.aiObjectiveCommitments = {};
+  return new Map(Object.entries(state.aiObjectiveCommitments)
+    .filter(([heroId, value]) => heroId && value && typeof value.key === 'string'
+      && Number.isFinite(value.lastDay)));
+}
+
+function persistObjectiveCommitments(state, commitments) {
+  if (!state || typeof state !== 'object' || !(commitments instanceof Map)) return;
+  const entries = Object.fromEntries(commitments);
+  if (Object.keys(entries).length) state.aiObjectiveCommitments = entries;
+  else delete state.aiObjectiveCommitments;
 }
 
 
@@ -824,6 +829,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
 
   if (!best) {
     if (heroKey != null) commitments?.delete(heroKey);
+    persistObjectiveCommitments(state, commitments);
     return null;
   }
 
@@ -851,6 +857,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       lastDistance: selected.distance,
       stalledTurns: switched ? 0 : replanning.stalledTurns
     });
+    persistObjectiveCommitments(state, commitments);
   }
   const { commitmentKey, ...target } = selected;
   return target;

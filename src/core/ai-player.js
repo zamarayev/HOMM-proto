@@ -873,8 +873,14 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       switchMargin: AI_OBJECTIVE_SWITCH_MARGIN
     })
     : { stalledTurns: 0, shouldSwitch: true };
-  const selected = committed && best.commitmentKey !== committed.commitmentKey
-    && !replanning.shouldSwitch
+  // An economic pickup may be executed as a temporary route overlay, but
+  // it must not replace an already useful strategic commitment. This keeps
+  // resource opportunities from resetting a multi-day mine/town/hero campaign.
+  const temporaryEconomicDetour = committed
+    && committed.objectiveType !== 'resource'
+    && best.objectiveType === 'resource';
+  const selected = committed && (temporaryEconomicDetour
+    || (best.commitmentKey !== committed.commitmentKey && !replanning.shouldSwitch))
     ? committed
     : best;
   if (heroKey != null) {

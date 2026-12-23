@@ -145,7 +145,7 @@ export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
 export const AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE = 50;
 
 /**
- * Find a valuable resource pickup near an owned town. A hero may return the
+ * Find a valuable resource or mine near an owned town. A hero may return the
  * same day, or stay out overnight when a real garrison remains and the return
  * journey costs no more than half a full movement day.
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input

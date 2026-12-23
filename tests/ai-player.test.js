@@ -997,6 +997,7 @@ test('AI makes a cautious resource excursion and returns to its town in the same
   aiHero.y = 2;
   aiHero.movementPoints = 1500;
   state.towns[0].dwellings = {};
+  state.towns[0].buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
 
   const threat = assessTownThreat(state, state.towns[0], 1);
   assert.equal(threat.level, 'watch');

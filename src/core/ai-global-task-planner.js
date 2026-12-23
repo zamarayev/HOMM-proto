@@ -53,8 +53,6 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
       if (existingTask?.type === managerType && existingTask.targetId === targetKey
         && existingTask.groupId === (groupId == null ? null : String(groupId))) return true;
       if (!existingTask || priority < existingTask.priority) return false;
-      manager.cancelTask(existingTask.id);
-      assignments.delete(heroKey);
     }
     const reservationKey = DEFENSE_TASKS.has(taskType)
       ? 'town_defense:' + targetKey

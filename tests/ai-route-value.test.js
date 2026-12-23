@@ -120,3 +120,29 @@ test('AI does not divert a participant assigned to a coordinated force-concentra
 test('AI route valuation caps the number of candidate path searches', () => {
   assert.equal(AI_ROUTE_VALUE_MAX_CANDIDATES, 12);
 });
+
+
+test('AI route can collect two distinct safe rewards before its unchanged town objective', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'first-cache', type: 'resource', resource: 'wood', amount: 5, x: 2, y: 2 },
+    { id: 'second-cache', type: 'resource', resource: 'ore', amount: 5, x: 6, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.ok(route);
+  assert.deepEqual(route.intermediates.map(object => object.id), ['first-cache', 'second-cache']);
+  assert.equal(route.intermediate.id, 'first-cache');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: target.x, y: target.y }
+  );
+  const visited = route.path.tiles.map(tile => tile.x + ',' + tile.y);
+  assert.equal(new Set(visited).size, visited.length);
+});
+
+test('AI action sequences remain capped at two intermediate rewards', async () => {
+  const source = await import('../src/core/ai-route-value.js');
+  assert.equal(source.AI_ROUTE_VALUE_MAX_INTERMEDIATES, 2);
+});

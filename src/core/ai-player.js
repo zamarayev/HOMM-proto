@@ -16,6 +16,7 @@ import { findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
+import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 
 // Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
@@ -93,9 +94,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
   }
 
-  const assignedDefenseTownIds = new Set();
-  const assignedDefenseMineIds = new Set();
-  const assignedObjectiveIds = new Set();
+  const taskPlan = createAiGlobalTaskPlan(ownHeroes);
+  const assignedDefenseTownIds = taskPlan.getReservedTargetIds('town_defense');
+  const assignedDefenseMineIds = taskPlan.getReservedTargetIds('mine_defense');
+  const assignedObjectiveIds = taskPlan.getReservedTargetIds('objective');
   // Build one offensive concentration plan before movement. Any hero that can
   // cover an urgent town or mine defense is excluded; defense always wins.
   const defenseEligibleHeroIds = new Set();
@@ -112,6 +114,16 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const heroRoles = createHeroRoleAssignments(
     ownHeroes, defenseEligibleHeroIds, forceConcentrationPlan
   );
+  // Reserve the shared assault target for every planned participant before
+  // individual objectives are selected; non-participants must not duplicate it.
+  const concentrationGroups = new Map();
+  for (const [heroId, assignment] of forceConcentrationPlan) {
+    const groupId = assignment.targetType + ':' + assignment.targetId;
+    concentrationGroups.set(groupId, assignment);
+    taskPlan.claim({
+      heroId, taskType: 'force_concentration', targetId: assignment.targetId, groupId
+    });
+  }
   for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
     const h = ownHeroes[heroIndex];
     if (h.movementPoints <= 0 || !armyAlive(h)) continue;
@@ -135,7 +147,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let target;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
-      assignedDefenseTownIds.add(assignedDefenseTownId);
+      taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
       target = {
         ...defenseAssignment.town,
         objectiveType: 'town_defense',
@@ -153,7 +165,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         : chooseMineDefenseAssignment(state, h, playerId, assignedDefenseMineIds);
       if (mineAssignment) {
         assignedDefenseMineId = String(mineAssignment.mine.id);
-        assignedDefenseMineIds.add(assignedDefenseMineId);
+        taskPlan.claim({ heroId: h.id, taskType: 'mine_defense', targetId: assignedDefenseMineId });
         target = { ...mineAssignment.mine, objectiveType: 'mine_defense', mineDefenseAssignment: mineAssignment };
       } else {
         const planned = forceConcentrationPlan.get(String(h.id));
@@ -177,10 +189,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               x: regroup.hero.x, y: regroup.hero.y,
               objectiveType: 'regroup', regroupAssignment: regroup
             };
+            taskPlan.claim({ heroId: h.id, taskType: 'regroup', targetId: regroup.hero.id });
           } else {
             fallbackRecruitment = chooseRecruitmentFallback(state, h, playerId, player);
             if (fallbackRecruitment) {
               target = { ...fallbackRecruitment.town, objectiveType: 'recruitment_fallback' };
+              taskPlan.claim({ heroId: h.id, taskType: 'recruitment_fallback', targetId: fallbackRecruitment.town.id });
             }
           }
           if (!target) {
@@ -189,7 +203,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             );
             if (fallback) {
               assignedDefenseTownId = String(fallback.town.id);
-              assignedDefenseTownIds.add(assignedDefenseTownId);
+              taskPlan.claim({ heroId: h.id, taskType: 'town_defense_fallback', targetId: assignedDefenseTownId });
               target = { ...fallback.town, objectiveType: 'town_defense_fallback' };
             }
           }
@@ -208,7 +222,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             : AI_HERO_ROLES.EXPLORER;
     setHeroRole(heroRoles, h.id, selectedRole);
     if (!['town_defense', 'mine_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback'].includes(target.objectiveType)) {
-      assignedObjectiveIds.add(String(target.id));
+      if (!forceConcentrationPlan.has(String(h.id))) {
+        taskPlan.claim({ heroId: h.id, taskType: 'objective', targetId: target.id });
+      }
     }
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);

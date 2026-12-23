@@ -1,7 +1,6 @@
 // @ts-check
 // Persistent recovery records for AI towns lost between the AI's turns.
 import { BUILDINGS } from '../data/buildings.js';
-import { FACTIONS } from '../data/factions.js';
 
 export const AI_TOWN_RECOVERY_WINDOW_DAYS = 7;
 

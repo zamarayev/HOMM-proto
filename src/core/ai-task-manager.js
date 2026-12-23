@@ -74,7 +74,8 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
   const reservedTasks = () => liveTasks().filter(task =>
     ASSIGNED.has(task.status) && task.assignedHeroId != null);
   const heroHasTask = (heroId, except = null) => liveTasks().some(task =>
-    task.id !== except && task.assignedHeroId === asKey(heroId));
+    task.id !== except && task.assignedHeroId === asKey(heroId)
+      && task.status !== AI_TASK_STATUS.PAUSED);
   const reservationConflict = (candidate, except = null) => reservedTasks().some(task =>
     task.id !== except && task.reservationKey === candidate.reservationKey
       && !canShareReservation(task, candidate));
@@ -160,7 +161,13 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
       return transition(id, AI_TASK_STATUS.PAUSED, new Set([AI_TASK_STATUS.ACTIVE]));
     },
     resumeTask(id) {
-      return transition(id, AI_TASK_STATUS.ACTIVE, new Set([AI_TASK_STATUS.PAUSED]));
+      const task = tasks.get(asKey(id));
+      if (!task || task.status !== AI_TASK_STATUS.PAUSED
+        || !task.assignedHeroId || !heroIds.has(task.assignedHeroId)
+        || heroHasTask(task.assignedHeroId, task.id) || reservationConflict(task, task.id)) return false;
+      task.status = AI_TASK_STATUS.ACTIVE;
+      task.updatedDay = currentDay;
+      return true;
     },
     completeTask(id) {
       return transition(id, AI_TASK_STATUS.COMPLETED, ASSIGNED);
@@ -213,7 +220,13 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
       return task ? copyTask(task) : null;
     },
     getHeroTask(heroId) {
-      const task = liveTasks().find(item => item.assignedHeroId === asKey(heroId));
+      const matches = liveTasks().filter(item => item.assignedHeroId === asKey(heroId));
+      const task = matches.find(item => item.status !== AI_TASK_STATUS.PAUSED) ?? matches[0];
+      return task ? copyTask(task) : null;
+    },
+    getPausedHeroTask(heroId) {
+      const task = liveTasks().find(item => item.assignedHeroId === asKey(heroId)
+        && item.status === AI_TASK_STATUS.PAUSED);
       return task ? copyTask(task) : null;
     },
     getTasks({ includeTerminal = false } = {}) {

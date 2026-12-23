@@ -34,6 +34,31 @@ function getForceConcentrationCommitments(state) {
 }
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
+function chooseTownExcursion(state, hero, town) {
+  const blocked = getAdventureBlockers(state, hero);
+  const candidates = [];
+  for (const resource of (state.map?.objects ?? [])
+    .filter(object => object.type === 'resource' && Number.isFinite(object.amount) && object.amount > 0)
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
+    if (!outbound?.tiles?.length) continue;
+    const returning = findPath(state.map, resource, { x: town.x, y: town.y }, blocked);
+    if (!returning?.tiles?.length) continue;
+    const roundTripCost = outbound.total + returning.total;
+    // A cautious sortie must be fully reversible within this turn's movement budget.
+    if (roundTripCost > Math.max(0, hero.movementPoints)) continue;
+    candidates.push({
+      resource,
+      roundTripCost,
+      path: { tiles: [...outbound.tiles, ...returning.tiles], total: roundTripCost }
+    });
+  }
+  candidates.sort((a, b) => a.roundTripCost - b.roundTripCost
+    || (b.resource.amount ?? 0) - (a.resource.amount ?? 0)
+    || String(a.resource.id).localeCompare(String(b.resource.id)));
+  return candidates[0] ?? null;
+}
+
 function getObjectiveCommitments(state) {
   if (!state || typeof state !== 'object') return null;
   let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
@@ -157,12 +182,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseMineId = null;
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
-    if (stationedTown) {
-      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // A hero already holding a town under an imminent credible threat must not
-      // abandon it for a routine economic or offensive objective this turn.
-      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
-    }
+    const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
+    // Imminent threats keep the defender in place. A nearby Watch-level threat permits
+    // only a short resource sortie that is guaranteed to return within this movement budget.
+    if (stationedThreat?.level === 'high' || stationedThreat?.level === 'critical') continue;
+    const townExcursion = stationedTown
+      && stationedThreat?.level === 'watch'
+      && stationedThreat.withinApproachRadius
+      && !forceConcentrationPlan.has(String(h.id))
+      ? chooseTownExcursion(state, h, stationedTown)
+      : null;
+    if (stationedTown && stationedThreat?.level === 'watch'
+      && stationedThreat.withinApproachRadius && !townExcursion) continue;
 
     const defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -197,9 +228,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           : planned?.targetType === 'hero'
             ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
             : null;
-        target = plannedTarget
-          ? { ...plannedTarget, objectiveType: planned.targetType }
-          : chooseObjective(state, h, playerId, assignedObjectiveIds);
+        target = townExcursion
+          ? { ...townExcursion.resource, objectiveType: 'town_excursion' }
+          : plannedTarget
+            ? { ...plannedTarget, objectiveType: planned.targetType }
+            : chooseObjective(state, h, playerId, assignedObjectiveIds);
         if (!target) {
           const excludedReceivers = new Set([
             ...defenseEligibleHeroIds,
@@ -252,11 +285,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) continue;
-    const valuedRoute = findValuableIntermediateRoute({
+    const valuedRoute = townExcursion ? null : findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
-    const path = valuedRoute?.path ?? directPath;
+    const path = townExcursion?.path ?? valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];

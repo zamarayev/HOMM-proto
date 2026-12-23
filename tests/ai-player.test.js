@@ -109,6 +109,30 @@ test('AI makes a same-day resource excursion from a threatened town and returns 
   assert.equal(state.map.objects.some(object => object.id === 'safe-excursion-gold'), false);
 });
 
+test('AI stays in a critical town when no safe same-day resource return is possible', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const town = state.towns[0];
+  state.heroes = state.heroes.filter(entry => entry.id !== 'human-hero');
+  const enemy = createHero({
+    id: 'critical-threat', owner: 0, name: 'Critical threat', x: 1, y: 1,
+    attack: 2, defense: 2, movementPoints: 1500, movementMax: 1500
+  });
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.map.objects.push({
+    type: 'resource', id: 'too-distant-gold', x: 7, y: 4, resource: 'gold', amount: 500
+  });
+
+  assert.equal(assessTownThreat(state, town, 1).level, 'critical');
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.moved, 0, 'the hero must not start an excursion without a safe return');
+  assert.equal(hero.x, town.x);
+  assert.equal(hero.y, town.y);
+  assert.equal(state.map.objects.some(object => object.id === 'too-distant-gold'), true);
+});
+
 test('AI moves toward and collects a reachable resource for its own player', () => {
   const state = fixture();
   // Keep this objective-scoring test isolated from the separate town-defense behavior.

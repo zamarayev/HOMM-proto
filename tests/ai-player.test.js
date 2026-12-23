@@ -1128,3 +1128,42 @@ test('AI resumes the same strategic task after saving and loading between turns'
   assert.equal(resumedTask.targetId, firstTask.targetId);
   assert.equal(restored.aiObjectiveCommitments?.['ai-hero']?.key, 'resource:long-route-wood');
 });
+
+
+test('AI completes a two-day town excursion return after save/load', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  town.x = hero.x;
+  town.y = hero.y;
+  town.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  hero.movementPoints = 700;
+  hero.movementMax = 1500;
+  state.map.objects.push({
+    type: 'resource', id: 'two-day-excursion-gold',
+    x: 7, y: 2, resource: 'gold', amount: 500
+  });
+
+  runAiTurn(state, 1);
+
+  assert.equal(state.map.objects.some(object => object.id === 'two-day-excursion-gold'), false,
+    'the hero should collect the resource on the outbound leg');
+  assert.deepEqual(state.aiTownExcursionReturns?.['ai-hero'], {
+    townId: 'ai-town', resourceId: 'two-day-excursion-gold', createdDay: 1
+  });
+  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
+    'the hero should remain away from town until the return turn');
+
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  const restoredHero = restored.heroes[0];
+  const restoredTown = restored.towns[0];
+  assert.deepEqual({ x: restoredHero.x, y: restoredHero.y },
+    { x: restoredTown.x, y: restoredTown.y });
+  assert.equal(restored.aiTownExcursionReturns, undefined,
+    'the persisted return record should clear after the hero reaches its town');
+});

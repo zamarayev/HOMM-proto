@@ -1099,3 +1099,32 @@ test('AI rejects a guarded town as an objective when its solo assault is not via
   assert.equal(target?.id, 'nearby-sulfur-mine',
     'the hero should pursue a useful alternative instead of repeatedly approaching an unwinnable town');
 });
+
+test('AI resumes the same strategic task after saving and loading between turns', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  hero.movementPoints = 100;
+  state.map.objects.push({
+    type: 'resource', id: 'long-route-wood', x: 7, y: 2,
+    resource: 'wood', amount: 10
+  });
+
+  runAiTurn(state, 1);
+  const firstSnapshot = state.aiTaskSnapshots?.['1'];
+  const firstTask = firstSnapshot?.tasks?.find(task => task.status === 'active');
+  assert.ok(firstTask, 'the first turn should persist an active strategic task');
+  assert.equal(firstTask.targetId, 'long-route-wood');
+
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 100;
+  runAiTurn(restored, 1);
+
+  const restoredSnapshot = restored.aiTaskSnapshots?.['1'];
+  const resumedTask = restoredSnapshot?.tasks?.find(task =>
+    task.id === firstTask.id && task.status === 'active');
+  assert.ok(resumedTask, 'the active task should retain its identity after reload');
+  assert.equal(resumedTask.targetId, firstTask.targetId);
+  assert.equal(restored.aiObjectiveCommitments?.['ai-hero']?.key, 'resource:long-route-wood');
+});

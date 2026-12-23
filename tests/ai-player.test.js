@@ -977,7 +977,7 @@ test('AI can withdraw from a high-threat town when the stationed force cannot de
 });
 
 
-test('AI may leave its town for a useful objective when only a weak Watch-level threat is nearby', () => {
+test('AI collects a nearby resource and returns to its town when leaving would expose it', () => {
   const state = fixture();
   const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
   const enemy = createHero({
@@ -1004,8 +1004,18 @@ test('AI may leave its town for a useful objective when only a weak Watch-level 
   const result = runAiTurn(state, 1);
 
   assert.ok(result.moved > 0);
-  assert.ok(aiHero.x !== state.towns[0].x || aiHero.y !== state.towns[0].y);
+  assert.equal(aiHero.x, state.towns[0].x, 'the hero must finish the excursion back in its town');
+  assert.equal(aiHero.y, state.towns[0].y);
   assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), false);
+  assert.equal(state.players[1].resources.gold, 10250);
+
+  // The next AI turn must not send the hero out only to recall it again.
+  state.day += 1;
+  aiHero.movementPoints = aiHero.movementMax;
+  const nextResult = runAiTurn(state, 1);
+  assert.equal(nextResult.moved, 0);
+  assert.equal(aiHero.x, state.towns[0].x);
+  assert.equal(aiHero.y, state.towns[0].y);
 });
 
 test('AI does not reserve a hero for an owned town when there is no credible threat', () => {

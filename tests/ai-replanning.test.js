@@ -63,3 +63,50 @@ test('a fresh commitment starts without accumulated stall and invalid commitment
   assert.deepEqual(fresh, { stalledTurns: 0, effectiveMargin: 8, shouldSwitch: true });
   assert.equal(missingScore.shouldSwitch, false);
 });
+
+
+test('movement that does not reduce route distance counts as a stall', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: { ...commitment, lastDistance: 12 },
+    hero: { x: 3, y: 3 },
+    day: 5,
+    currentDistance: 12,
+    bestScore: 15,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, 1);
+  assert.equal(result.effectiveMargin, 4);
+  assert.equal(result.shouldSwitch, false);
+});
+
+test('moving farther from the committed target counts as a stall', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: { ...commitment, lastDistance: 12 },
+    hero: { x: 3, y: 3 },
+    day: 5,
+    currentDistance: 15,
+    bestScore: 13,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, 1);
+  assert.equal(result.shouldSwitch, false);
+});
+
+test('a shorter remaining route resets the stall counter even if the hero is on a different tile', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: { ...commitment, lastDistance: 12, stalledTurns: 1 },
+    hero: { x: 3, y: 3 },
+    day: 5,
+    currentDistance: 8,
+    bestScore: 18,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, 0);
+  assert.equal(result.effectiveMargin, 8);
+});

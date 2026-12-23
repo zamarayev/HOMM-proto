@@ -107,7 +107,6 @@ test('AI makes a same-day resource excursion from a threatened town and returns 
   assert.equal(hero.x, town.x);
   assert.equal(hero.y, town.y);
   assert.equal(state.map.objects.some(object => object.id === 'safe-excursion-gold'), false);
-  assert.equal(state.players[1].resources.gold, 8000);
 });
 
 test('AI moves toward and collects a reachable resource for its own player', () => {

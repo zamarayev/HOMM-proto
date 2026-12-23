@@ -651,6 +651,40 @@ test('AI objective scoring remains deterministic when strategic scores tie', () 
 });
 
 
+test('AI reinforces its town garrison for a weak one-turn Watch threat before hero recruitment', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  town.builtToday = true;
+  town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  town.dwellings = { spearman: 10 };
+  defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  defender.attack = 10;
+  defender.defense = 10;
+  enemy.x = town.x;
+  enemy.y = town.y - 1;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  enemy.attack = 0;
+  enemy.defense = 0;
+  enemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 100, ore: 100 });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.threats[0].arrivalTurns, 1);
+  assert.equal(threat.level, 'watch');
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx/);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'the defensive purchase must remain in the town garrison');
+  assert.equal(defender.army[0].count, 10,
+    'the defensive purchase must not be transferred into the stationed hero');
+});
+
 test('AI autonomously reinforces a critical town garrison without a stationed hero', () => {
   const state = fixture();
   const town = state.towns[0];

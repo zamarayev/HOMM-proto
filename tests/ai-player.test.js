@@ -976,3 +976,38 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
   assert.equal(result.moved, 0);
   assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
 });
+
+
+test('AI makes a cautious resource excursion and returns to its town in the same turn', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = [aiHero];
+  const enemy = createHero({
+    id: 'nearby-weak-enemy', owner: 0, name: 'Weak nearby enemy',
+    x: 3, y: 2, attack: 2, defense: 2
+  });
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.map.objects.push({ type: 'resource', id: 'near-town-gold', x: 2, y: 2, resource: 'gold', amount: 250 });
+  state.towns[0].x = 1;
+  state.towns[0].y = 2;
+  aiHero.x = 1;
+  aiHero.y = 2;
+  aiHero.movementPoints = 1500;
+  state.towns[0].dwellings = {};
+  state.towns[0].buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+
+  const threat = assessTownThreat(state, state.towns[0], 1);
+  assert.equal(threat.level, 'watch');
+  assert.equal(threat.withinApproachRadius, true);
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.moved >= 2, 'the hero should travel to the resource and back');
+  assert.equal(state.players[1].resources.gold, 10250);
+  assert.equal(state.map.objects.some(object => object.id === 'near-town-gold'), false);
+  assert.equal(aiHero.x, state.towns[0].x);
+  assert.equal(aiHero.y, state.towns[0].y);
+});

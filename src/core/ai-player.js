@@ -183,6 +183,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let target;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
+      const interruptedTask = taskPlan.getTask(h.id);
+      if (interruptedTask && ['objective', 'concentrate_force'].includes(interruptedTask.type)) {
+        // Urgent defense temporarily takes control of the hero, but must not
+        // destroy the strategic objective that can be resumed afterwards.
+        taskPlan.pause(h.id);
+      }
       taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
       target = {
         ...defenseAssignment.town,
@@ -190,6 +196,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         defenseAssignment
       };
     } else {
+      // A previous strategic task may have been paused for an urgent defense.
+      // Resume it before selecting a fresh objective once no defense assignment remains.
+      taskPlan.resumePaused(h.id);
       const planned = forceConcentrationPlan.get(String(h.id));
         const plannedTarget = planned?.targetType === 'town'
           ? state.towns.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)

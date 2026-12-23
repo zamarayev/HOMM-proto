@@ -66,6 +66,19 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   }
 
   const recruitedTownIds = new Set();
+  // Reinforce a town's own garrison before ordinary hero-stationed recruitment.
+  // Watch-level threats are included when an enemy can arrive within one turn:
+  // the stationed hero must remain on guard, and purchases should stay in town.
+  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const threat = assessTownThreat(state, town, playerId);
+    if (!threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)) continue;
+    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
+    if (recruited) {
+      recruitedTownIds.add(town.id);
+      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
+    }
+  }
+
   const heroRecruitmentAttemptedTownIds = new Set();
   const heroRecruitmentAttemptedHeroIds = new Set();
   for (const h of ownHeroes) {
@@ -76,19 +89,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const before = summary.recruited.length;
     recruitAtTown(town, h, player, summary);
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
-  }
-
-  // Towns without a successful hero-stationed purchase can independently
-  // reinforce their garrisons when a reachable enemy presents a High/Critical threat.
-  for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    if (recruitedTownIds.has(town.id)) continue;
-    const threat = assessTownThreat(state, town, playerId);
-    if (threat.level !== 'high' && threat.level !== 'critical') continue;
-    const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
-    if (recruited) {
-      recruitedTownIds.add(town.id);
-      summary.recruited.push(town.id + ':' + recruited.creatureId + 'x' + recruited.count);
-    }
   }
 
   const assignedDefenseTownIds = new Set();
@@ -497,6 +497,7 @@ function creatureStrength(id) {
 export const AI_GARRISON_NORMAL_RESERVE_RATIO = 0.2;
 export const AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO = 0.5;
 export const AI_GARRISON_MIN_DEFENSE_GAIN = 5;
+export const AI_GARRISON_EMPTY_LAYER_BONUS = 5;
 
 function getGarrisonRecruitmentBudget(town, resources, level) {
   const priorities = FACTIONS[town.faction]?.ai?.buildingPriority ?? [];
@@ -565,6 +566,15 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
       Math.max(0, before.winRate - after.winRate)
       + Math.max(0, before.averageLossRatio - after.averageLossRatio) * 20
     );
+  }
+
+  // A nearby Watch threat still warrants a second defensive layer when the
+  // town has no garrison at all, even if its stationed hero currently wins
+  // the simulated battle comfortably.
+  const hasTownGarrison = town.garrison?.some(stack => stack && stack.count > 0);
+  if (threat.level === 'watch' && !hasTownGarrison
+    && threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)) {
+    gain += AI_GARRISON_EMPTY_LAYER_BONUS;
   }
 
   const unitCost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {

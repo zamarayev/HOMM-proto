@@ -497,6 +497,7 @@ function creatureStrength(id) {
 export const AI_GARRISON_NORMAL_RESERVE_RATIO = 0.2;
 export const AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO = 0.5;
 export const AI_GARRISON_MIN_DEFENSE_GAIN = 5;
+export const AI_GARRISON_EMPTY_LAYER_BONUS = 5;
 
 function getGarrisonRecruitmentBudget(town, resources, level) {
   const priorities = FACTIONS[town.faction]?.ai?.buildingPriority ?? [];
@@ -565,6 +566,15 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
       Math.max(0, before.winRate - after.winRate)
       + Math.max(0, before.averageLossRatio - after.averageLossRatio) * 20
     );
+  }
+
+  // A nearby Watch threat still warrants a second defensive layer when the
+  // town has no garrison at all, even if its stationed hero currently wins
+  // the simulated battle comfortably.
+  const hasTownGarrison = town.garrison?.some(stack => stack && stack.count > 0);
+  if (threat.level === 'watch' && !hasTownGarrison
+    && threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)) {
+    gain += AI_GARRISON_EMPTY_LAYER_BONUS;
   }
 
   const unitCost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {

@@ -57,6 +57,6 @@ test('recovery building order prioritizes available native dwellings and their p
 
   town.buildings.dwelling_spearman = true;
   const next = getAiTownRecoveryBuildingPriority(town, priorities);
-  assert.equal(next[0], 'fort',
-    'fort is prioritized because it unlocks the higher-tier creature dwellings');
+  assert.equal(next[0], 'dwelling_archer',
+    'the next available native dwelling is prioritized before its higher-tier unlocks');
 });

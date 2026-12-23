@@ -11,7 +11,7 @@ import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
-import { findValuableIntermediateRoute } from './ai-route-value.js';
+import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
@@ -224,7 +224,19 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
     });
-    const path = valuedRoute?.path ?? directPath;
+    // A nearby owned town can serve as a temporary home base: collect a
+    // valuable resource only when the hero can return there this same turn.
+    // Do not interrupt coordinated assaults or town/hero objectives.
+    const townExcursion = ['resource', 'mine'].includes(target.objectiveType)
+      && !forceConcentrationPlan.has(String(h.id))
+      ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
+      : null;
+    const objectiveScore = Number.isFinite(target.score)
+      ? target.score
+      : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
+    const path = townExcursion && townExcursion.score > objectiveScore
+      ? townExcursion.path
+      : valuedRoute?.path ?? directPath;
 
     for (let i = 0; i < path.tiles.length; i++) {
       const tile = path.tiles[i];

@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AI_TOWN_RECOVERY_WINDOW_DAYS,
   getAiTownRecoveryAge,
   getAiTownRecoveryBuildingPriority,
-  getAiTownRecoveryUrgency,
   getAiTownRecoveryRecords,
   updateAiTownRecoveryState
 } from '../src/core/ai-town-recovery.js';
@@ -29,12 +27,11 @@ test('lost AI towns are detected and recovery records survive a JSON save/load',
   assert.equal(getAiTownRecoveryAge(records.outpost, 5), 2);
 });
 
-test('recovery urgency reaches seven days but never expires', () => {
-  assert.equal(AI_TOWN_RECOVERY_WINDOW_DAYS, 7);
-  assert.equal(getAiTownRecoveryUrgency(2), 2);
-  assert.equal(getAiTownRecoveryUrgency(7), 7);
-  assert.equal(getAiTownRecoveryUrgency(12), 7);
-  assert.equal(getAiTownRecoveryAge({ lostDay: 3 }, 15), 12);
+test('ordinary town recovery records elapsed days without a seven-day deadline', () => {
+  assert.equal(getAiTownRecoveryAge({ lostDay: 3 }, 5), 2);
+  assert.equal(getAiTownRecoveryAge({ lostDay: 3 }, 10), 7);
+  assert.equal(getAiTownRecoveryAge({ lostDay: 3 }, 23), 20,
+    'ordinary expeditions and recovery objectives do not expire after seven days');
 });
 
 test('recovery record clears when the AI regains the town', () => {

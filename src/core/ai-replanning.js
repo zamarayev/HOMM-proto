@@ -31,10 +31,10 @@ export function evaluateObjectiveReplanning({
   ));
 
   if (currentDay > Number(commitment.lastDay)) {
-    const progressed = hero
+    const didNotMove = hero
       && hero.x === commitment.lastX
       && hero.y === commitment.lastY;
-    stalledTurns = progressed
+    stalledTurns = didNotMove
       ? Math.min(AI_OBJECTIVE_REPLAN_STALL_LIMIT, stalledTurns + Math.min(
         AI_OBJECTIVE_REPLAN_STALL_LIMIT,
         currentDay - Number(commitment.lastDay)

@@ -1105,3 +1105,29 @@ test('AI may recruit a defensive garrison for a Watch-level threat when the town
   assert.equal(result.recruited.length, 1);
   assert.ok(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman'));
 });
+
+
+test('AI rejects a guarded town as an objective when its solo assault is not viable', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 1;
+  hero.y = 2;
+  hero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+
+  const guardedTown = createTown({
+    id: 'strong-human-town', owner: 0, name: 'Strong Human Town', x: 5, y: 2
+  });
+  guardedTown.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  state.towns.push(guardedTown);
+  state.map.objects.push({
+    type: 'mine', id: 'nearby-sulfur-mine', x: 2, y: 2,
+    resource: 'sulfur', owner: null, dailyIncome: 1
+  });
+
+  const target = chooseObjective(state, hero, 1);
+  assert.equal(target?.id, 'nearby-sulfur-mine',
+    'the hero should pursue a useful alternative instead of repeatedly approaching an unwinnable town');
+});

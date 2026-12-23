@@ -147,6 +147,18 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <div id="defeat-screen" class="modal-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="defeat-title" aria-describedby="defeat-description"><div class="defeat-card"><div class="defeat-emblem" aria-hidden="true">×</div><h1 id="defeat-title">Поражение</h1><p id="defeat-description">Ты потерял все города и не смог захватить новый в течение семи дней. Твоя фракция больше не может продолжать борьбу.</p><div class="defeat-meta"><span id="defeat-player">Игрок</span> · <span id="defeat-day">День</span></div><button id="defeat-new-game" class="primary" type="button">Начать новую игру</button></div></div>
 <div id="msg" aria-live="polite"></div>
 <div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', {
+      scope: './',
+      updateViaCache: 'none'
+    }).catch(error => {
+      console.error('Service Worker registration failed:', error);
+    });
+  });
+}
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTileMap, createHero } from '../src/data/types.js';
+import { findPath } from '../src/core/pathfinding.js';
+import { getAdventureBlockers } from '../src/core/adventure.js';
+import {
+  AI_ROUTE_VALUE_MAX_DETOUR,
+  findValuableIntermediateRoute
+} from '../src/core/ai-route-value.js';
+
+function fixture(objects = []) {
+  const map = createTileMap(9, 5);
+  map.objects.push(...objects);
+  const hero = createHero({
+    id: 'ai-hero', owner: 1, name: 'AI Hero', x: 0, y: 2,
+    movementPoints: 500
+  });
+  const target = {
+    id: 'enemy-town', owner: 0, objectiveType: 'town',
+    x: 8, y: 2, garrison: Array(7).fill(null)
+  };
+  const state = {
+    map,
+    heroes: [hero],
+    towns: [target],
+    players: [
+      { id: 0, isAI: false, resources: { gold: 0, wood: 0, ore: 0 } },
+      { id: 1, isAI: true, resources: { gold: 0, wood: 0, ore: 0 } }
+    ]
+  };
+  const blocked = getAdventureBlockers(state, hero);
+  const directPath = findPath(map, hero, target, blocked);
+  return { state, hero, target, blocked, directPath };
+}
+
+test('AI route can collect a resource on the way to its town objective', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'wood-cache', type: 'resource', resource: 'wood', amount: 5, x: 4, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.ok(route);
+  assert.equal(route.intermediate.id, 'wood-cache');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: target.x, y: target.y }
+  );
+  assert.ok(route.path.tiles.some(tile => tile.x === 4 && tile.y === 2));
+});
+
+test('AI ignores a resource that requires an excessive detour', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'remote-cache', type: 'resource', resource: 'wood', amount: 1, x: 0, y: 0 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.equal(route, null);
+  assert.ok(AI_ROUTE_VALUE_MAX_DETOUR > 0);
+});
+
+test('AI only routes through neutral mines, not enemy-owned mines or monsters', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'enemy-mine', type: 'mine', resource: 'ore', dailyIncome: 2, owner: 0, x: 3, y: 2 },
+    { id: 'neutral-monster', type: 'monster', creatureId: 'spearman', count: 1, x: 4, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.equal(route, null);
+});
+
+test('AI may route through a neutral mine without changing the final objective', () => {
+  const { state, hero, target, blocked, directPath } = fixture([
+    { id: 'neutral-mine', type: 'mine', resource: 'wood', dailyIncome: 2, owner: null, x: 4, y: 2 }
+  ]);
+  const route = findValuableIntermediateRoute({
+    state, hero, target, playerId: 1, blocked, directPath
+  });
+
+  assert.ok(route);
+  assert.equal(route.intermediate.id, 'neutral-mine');
+  assert.deepEqual(
+    { x: route.path.tiles.at(-1).x, y: route.path.tiles.at(-1).y },
+    { x: target.x, y: target.y }
+  );
+});

@@ -71,7 +71,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const quantity = target > 0 ? Math.min(amount / target, 1) : Math.min(amount / 10, 1);
     // Resource piles are useful when they close a concrete building deficit,
     // but should not outrank strategic expansion merely because they are nearby.
-    value = 6 + urgency * 16 + quantity * 8;
+    value = 10 + urgency * 16 + quantity * 10;
   } else if (candidate.objectiveType === 'mine' || candidate.type === 'mine') {
     const resource = candidate.resource;
     const deficit = demand[resource] ?? 0;
@@ -81,7 +81,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const income = Math.max(0, Number(candidate.dailyIncome) || 0);
     // High-demand mines remain worthwhile, while already-satisfied economy
     // no longer pulls the AI away from expanding or defending its towns.
-    value = 24 + urgency * 16 + Math.min(Math.log2(1 + income) * 1.5, 6);
+    value = 20 + urgency * 12 + Math.min(Math.log2(1 + income) * 2, 8);
   } else if (candidate.objectiveType === 'town' || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
     value = 38 + Math.min(income / 1000, 4) * 3;

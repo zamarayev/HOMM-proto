@@ -11,6 +11,7 @@ import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from
 import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
 import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
 import { findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
+import { updateAiTownRecoveryState, getAiTownRecoveryRecords } from '../src/core/ai-town-recovery.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);
@@ -1285,4 +1286,86 @@ test('AI creates a two-day town excursion through normal route planning and resu
     'the resumed strategic objective should be captured');
   const completedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === firstTask.id);
   assert.equal(completedTask?.status, 'completed');
+});
+
+
+test('AI prioritizes and recaptures a previously owned town when the assault is viable', async () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const lostTown = state.towns[0];
+  hero.x = 1;
+  hero.y = 3;
+  hero.movementPoints = 1500;
+  lostTown.garrison = Array(7).fill(null);
+  lostTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  state.day = 2;
+  state.map.objects.push({
+    type: 'resource', id: 'nearby-recovery-distraction',
+    x: 2, y: 3, resource: 'gold', amount: 500
+  });
+
+  const selected = chooseObjective(state, hero, 1);
+  assert.equal(selected?.id, lostTown.id);
+  assert.equal(selected?.objectiveType, 'recapture_town');
+
+  const result = await runAiTurnAnimated(state, 1, step => {
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
+    if (step.type === 'ai_town_battle') return resolveAiBattle(step);
+  }, 0);
+
+  assert.ok(result.battles > 0);
+  assert.equal(lostTown.owner, 1);
+  assert.deepEqual(getAiTownRecoveryRecords(state, 1), {},
+    'the recovery record clears once the town is owned again');
+});
+
+test('AI does not launch an unwinnable recapture assault and can pursue another objective', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 1;
+  hero.y = 3;
+  const lostTown = state.towns[0];
+  lostTown.garrison = Array(7).fill(null);
+  lostTown.garrison[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  state.day = 2;
+  state.map.objects.push({
+    type: 'resource', id: 'safe-recovery-alternative',
+    x: 2, y: 3, resource: 'gold', amount: 500
+  });
+
+  const selected = chooseObjective(state, hero, 1);
+  assert.equal(selected?.id, 'safe-recovery-alternative');
+  assert.notEqual(selected?.objectiveType, 'recapture_town');
+});
+
+test('lost-town recovery prioritizes dwelling construction and recruits a defensive garrison', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const lostTown = state.towns[0];
+  const outpost = createTown({
+    id: 'recovery-outpost', owner: 1, name: 'Recovery Outpost',
+    faction: 'castle', x: 7, y: 4, buildings: { village_hall: true },
+    dwellings: {}, garrison: Array(7).fill(null)
+  });
+  state.towns.push(outpost);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  lostTown.garrison = Array(7).fill(null);
+  hero.x = outpost.x;
+  hero.y = outpost.y;
+  hero.movementPoints = 0;
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.built.includes('recovery-outpost:dwelling_spearman'));
+  assert.ok(result.recruited.some(entry => entry.startsWith('recovery-outpost:spearmanx')));
+  assert.ok(outpost.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'newly produced creatures should be recruited into the town garrison during recovery');
 });

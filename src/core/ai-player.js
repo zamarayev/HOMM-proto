@@ -172,9 +172,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     const stationedThreat = stationedTown ? assessTownThreat(state, stationedTown, playerId) : null;
-    // Hold a hero only for a High/Critical town threat. Watch is an early
-    // warning, not a blanket order to keep the stationed hero idle.
-    if (stationedThreat?.level === 'high' || stationedThreat?.level === 'critical') continue;
+    // A threat forecast is not a permanent movement lock. The assignment
+    // system below decides whether this hero can materially improve defense;
+    // otherwise it remains free to pursue objectives or withdraw.
 
     const defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -769,8 +769,24 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
       })
       : null;
+    // Mine value must account for the cost of getting the hero back to friendly
+    // territory. This is a soft expedition penalty, not a one-turn return rule:
+    // distant high-value mines can still justify a multi-turn expedition.
+    let returnCost = 0;
+    if (candidate.objectiveType === 'mine') {
+      const returnBlocked = getAdventureBlockers(state, {
+        ...hero, x: candidate.x, y: candidate.y
+      });
+      const returnPaths = (state.towns ?? [])
+        .filter(town => town.owner === playerId)
+        .map(town => findPath(state.map, { x: candidate.x, y: candidate.y }, town, returnBlocked))
+        .filter(route => route?.tiles?.length);
+      returnCost = returnPaths.reduce((bestCost, route) =>
+        Math.min(bestCost, route.total), Number.POSITIVE_INFINITY);
+      if (!Number.isFinite(returnCost)) returnCost = 0;
+    }
     const score = scoreStrategicObjective({
-      state, candidate, playerId, pathCost: path.total, combatRisk,
+      state, candidate, playerId, pathCost: path.total, returnCost, combatRisk,
       heroThreatBonus: candidate.objectiveType === 'hero'
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0

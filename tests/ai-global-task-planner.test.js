@@ -69,3 +69,21 @@ test('task priority metadata is deterministic and unknown heroes or task types a
   assert.equal(plan.claim({ heroId: 'missing', taskType: 'objective', targetId: 'mine-1' }), false);
   assert.equal(plan.claim({ heroId: 'a', taskType: 'wander', targetId: 'tile-1' }), false);
 });
+
+
+test('task lifecycle facade exposes completion, invalidation and failure transitions', () => {
+  const plan = createAiGlobalTaskPlan(heroes);
+  assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-1' }), true);
+  const task = plan.getTask('a');
+  assert.equal(task.status, 'active');
+  assert.equal(plan.complete('a'), true);
+  assert.equal(plan.getTask('a').status, 'completed');
+
+  assert.equal(plan.claim({ heroId: 'b', taskType: 'objective', targetId: 'mine-2' }), true);
+  assert.equal(plan.invalidate('b'), true);
+  assert.equal(plan.getTask('b').status, 'invalid');
+
+  assert.equal(plan.claim({ heroId: 'c', taskType: 'objective', targetId: 'mine-3' }), true);
+  assert.equal(plan.fail('c'), true);
+  assert.equal(plan.getTask('c').status, 'failed');
+});

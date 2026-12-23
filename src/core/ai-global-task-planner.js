@@ -60,6 +60,7 @@ export function createAiGlobalTaskPlan(heroes = []) {
     }
 
     assignments.set(heroKey, {
+      taskId: task.id,
       heroId: heroKey, taskType, targetId: targetKey,
       priority: task.priority,
       groupId: groupId == null ? null : String(groupId),
@@ -75,6 +76,26 @@ export function createAiGlobalTaskPlan(heroes = []) {
     },
     getAssignments() {
       return [...assignments.values()].map(assignment => ({ ...assignment }));
+    },
+    getTask(heroId) {
+      const assignment = assignments.get(String(heroId));
+      return assignment ? manager.getTask(assignment.taskId) : null;
+    },
+    complete(heroId) {
+      const assignment = assignments.get(String(heroId));
+      return assignment ? manager.completeTask(assignment.taskId) : false;
+    },
+    invalidate(heroId) {
+      const assignment = assignments.get(String(heroId));
+      return assignment ? manager.invalidateTask(assignment.taskId) : false;
+    },
+    fail(heroId) {
+      const assignment = assignments.get(String(heroId));
+      return assignment ? manager.failTask(assignment.taskId) : false;
+    },
+    cancel(heroId) {
+      const assignment = assignments.get(String(heroId));
+      return assignment ? manager.cancelTask(assignment.taskId) : false;
     },
     getReservedTargetIds(taskType) {
       const types = taskType === 'objective'

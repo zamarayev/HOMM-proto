@@ -16,11 +16,11 @@ import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
+import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 
 // Runtime-only objective memory. WeakMap keeps commitments out of serialized saves.
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
-const AI_TOWN_EXCURSION_RETURNS = new WeakMap();
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
@@ -43,16 +43,6 @@ function getObjectiveCommitments(state) {
   }
   return commitments;
 }
-
-function getTownExcursionReturns(state) {
-  let returns = AI_TOWN_EXCURSION_RETURNS.get(state);
-  if (!returns) {
-    returns = new Map();
-    AI_TOWN_EXCURSION_RETURNS.set(state, returns);
-  }
-  return returns;
-}
-
 
 
 /**
@@ -177,7 +167,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           : planned?.targetType === 'hero'
             ? state.heroes.find(entry => String(entry.id) === planned.targetId && entry.owner !== playerId)
             : null;
-        const pendingReturn = getTownExcursionReturns(state).get(String(h.id));
+        const pendingReturn = getTownExcursionReturn(state, h.id);
         const returnTown = pendingReturn
           ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
           : null;
@@ -186,7 +176,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
-          if (pendingReturn) getTownExcursionReturns(state).delete(String(h.id));
+          if (pendingReturn) clearTownExcursionReturn(state, h.id);
           target = plannedTarget
             ? { ...plannedTarget, objectiveType: planned.targetType }
             : chooseObjective(state, h, playerId, assignedObjectiveIds);
@@ -241,7 +231,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
-    if (!directPath?.tiles?.length) continue;
+    if (!directPath?.tiles?.length) {
+      taskPlan.invalidate(h.id);
+      continue;
+    }
     const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
@@ -262,9 +255,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
-      getTownExcursionReturns(state).set(String(h.id), {
+      setTownExcursionReturn(state, h.id, {
         townId: String(townExcursion.town.id),
-        resourceId: String(townExcursion.resource.id)
+        resourceId: String(townExcursion.resource.id),
+        createdDay: Number(state.day ?? 1)
       });
     }
 
@@ -297,10 +291,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       if (!stepHero(h, tile)) break;
       summary.moved++;
       const events = visitTile(state, h);
-      const pendingReturn = getTownExcursionReturns(state).get(String(h.id));
+      const pendingReturn = getTownExcursionReturn(state, h.id);
       if (pendingReturn && state.towns.some(town => String(town.id) === pendingReturn.townId
         && town.owner === playerId && town.x === h.x && town.y === h.y)) {
-        getTownExcursionReturns(state).delete(String(h.id));
+        clearTownExcursionReturn(state, h.id);
       }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
@@ -468,6 +462,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // reservation if the hero was lost, arrived (so a second hero can be
     // considered against the updated stationed-defense estimate), or the
     // threat has fallen below High. A hero still travelling keeps its claim.
+    const currentTask = taskPlan.getTask(h.id);
+    if (currentTask) {
+      if (!armyAlive(h)) taskPlan.fail(h.id);
+      else if (isAiTaskTargetCompleted(state, playerId, currentTask)) taskPlan.complete(h.id);
+    }
     if (assignedDefenseTownId) {
       const assignedTown = ownTowns.find(town => String(town.id) === assignedDefenseTownId);
       const updatedThreat = assignedTown
@@ -484,6 +483,39 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   return summary;
 }
 
+
+function isAiTaskTargetCompleted(state, playerId, task) {
+  const targetId = String(task.targetId);
+  if (['objective', 'concentrate_force'].includes(task.type)) {
+    const object = (state.map?.objects ?? []).find(entry => String(entry.id) === targetId);
+    if (object?.type === 'resource' || object?.type === 'monster') {
+      return !(state.map.objects ?? []).some(entry => String(entry.id) === targetId);
+    }
+    if (object?.type === 'mine') return object.owner === playerId;
+    const town = (state.towns ?? []).find(entry => String(entry.id) === targetId);
+    if (town) return town.owner === playerId;
+    const hero = (state.heroes ?? []).find(entry => String(entry.id) === targetId);
+    if (hero) return hero.owner === playerId;
+    return true;
+  }
+  if (task.type === 'defend_town' || task.type === 'town_defense_fallback') {
+    const town = (state.towns ?? []).find(entry => String(entry.id) === targetId);
+    if (!town || town.owner !== playerId) return true;
+    const threat = assessTownThreat(state, town, playerId);
+    return threat.level !== 'high' && threat.level !== 'critical';
+  }
+  if (task.type === 'regroup') {
+    const targetHero = (state.heroes ?? []).find(entry => String(entry.id) === targetId);
+    const assignedHero = (state.heroes ?? []).find(entry => String(entry.id) === task.assignedHeroId);
+    return !targetHero || Boolean(assignedHero && targetHero.x === assignedHero.x && targetHero.y === assignedHero.y);
+  }
+  if (task.type === 'recruitment_fallback') {
+    const town = (state.towns ?? []).find(entry => String(entry.id) === targetId);
+    const hero = (state.heroes ?? []).find(entry => String(entry.id) === task.assignedHeroId);
+    return !town || Boolean(hero && hero.x === town.x && hero.y === town.y);
+  }
+  return false;
+}
 
 /** Synchronous compatibility wrapper used by deterministic unit tests. */
 export function runAiTurn(state, playerId) {

@@ -687,7 +687,7 @@ test('AI does not emergency-recruit for a safe town', () => {
   assert.equal(town.dwellings.spearman, 10);
 });
 
-test('High town threat preserves the reserve for the next faction-priority building', () => {
+test('High town threat can recruit while retaining part of the next-building reserve', () => {
   const state = fixture();
   const town = state.towns[0];
   town.x = 3; town.y = 2;
@@ -703,10 +703,11 @@ test('High town threat preserves the reserve for the next faction-priority build
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual(result.recruited, []);
-  assert.equal(town.dwellings.spearman, 10);
-  assert.deepEqual(town.garrison, Array(7).fill(null));
-  assert.equal(state.players[1].resources.gold, 1000);
+  assert.equal(result.recruited.length, 1);
+  assert.equal(town.dwellings.spearman, 2);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 8));
+  assert.ok(state.players[1].resources.gold >= 500);
+  assert.ok(state.players[1].resources.gold < 1000);
 });
 
 test('Critical threat may release only the configured half of the strategic reserve', () => {

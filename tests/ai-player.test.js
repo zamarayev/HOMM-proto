@@ -1216,7 +1216,7 @@ test('AI creates a two-day town excursion through normal route planning and resu
 
   const resource = {
     type: 'resource', id: 'two-day-excursion-gold',
-    x: 3, y: 2, resource: 'gold', amount: 5000
+    x: 3, y: 2, resource: 'gold', amount: 1000
   };
   const mine = {
     type: 'mine', id: 'strategic-mine-after-normal-excursion',

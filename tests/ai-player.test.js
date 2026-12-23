@@ -906,10 +906,11 @@ test('AI hero already defending a critical town does not abandon it for an econo
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, state.towns[0].x);
-  assert.equal(defender.y, state.towns[0].y);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
-  assert.equal(result.moved, 0);
+  assert.ok(result.moved > 0, 'a same-turn short resource trip is allowed even under pressure');
+  assert.equal(defender.x, state.towns[0].x, 'the hero must return to the threatened town');
+  assert.equal(defender.y, state.towns[0].y, 'the hero must return to the threatened town');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
+    'the nearby resource should be collected during the short excursion');
 });
 
 
@@ -1035,10 +1036,10 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 
   const result = runAiTurn(state, 1);
 
+  assert.ok(result.moved > 0, 'the hero may make a short same-turn trip while retaining the town');
   assert.equal(defender.x, town.x);
   assert.equal(defender.y, town.y);
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false);
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {

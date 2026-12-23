@@ -23,6 +23,17 @@ import { evaluateObjectiveReplanning } from './ai-replanning.js';
 const AI_OBJECTIVE_COMMITMENTS = new WeakMap();
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
+// Do not keep sending a lone hero toward a town whose garrison is not a
+// realistic assault target. Re-evaluate naturally when either army changes.
+export const AI_TOWN_ASSAULT_MIN_WIN_RATE = 55;
+export const AI_TOWN_ASSAULT_MAX_LOSS_RATIO = 0.55;
+
+function isTownAssaultViable(combatRisk) {
+  return Boolean(combatRisk
+    && combatRisk.winRate >= AI_TOWN_ASSAULT_MIN_WIN_RATE
+    && combatRisk.averageLossRatio <= AI_TOWN_ASSAULT_MAX_LOSS_RATIO);
+}
+
 function getObjectiveCommitments(state) {
   if (!state || typeof state !== 'object') return null;
   let commitments = AI_OBJECTIVE_COMMITMENTS.get(state);
@@ -731,6 +742,13 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
       })
       : null;
+    // A town is not a useful objective merely because it is reachable. If
+    // the current hero cannot win a bounded combat projection without
+    // catastrophic losses, leave it out of objective ranking entirely.
+    // This also invalidates a stale commitment when the garrison was reinforced.
+    if (candidate.objectiveType === 'town' && combatStages.length
+      && !isTownAssaultViable(combatRisk)) continue;
+
     const score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,
       heroThreatBonus: candidate.objectiveType === 'hero'

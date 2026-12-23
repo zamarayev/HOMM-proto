@@ -19,6 +19,25 @@ test('exclusive task targets are reserved across heroes', () => {
   assert.deepEqual([...plan.getReservedTargetIds('town_defense')], ['town-1']);
 });
 
+test('town defense and its fallback share one reservation', () => {
+  const firstPlan = createAiGlobalTaskPlan(heroes);
+  assert.equal(firstPlan.claim({
+    heroId: 'a', taskType: 'town_defense', targetId: 'town-1'
+  }), true);
+  assert.equal(firstPlan.claim({
+    heroId: 'b', taskType: 'town_defense_fallback', targetId: 'town-1'
+  }), false);
+
+  const fallbackPlan = createAiGlobalTaskPlan(heroes);
+  assert.equal(fallbackPlan.claim({
+    heroId: 'a', taskType: 'town_defense_fallback', targetId: 'town-1'
+  }), true);
+  assert.equal(fallbackPlan.claim({
+    heroId: 'b', taskType: 'town_defense', targetId: 'town-1'
+  }), false);
+  assert.deepEqual([...fallbackPlan.getReservedTargetIds('town_defense')], ['town-1']);
+});
+
 test('force concentration deliberately shares one objective among its participants', () => {
   const plan = createAiGlobalTaskPlan(heroes);
   assert.equal(plan.claim({

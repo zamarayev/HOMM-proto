@@ -1,5 +1,5 @@
 // @ts-check
-// Compatibility facade: the global per-turn planner now delegates task
+// Compatibility facade: the global per-turn planner delegates task
 // lifecycle and reservations to the central AI task manager.
 import { createAiTaskManager } from './ai-task-manager.js';
 
@@ -12,6 +12,7 @@ const TASK_PRIORITIES = Object.freeze({
   town_defense_fallback: 20
 });
 const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration']);
+const DEFENSE_TASKS = new Set(['town_defense', 'town_defense_fallback']);
 const MANAGER_TYPES = Object.freeze({
   town_defense: 'defend_town',
   force_concentration: 'concentrate_force',
@@ -39,7 +40,11 @@ export function createAiGlobalTaskPlan(heroes = []) {
     const managerType = MANAGER_TYPES[taskType];
     if (!heroKey || !targetKey || !managerType || assignments.has(heroKey)) return false;
 
-    const reservationKey = (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
+    // Defense and its fallback are two execution modes for the same town-level
+    // reservation. They must never be claimed independently by different heroes.
+    const reservationKey = DEFENSE_TASKS.has(taskType)
+      ? 'town_defense:' + targetKey
+      : (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
     const task = manager.createTask({
       type: managerType,
       targetId: targetKey,

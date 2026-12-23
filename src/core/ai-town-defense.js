@@ -130,6 +130,48 @@ export function assessTownThreat(state, town, ownerId) {
 
 
 /**
+ * Whether a hero stationed in an owned town can safely leave it for a normal
+ * objective. Evaluate the town after removing this hero from its defenders:
+ * an enemy that can reach an otherwise undefended town before the next AI turn
+ * must not trigger a leave/return oscillation.
+ * @param {any} state
+ * @param {any} hero
+ * @param {any} town
+ * @param {number} ownerId
+ */
+export function canHeroLeaveTownSafely(state, hero, town, ownerId) {
+  const remainingStages = getTownDefenseStages(state, town, ownerId).stages
+    .filter(stage => stage.army !== hero.army);
+  const enemies = (state.heroes ?? [])
+    .filter(enemy => enemy.owner !== ownerId && armyAlive(enemy.army))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+  for (const enemy of enemies) {
+    const path = findPath(
+      state.map,
+      { x: enemy.x, y: enemy.y },
+      { x: town.x, y: town.y },
+      getAdventureBlockers(state, enemy)
+    );
+    if (!path) continue;
+    const movementMax = Number.isFinite(enemy.movementMax) && enemy.movementMax > 0
+      ? enemy.movementMax : 1500;
+    if (path.total > movementMax) continue;
+
+    const risk = remainingStages.length
+      ? estimateAiCombatRisk(enemy.army, remainingStages, {
+        attackerAttack: enemy.attack ?? 0,
+        attackerDefense: enemy.defense ?? 0,
+        seed: stableSeed(state.day, ownerId, town.id, enemy.id)
+      })
+      : { winRate: 100 };
+    if (risk.winRate >= 30) return false;
+  }
+  return true;
+}
+
+
+/**
  * Selects one reachable town that this hero can materially reinforce before
  * its strongest credible attack. Assignments are turn-local and deterministic.
  * @param {any} state

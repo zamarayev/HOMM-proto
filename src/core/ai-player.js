@@ -63,13 +63,14 @@ function getObjectiveCommitments(state) {
 function shouldPrioritizeTownDefense(state, hero, assignment, playerId, excludedObjectiveIds = new Set()) {
   if (!assignment?.town) return false;
   const objective = chooseObjective(state, hero, playerId, excludedObjectiveIds);
+  const threat = assessTownThreat(state, assignment.town, playerId);
   const recoveryPotential = estimateTownRecoveryPotential(
-    state, assignment.town, playerId, hero.id
+    state, assignment.town, playerId, hero.id, threat
   );
   const decision = evaluateTownStrategicRisk({
     state,
     town: assignment.town,
-    threat: assessTownThreat(state, assignment.town, playerId),
+    threat,
     objective,
     recoveryPotential
   });

@@ -1191,7 +1191,18 @@ test('AI allows a short two-day mine excursion when the garrison can defend with
   const excursion = findSafeTownExcursionRoute({
     state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
   });
-
   assert.equal(excursion?.resource.id, mine.id);
   assert.equal(excursion?.twoDay, true);
+
+  const firstTurn = runAiTurn(state, 1);
+  assert.ok(firstTurn.moved > 0);
+  assert.equal(mine.owner, 1, 'the hero should capture the mine on the outbound day');
+  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y });
+
+  state.day = 2;
+  hero.movementPoints = hero.movementMax;
+  const secondTurn = runAiTurn(state, 1);
+  assert.ok(secondTurn.moved > 0);
+  assert.equal(hero.x, town.x, 'the pending excursion must return the hero to its home town');
+  assert.equal(hero.y, town.y, 'the pending excursion must return the hero to its home town');
 });

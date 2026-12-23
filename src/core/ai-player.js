@@ -149,20 +149,26 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseTownId = null;
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
+    let urgentTownExcursion = null;
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // A nearby enemy is not, by itself, a reason to pin the hero to town.
-      // Watch-level threats are informational: leave the hero free to pursue
-      // economic and offensive objectives. Only credible High/Critical threats
-      // justify keeping the stationed defender in place.
-      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+      // High/Critical threats prevent open-ended departures, but a same-day
+      // resource round trip is still safe: the hero returns before the AI turn ends.
+      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') {
+        urgentTownExcursion = findSafeTownExcursionRoute({
+          state, hero: h, playerId, blocked: getAdventureBlockers(state, h)
+        });
+        if (!urgentTownExcursion || urgentTownExcursion.twoDay) continue;
+      }
     }
 
-    const defenseAssignment = chooseTownDefenseAssignment(
+    const defenseAssignment = urgentTownExcursion ? null : chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
     );
     let target;
-    if (defenseAssignment) {
+    if (urgentTownExcursion) {
+      target = { ...urgentTownExcursion.resource, objectiveType: 'resource' };
+    } else if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
       taskPlan.claim({ heroId: h.id, taskType: 'town_defense', targetId: assignedDefenseTownId });
       target = {

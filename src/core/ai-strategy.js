@@ -3,6 +3,7 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
+import { getAiTownRecoveryUrgency } from './ai-town-recovery.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -78,9 +79,19 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const urgency = target > 0 ? deficit / target : 0;
     const income = Math.max(0, Number(candidate.dailyIncome) || 0);
     value = 20 + urgency * 20 + Math.min(Math.log2(1 + income) * 2, 8);
-  } else if (candidate.objectiveType === 'town' || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
+  } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
+    || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
     value = 30 + Math.min(income / 1000, 4) * 3;
+    if (candidate.objectiveType === 'recapture_town') {
+      const recoveryAge = getAiTownRecoveryUrgency(candidate.recoveryAgeDays ?? 0);
+      const dwellingCount = Object.keys(BUILDINGS).filter(id =>
+        BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;
+      // Lost territory is a persistent strategic liability: daily income,
+      // creature production and the approaching seven-day recovery window matter.
+      // This raises priority without bypassing the combat viability check.
+      value += 15 + recoveryAge * 2 + Math.min(6, dwellingCount * 1.5);
+    }
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {

@@ -128,7 +128,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (isAiTaskTargetCompleted(state, playerId, task)) return false;
     const id = String(task.targetId);
     const type = task.metadata?.objectiveType;
-    if (task.type === 'objective') {
+    if (task.type === 'objective' || task.type === 'capture_town') {
       if (type === 'town' || type === 'recapture_town') return state.towns.some(t => String(t.id) === id && t.owner !== playerId);
       if (type === 'hero') return state.heroes.some(h => String(h.id) === id && h.owner !== playerId);
       return (state.map.objects ?? []).some(o => String(o.id) === id
@@ -283,7 +283,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (!['town_defense', 'town_defense_fallback', 'regroup', 'recruitment_fallback', 'town_excursion_return'].includes(target.objectiveType)) {
       if (!forceConcentrationPlan.has(String(h.id))) {
         taskPlan.claim({
-          heroId: h.id, taskType: 'objective', targetId: target.id,
+          heroId: h.id,
+          taskType: target.objectiveType === 'recapture_town' ? 'recapture_town' : 'objective',
+          targetId: target.id,
           metadata: { objectiveType: target.objectiveType }
         });
       }
@@ -559,7 +561,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
 
 function isAiTaskTargetCompleted(state, playerId, task) {
   const targetId = String(task.targetId);
-  if (['objective', 'concentrate_force'].includes(task.type)) {
+  if (['objective', 'capture_town', 'concentrate_force'].includes(task.type)) {
     const object = (state.map?.objects ?? []).find(entry => String(entry.id) === targetId);
     if (object?.type === 'resource' || object?.type === 'monster') {
       return !(state.map.objects ?? []).some(entry => String(entry.id) === targetId);

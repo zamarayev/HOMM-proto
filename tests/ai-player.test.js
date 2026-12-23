@@ -945,7 +945,7 @@ test('AI switches objectives when the current target is no longer valid', () => 
 });
 
 
-test('AI hero already defending a high-threat town does not abandon it for an economic objective', () => {
+test('AI can withdraw from a high-threat town when the stationed force cannot defend it', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -972,10 +972,9 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y);
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.ok(result.moved > 0, 'a doomed stationed hero must not be frozen by a permanent threat lock');
+  assert.ok(defender.x !== town.x || defender.y !== town.y,
+    'the hero should be free to withdraw or pursue a safer objective');
 });
 
 

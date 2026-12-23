@@ -101,10 +101,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const recruited = hasImmediateThreat
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
       : null;
-    const recoveryRecruitment = !recruited && recoveringLostTown
-      ? recruitRecoveryGarrison(town, player)
+    const stationedHero = ownHeroes.some(hero => hero.x === town.x && hero.y === town.y);
+    const garrisonRecruitment = !recruited && !stationedHero
+      ? recruitTownGarrison(town, player)
       : null;
-    const purchase = recruited ?? recoveryRecruitment;
+    const purchase = recruited ?? garrisonRecruitment;
     if (purchase) {
       recruitedTownIds.add(town.id);
       summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
@@ -757,7 +758,7 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
   return { gain, efficiency: gain / Math.max(1, unitCost) };
 }
 
-function recruitRecoveryGarrison(town, player) {
+function recruitTownGarrison(town, player) {
   const budget = getGarrisonRecruitmentBudget(town, player.resources, 'watch');
   const candidates = Object.keys(town.dwellings ?? {})
     .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)

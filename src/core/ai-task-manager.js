@@ -62,10 +62,11 @@ function copyTask(task) {
   };
 }
 
-function isSharedConcentration(task, groupId) {
-  return task.type === 'concentrate_force'
-    && groupId != null
-    && task.groupId === String(groupId);
+function canShareReservation(existing, candidate) {
+  return existing.type === 'concentrate_force'
+    && candidate.type === 'concentrate_force'
+    && candidate.groupId != null
+    && existing.groupId === candidate.groupId;
 }
 
 /**
@@ -84,18 +85,20 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
   const tasks = new Map();
   let nextId = Number.isInteger(snapshot?.nextId) && snapshot.nextId > 0
     ? snapshot.nextId : 1;
-  let currentDay = Number.isFinite(Number(day)) ? Number(day) : 1;
+  let currentDay = Number.isInteger(day) && day > 0 ? day : 1;
 
   const getLiveTasks = () => [...tasks.values()]
     .filter(task => !TERMINAL_STATUSES.has(task.status));
+  const getReservedTasks = () => getLiveTasks()
+    .filter(task => ACTIVE_STATUSES.has(task.status) && task.assignedHeroId != null);
 
   const heroHasTask = (heroId, exceptTaskId = null) => getLiveTasks()
     .some(task => task.id !== exceptTaskId && task.assignedHeroId === key(heroId));
 
-  const targetReservationConflict = (candidate, exceptTaskId = null) => getLiveTasks()
+  const targetReservationConflict = (candidate, exceptTaskId = null) => getReservedTasks()
     .some(task => task.id !== exceptTaskId
       && task.reservationKey === candidate.reservationKey
-      && !isSharedConcentration(task, candidate.groupId));
+      && !canShareReservation(task, candidate));
 
   const updateStatus = (taskId, status, allowedStatuses) => {
     const task = tasks.get(key(taskId));
@@ -114,7 +117,9 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
     task.assignedHeroId = key(task.assignedHeroId);
     task.reservationKey = key(task.reservationKey) ?? key(task.targetId);
     task.groupId = key(task.groupId);
-    if (task.assignedHeroId && !heroIds.has(task.assignedHeroId)) continue;
+    if (ACTIVE_STATUSES.has(task.status)
+      && (!task.assignedHeroId || !heroIds.has(task.assignedHeroId))) continue;
+    if (task.status === AI_TASK_STATUS.PROPOSED && task.assignedHeroId != null) continue;
     if (TERMINAL_STATUSES.has(task.status)) {
       tasks.set(task.id, task);
       continue;
@@ -242,8 +247,8 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
     },
 
     setDay(nextDay) {
-      if (!Number.isFinite(Number(nextDay)) || Number(nextDay) < currentDay) return false;
-      currentDay = Number(nextDay);
+      if (!Number.isInteger(nextDay) || nextDay < currentDay) return false;
+      currentDay = nextDay;
       return true;
     },
 
@@ -265,7 +270,7 @@ export function createAiTaskManager({ heroes = [], day = 1, snapshot = null } = 
     },
 
     getReservedTargetIds() {
-      return new Set(getLiveTasks().map(task => task.reservationKey));
+      return new Set(getReservedTasks().map(task => task.reservationKey));
     },
 
     serialize() {

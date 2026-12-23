@@ -102,7 +102,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
       : null;
     const stationedHero = ownHeroes.some(hero => hero.x === town.x && hero.y === town.y);
-    const garrisonRecruitment = !recruited && !stationedHero
+    const persistedTasks = getAiTaskSnapshot(state, playerId)?.tasks ?? [];
+    const heroOnStrategicExpedition = ownHeroes.some(hero =>
+      (hero.x !== town.x || hero.y !== town.y)
+      && persistedTasks.some(task => String(task.assignedHeroId) === String(hero.id)
+        && task.status === 'active'
+        && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
+    const shouldRecruitGarrison = recoveringLostTown || heroOnStrategicExpedition;
+    const garrisonRecruitment = !recruited && !stationedHero && shouldRecruitGarrison
       ? recruitTownGarrison(town, player)
       : null;
     const purchase = recruited ?? garrisonRecruitment;

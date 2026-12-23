@@ -739,20 +739,27 @@ test('AI autonomously reinforces a critical town garrison without a stationed he
   assert.equal(town.dwellings.spearman < 10, true);
 });
 
-test('AI purchases available creatures into a safe town garrison while the hero is away', () => {
+test('AI purchases available creatures into a safe town garrison during an active expedition', () => {
   const state = fixture();
-  state.heroes = [];
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  hero.x = 4;
+  hero.y = 2;
   const town = state.towns[0];
   town.builtToday = true;
   town.buildings = { village_hall: true, town_hall: true };
   town.dwellings = { spearman: 10 };
+  const plan = createAiGlobalTaskPlan([hero], { state, playerId: 1, day: 1 });
+  assert.equal(plan.claim({
+    heroId: hero.id, taskType: 'objective', targetId: 'long-term-expedition',
+    metadata: { objectiveType: 'mine' }
+  }), true);
 
   const result = runAiTurn(state, 1);
 
   assert.equal(result.recruited.length, 1);
   assert.match(result.recruited[0], /^ai-town:spearmanx/);
   assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
-    'available units should accumulate in the owned town while its hero is on an expedition');
+    'available units should accumulate in the owned town while its hero continues a strategic expedition');
   assert.equal(town.dwellings.spearman < 10, true);
 });
 

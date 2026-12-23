@@ -30,6 +30,15 @@ test('one hero cannot own two live tasks', () => {
   assert.equal(manager.getHeroTask('hero-a').id, first.id);
 });
 
+test('proposed tasks do not reserve targets until assigned', () => {
+  const manager = createAiTaskManager({ heroes });
+  const first = manager.createTask({ type: 'capture_mine', targetId: 'mine-1' });
+  const second = manager.createTask({ type: 'capture_mine', targetId: 'mine-1' });
+  assert.equal(manager.getReservedTargetIds().size, 0);
+  assert.equal(manager.assignTask(first.id, 'hero-a'), true);
+  assert.equal(manager.assignTask(second.id, 'hero-b'), false);
+});
+
 test('exclusive target reservations prevent duplicate assignments', () => {
   const manager = createAiTaskManager({ heroes });
   const first = manager.createTask({ type: 'capture_mine', targetId: 'target-1' });
@@ -39,7 +48,7 @@ test('exclusive target reservations prevent duplicate assignments', () => {
 });
 
 test('concentration tasks may share a target only inside the same group', () => {
-  const manager = createAiTaskManager({ heroes });
+  const manager = createAiTaskManager({ heroes: [...heroes, { id: 'hero-c' }] });
   const first = manager.createTask({
     type: 'concentrate_force', targetId: 'enemy-town', groupId: 'assault-1'
   });
@@ -51,7 +60,7 @@ test('concentration tasks may share a target only inside the same group', () => 
   });
   assert.equal(manager.assignTask(first.id, 'hero-a'), true);
   assert.equal(manager.assignTask(second.id, 'hero-b'), true);
-  assert.equal(manager.assignTask(third.id, 'hero-b'), false);
+  assert.equal(manager.assignTask(third.id, 'hero-c'), false);
 });
 
 test('terminal tasks release hero and target reservations', () => {

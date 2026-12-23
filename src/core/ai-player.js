@@ -151,11 +151,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
     if (stationedTown) {
       const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // Keep the stationed defender in town whenever an enemy can reach it
-      // within one full movement turn. Combat odds still govern reinforcement
-      // assignments, but must not make the existing garrison abandon the town.
-      const enemyWithinOneMove = stationedThreat.threats.some(threat => threat.arrivalTurns <= 1);
-      if (enemyWithinOneMove || stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
+      // A nearby enemy is not, by itself, a reason to pin the hero to town.
+      // Watch-level threats are informational: leave the hero free to pursue
+      // economic and offensive objectives. Only credible High/Critical threats
+      // justify keeping the stationed defender in place.
+      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
     }
 
     const defenseAssignment = chooseTownDefenseAssignment(

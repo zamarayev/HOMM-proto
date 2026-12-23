@@ -668,7 +668,7 @@ test('AI reinforces its town garrison for a weak one-turn Watch threat before he
   enemy.movementMax = 1500;
   enemy.attack = 0;
   enemy.defense = 0;
-  enemy.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  enemy.army[0] = createCreatureStack('spearman', 12, CREATURES.spearman.hp);
   state.players[1].resources = createResourcePool({ gold: 10000, wood: 100, ore: 100 });
 
   const threat = assessTownThreat(state, town, 1);

@@ -135,3 +135,73 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
   return best;
 }
+
+
+export const AI_TOWN_EXCURSION_MAX_HOME_DISTANCE = ROAD_COST * 2;
+
+/**
+ * Find a one-turn resource pickup excursion for a hero already at or near an
+ * owned town. The route must collect the resource and finish back in that town
+ * within the hero's current movement budget. It never routes through mines:
+ * mine ownership remains an ordinary strategic objective.
+ *
+ * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
+ * @returns {{path:{tiles:any[],total:number},resource:any,town:any,score:number}|null}
+ */
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
+  if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
+
+  const homes = (state.towns ?? [])
+    .filter(town => town.owner === playerId)
+    .map(town => ({
+      town,
+      path: findPath(state.map, { x: hero.x, y: hero.y }, town, blocked)
+    }))
+    .filter(entry => entry.path && entry.path.total <= AI_TOWN_EXCURSION_MAX_HOME_DISTANCE)
+    .sort((a, b) => a.path.total - b.path.total || String(a.town.id).localeCompare(String(b.town.id)));
+
+  if (!homes.length) return null;
+
+  const resources = (state.map.objects ?? [])
+    .filter(object => object.type === 'resource'
+      && Number.isFinite(Number(object.amount)) && Number(object.amount) > 0
+      && !(object.x === hero.x && object.y === hero.y))
+    .sort((a, b) => {
+      const da = Math.abs(a.x - hero.x) + Math.abs(a.y - hero.y);
+      const db = Math.abs(b.x - hero.x) + Math.abs(b.y - hero.y);
+      return da - db || String(a.id).localeCompare(String(b.id));
+    })
+    .slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
+
+  let best = null;
+  for (const { town } of homes) {
+    for (const resource of resources) {
+      if (resource.x === town.x && resource.y === town.y) continue;
+      const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
+      if (!outbound?.tiles?.length) continue;
+      const inbound = findPath(state.map, resource, town, blocked);
+      if (!inbound) continue;
+
+      const total = outbound.total + inbound.total;
+      if (total > hero.movementPoints) continue;
+      const score = scoreStrategicObjective({
+        state, candidate: resource, playerId, pathCost: total
+      }) - (total / ROAD_COST) * 2;
+      if (score < AI_ROUTE_VALUE_MIN_BONUS) continue;
+
+      const candidate = {
+        path: { tiles: [...outbound.tiles, ...inbound.tiles], total },
+        resource,
+        town,
+        score
+      };
+      if (!best || candidate.score > best.score
+        || (candidate.score === best.score && candidate.path.total < best.path.total)
+        || (candidate.score === best.score && candidate.path.total === best.path.total
+          && String(candidate.resource.id).localeCompare(String(best.resource.id)) < 0)) {
+        best = candidate;
+      }
+    }
+  }
+  return best;
+}

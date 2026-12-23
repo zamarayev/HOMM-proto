@@ -19,6 +19,25 @@ test('exclusive task targets are reserved across heroes', () => {
   assert.deepEqual([...plan.getReservedTargetIds('town_defense')], ['town-1']);
 });
 
+test('failed replacement preserves the hero previous active task and reservation', () => {
+  const plan = createAiGlobalTaskPlan(heroes);
+  assert.equal(plan.claim({
+    heroId: 'a', taskType: 'objective', targetId: 'mine-1'
+  }), true);
+  assert.equal(plan.claim({
+    heroId: 'b', taskType: 'objective', targetId: 'mine-2'
+  }), true);
+
+  assert.equal(plan.claim({
+    heroId: 'a', taskType: 'objective', targetId: 'mine-2', priority: 70
+  }), false);
+
+  assert.equal(plan.getAssignment('a').targetId, 'mine-1');
+  assert.equal(plan.getTask('a').status, 'active');
+  assert.equal(plan.getTask('b').targetId, 'mine-2');
+  assert.deepEqual([...plan.getReservedTargetIds('objective')].sort(), ['mine-1', 'mine-2']);
+});
+
 test('town defense and its fallback share one reservation', () => {
   const firstPlan = createAiGlobalTaskPlan(heroes);
   assert.equal(firstPlan.claim({

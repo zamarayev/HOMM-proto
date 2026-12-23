@@ -176,7 +176,7 @@ test('AI takes a valuable resource near its owned town and returns there in the 
 
 test('AI does not take a town resource excursion if it cannot return in the same turn', async () => {
   const { state, hero } = fixture([
-    { id: 'distant-cache', type: 'resource', resource: 'wood', amount: 50, x: 8, y: 2 }
+    { id: 'distant-cache', type: 'resource', resource: 'wood', amount: 50, x: 7, y: 4 }
   ]);
   const home = { id: 'home-town', owner: 1, x: 0, y: 2 };
   state.towns.push(home);

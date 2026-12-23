@@ -116,7 +116,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of ownTowns) {
     const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
     if (!Array.isArray(priorities)) continue;
-    for (const id of priorities) {
+    const townThreat = assessTownThreat(state, town, playerId);
+    const orderedPriorities = townThreat.level === 'high' || townThreat.level === 'critical'
+      ? [...priorities.filter(id => id === 'fort' || id === 'citadel'),
+        ...priorities.filter(id => id !== 'fort' && id !== 'citadel')]
+      : priorities;
+    for (const id of orderedPriorities) {
       if (typeof id !== 'string' || !BUILDINGS[id] || town.buildings?.[id]) continue;
       const result = buildStructure(town, player, id);
       if (result.ok) {
@@ -144,7 +149,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     if (recruitedTownIds.has(town.id)) continue;
     const threat = assessTownThreat(state, town, playerId);
-    if (threat.level !== 'high' && threat.level !== 'critical') continue;
+    // A Watch-level threat is not an emergency, but an empty town can
+    // prepare a garrison when simulated defensive gain justifies the cost.
+    if (threat.level === 'safe') continue;
     const recruited = recruitDefensiveGarrison(town, player, state, playerId, threat);
     if (recruited) {
       recruitedTownIds.add(town.id);

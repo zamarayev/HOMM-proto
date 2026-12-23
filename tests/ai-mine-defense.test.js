@@ -120,3 +120,13 @@ test('safe owned mine is not selected as a defensive assignment', () => {
   fixture.defender.y = 0;
   assert.equal(chooseMineDefenseAssignment(fixture, fixture.defender, 1), null);
 });
+
+
+test('mine threat forecast ignores already-spent movement points after the enemy turn', () => {
+  const fixture = stateWithMine({ mineX: 6, enemyX: 1, enemyMovement: 100 });
+  fixture.enemy.movementMax = 100;
+  fixture.enemy.movementPoints = 100;
+  const result = assessMineThreat(fixture, fixture.mine, 1);
+  assert.equal(result.threats[0].arrivalTurns, Math.ceil(result.threats[0].routeCost / 100));
+  assert.ok(result.threats[0].arrivalTurns >= 3);
+});

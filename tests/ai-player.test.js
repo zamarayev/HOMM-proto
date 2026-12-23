@@ -1070,3 +1070,33 @@ test('AI delays repeatedly contesting a mine immediately after losing it', () =>
   const cooldownExpiredState = { ...nextDayState, day: 4 };
   assert.equal(chooseObjective(cooldownExpiredState, cooldownExpiredState.heroes[0], 1)?.id, mine.id);
 });
+
+
+test('AI prioritizes fort construction when its town faces an imminent attack', () => {
+  const state = fixture();
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.army[0].count = 5000;
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+  state.towns[0].buildings = { village_hall: true };
+  state.towns[0].builtToday = false;
+  const result = runAiTurn(state, 1);
+  assert.equal(result.built[0], 'ai-town:fort');
+  assert.equal(state.towns[0].buildings.fort, true);
+});
+
+test('AI may recruit a defensive garrison for a Watch-level threat when the town is empty', () => {
+  const state = fixture();
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.x = 0; enemy.y = 2; enemy.army[0].count = 1;
+  enemy.movementMax = 50; enemy.movementPoints = 0;
+  state.heroes = [enemy];
+  state.towns[0].builtToday = true;
+  state.towns[0].garrison = Array(7).fill(null);
+  state.towns[0].dwellings = { spearman: 10 };
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+  const threat = assessTownThreat(state, state.towns[0], 1);
+  assert.equal(threat.level, 'watch');
+  const result = runAiTurn(state, 1);
+  assert.equal(result.recruited.length, 1);
+  assert.ok(state.towns[0].garrison.some(stack => stack?.creatureId === 'spearman'));
+});

@@ -34,7 +34,10 @@ test('ordinary town loss is penalized only when another owned castle remains', (
 test('hero loss penalty scales with the hero and army that would be lost', () => {
   const weakHero = { army: [createCreatureStack('spearman', 5, 10)] };
   const ordinaryHero = { army: [createCreatureStack('spearman', 100, 10)], level: 5 };
-  const strongHero = { army: [createCreatureStack('spearman', 300, 10)], level: 10 };
+  const strongHero = {
+    army: [createCreatureStack('spearman', 300, 10)],
+    attack: 10, defense: 10, power: 10, knowledge: 10
+  };
 
   const weakPenalty = getHeroLossPenalty(weakHero);
   const ordinaryPenalty = getHeroLossPenalty(ordinaryHero);

@@ -11,6 +11,7 @@ import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
+import { evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
@@ -25,7 +26,7 @@ export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
-export const AI_TOWN_ASSAULT_MIN_WIN_RATE = 55;
+export const AI_TOWN_ASSAULT_MIN_WIN_RATE = 60;
 export const AI_TOWN_ASSAULT_MAX_LOSS_RATIO = 0.55;
 
 function isTownAssaultViable(combatRisk) {
@@ -908,12 +909,23 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
       })
       : null;
-    // A town is not a useful objective merely because it is reachable. If
-    // the current hero cannot win a bounded combat projection without
-    // catastrophic losses, leave it out of objective ranking entirely.
-    // This also invalidates a stale commitment when the garrison was reinforced.
-    if (['town', 'recapture_town'].includes(candidate.objectiveType) && combatStages.length
-      && !isTownAssaultViable(combatRisk)) continue;
+    // Do not deliberately engage a combat target below the shared win-rate
+    // threshold. This applies equally to neutral creatures, enemy heroes and
+    // town assaults, so the AI can route around a stronger blocker and keep
+    // pursuing its strategic objective. Strategic sacrifice is evaluated
+    // separately and is never inferred from a low win chance alone.
+    if (combatStages.length && combatRisk) {
+      const targetType = candidate.objectiveType === 'monster' ? 'monster'
+        : candidate.objectiveType === 'hero' ? 'hero' : 'town';
+      const engagement = evaluateCombatEngagement({
+        targetType,
+        isIndependent: candidate.isIndependent === true,
+        isStrategic: candidate.isStrategic === true,
+        winRate: combatRisk.winRate,
+        averageLossRatio: combatRisk.averageLossRatio
+      });
+      if (!engagement.allowed) continue;
+    }
 
     const score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,

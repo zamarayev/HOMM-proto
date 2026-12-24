@@ -58,8 +58,6 @@ export function getAiResourceDemand(state, playerId) {
  */
 export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0 }) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
-  const demand = getAiResourceDemand(state, playerId);
-  const player = state?.players?.find((entry, index) => (entry.id ?? index) === playerId);
   let value = 0;
 
   if (candidate.objectiveType === 'resource' || candidate.type === 'resource') {

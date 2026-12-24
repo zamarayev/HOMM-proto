@@ -66,7 +66,8 @@ export function getStrategicTownLossPenalty(remainingOwnedCastles) {
 
 /**
  * Value of the hero plus the army that is lost with that hero in a hero-vs-hero
- * defeat. Army strength uses the same creature-stat basis as AI hero ranking.
+ * defeat. Army strength uses the same creature-stat basis as AI hero ranking;
+ * hero attack/defense/power/knowledge add a capped progression premium.
  * Weak armies stay near 500-800; a developed force approaches/exceeds 1500.
  * @param {any} hero
  */
@@ -78,10 +79,11 @@ export function getHeroLossPenalty(hero) {
       creature.attack + creature.defense + creature.minDmg + creature.maxDmg
     );
   }, 0);
-  const level = Math.max(0, finite(hero?.level));
+  const heroStats = ['attack', 'defense', 'power', 'knowledge']
+    .reduce((sum, key) => sum + Math.max(1, finite(hero?.[key], 1)), 0);
+  const progressionValue = Math.min(300, Math.max(0, heroStats - 4) * 8);
   const armyValue = 500 + 1500 * armyStrength / (armyStrength + 2500);
-  const experienceValue = Math.min(300, level * 15);
-  return Math.round(armyValue + experienceValue);
+  return Math.round(armyValue + progressionValue);
 }
 
 /**

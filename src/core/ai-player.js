@@ -278,7 +278,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
       const interruptedTask = taskPlan.getTask(h.id);
-      if (interruptedTask && ['objective', 'concentrate_force'].includes(interruptedTask.type)) {
+      if (interruptedTask && !['defend_town', 'town_defense_fallback', 'recruitment_fallback'].includes(interruptedTask.type)) {
         // Urgent defense temporarily takes control of the hero, but must not
         // destroy the strategic objective that can be resumed afterwards.
         taskPlan.pause(h.id);

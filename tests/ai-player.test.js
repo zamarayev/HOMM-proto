@@ -1512,14 +1512,15 @@ test('a committed combat target that becomes unviable is paused while another ob
   hero.y = 3;
   town.owner = 0;
   town.garrison = Array(7).fill(null);
-  town.garrison[0] = createCreatureStack('spearman', 10000, CREATURES.spearman.hp);
+  town.garrison[0] = createCreatureStack('spearman', 100000, CREATURES.spearman.hp);
+  state.aiTownRecoveryRecords = { '1': { 'ai-town': { townId: 'ai-town', lostDay: 1, currentOwnerId: 0 } } };
   state.map.objects.push({
     type: 'resource', id: 'safe-alternative', x: 3, y: 2,
     resource: 'gold', amount: 500
   });
   state.aiObjectiveCommitments = {
     'ai-hero': {
-      key: 'town:ai-town', startedDay: 1, initialDistance: 20,
+      key: 'recapture_town:ai-town', startedDay: 1, initialDistance: 20,
       lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 20, stalledTurns: 0
     }
   };
@@ -1528,7 +1529,7 @@ test('a committed combat target that becomes unviable is paused while another ob
     state, hero, 1, new Set(), null,
     {
       type: 'objective', targetId: 'ai-town', createdDay: 1,
-      metadata: { objectiveType: 'town', initialDistance: 20 },
+      metadata: { objectiveType: 'recapture_town', initialDistance: 20 },
       progress: { lastDistance: null, stalledTurns: 0 }
     }
   );

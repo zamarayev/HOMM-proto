@@ -309,6 +309,36 @@ test('a hero holds position when it cannot return in time or retake the town', (
   assert.equal(result.reason, 'loss_not_recoverable');
 });
 
+test('a Watch threat blocks an expedition when the projected absence outlasts its arrival', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'watch-home', owner: 1, name: 'Watch home', x: 2, y: 1 });
+  const defender = hero('weak-returner', 1, 2, 1, 1);
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+  const enemy = hero('two-turn-enemy', 0, 0, 1, 500);
+  enemy.movementPoints = 0;
+  const enemyPath = findPath(map, { x: enemy.x, y: enemy.y }, town, getAdventureBlockers({
+    map, towns: [town], heroes: [enemy]
+  }, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
+  const taskTarget = { id: 'long-expedition', x: 9, y: 1 };
+  const state = { day: 16, map, towns: [town], heroes: [defender, enemy] };
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.level, 'watch');
+  assert.equal(threat.threats[0].arrivalTurns, 2);
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 1
+  });
+
+  assert.ok(result.returnEtaTurns > result.enemyArrivalTurns);
+  assert.equal(result.canHoldWithoutHero, false);
+  assert.equal(result.decision, 'hold_defense');
+  assert.equal(result.reason, 'loss_not_recoverable');
+});
+
 test('a strong permanent garrison lets the hero continue even if it cannot return before attack', () => {
   const map = createTileMap(10, 3, 0);
   const town = createTown({ id: 'garrison-home', owner: 1, name: 'Garrison home', x: 2, y: 1 });

@@ -238,7 +238,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               const existingTask = taskPlan.getTask(h.id);
               if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
                 excluded.delete(String(existingTask.targetId));
-              return chooseObjective(state, h, playerId, excluded);
+              return chooseObjective(state, h, playerId, excluded, heroRoles.get(String(h.id)));
             })();
         }
         if (!target) {
@@ -857,7 +857,7 @@ function getObjectiveCombatStages(state, candidate, playerId) {
   return [];
 }
 
-export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set()) {
+export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set(), heroRoles = null) {
   const candidates = [];
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
@@ -925,6 +925,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     const score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,
       attackingHero: hero,
+      heroRoles,
       heroThreatBonus: candidate.objectiveType === 'hero'
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0

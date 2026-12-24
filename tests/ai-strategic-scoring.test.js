@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AI_STRATEGIC_REWARDS,
+  evaluateStrategicPlan,
+  getStrategicActionReward,
+  getStrategicTownLossPenalty,
+  searchStrategicPlans
+} from '../src/core/ai-strategic-scoring.js';
+
+test('strategic rewards use the agreed baseline values', () => {
+  assert.equal(getStrategicActionReward({ type: 'capture_mine', resource: 'wood' }), 700);
+  assert.equal(getStrategicActionReward({ type: 'capture_mine', resource: 'gold' }), 1000);
+  assert.equal(getStrategicActionReward({ type: 'capture_object' }), 500);
+  assert.equal(getStrategicActionReward({ type: 'capture_town' }), 1000);
+  assert.equal(getStrategicActionReward({ type: 'recapture_town' }), 1000);
+  assert.equal(getStrategicActionReward({ type: 'defeat_hero' }), 1000);
+  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 0 }), 100);
+  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 1 }), 300);
+  assert.equal(AI_STRATEGIC_REWARDS.capture_mine, 700);
+});
+
+test('ordinary town loss is penalized only when another owned castle remains', () => {
+  assert.equal(getStrategicTownLossPenalty(1), -1000);
+  assert.equal(getStrategicTownLossPenalty(2), -1000);
+  assert.equal(getStrategicTownLossPenalty(0), 0);
+});
+
+test('plan comparison can prefer two mines before recapturing a town', () => {
+  const immediate = evaluateStrategicPlan({
+    actions: [{ type: 'recapture_town' }],
+    successProbability: 0.95,
+    travelDays: 2
+  });
+  const detour = evaluateStrategicPlan({
+    actions: [
+      { type: 'capture_mine' },
+      { type: 'capture_mine' },
+      { type: 'recapture_town' }
+    ],
+    successProbability: 0.9,
+    travelDays: 4
+  });
+  assert.ok(detour.score > immediate.score);
+  assert.equal(detour.oneOffReward, 2400);
+});
+
+test('expected value discounts uncertain rewards and includes army losses and time', () => {
+  const safe = evaluateStrategicPlan({
+    actions: [{ type: 'capture_town' }],
+    successProbability: 1,
+    travelDays: 1,
+    timeCostPerDay: 50
+  });
+  const risky = evaluateStrategicPlan({
+    actions: [{ type: 'capture_town' }],
+    successProbability: 0.4,
+    expectedArmyLossRatio: 0.8,
+    armyValue: 1000,
+    travelDays: 2,
+    timeCostPerDay: 50,
+    failurePenalty: 500
+  });
+  assert.ok(safe.score > risky.score);
+  assert.equal(risky.expectedReward, 400);
+  assert.equal(risky.armyLossCost, 800);
+});
+
+test('daily income is valued separately from one-off capture reward', () => {
+  const result = evaluateStrategicPlan({
+    actions: [{ type: 'capture_mine' }],
+    dailyIncome: 100,
+    incomeDays: 3,
+    successProbability: 1
+  });
+  assert.equal(result.oneOffReward, 700);
+  assert.equal(result.incomeValue, 300);
+  assert.equal(result.score, 1000);
+});
+
+test('bounded plan search respects depth and beam width', () => {
+  const plans = searchStrategicPlans({
+    getNextActions: plan => plan.length >= 5 ? [] : [
+      { type: 'capture_mine', resource: 'wood' },
+      { type: 'collect_resource', normalizedValue: 0.5 }
+    ],
+    maxDepth: 3,
+    beamWidth: 2
+  });
+  assert.ok(plans.length <= 1 + 2 + 4 + 4);
+  assert.ok(plans.every(plan => plan.actions.length <= 3));
+});

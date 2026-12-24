@@ -476,3 +476,36 @@ test('intercepting one attacker does not ignore a second imminent force the garr
   assert.equal(result.canHoldWithoutHero, false);
   assert.equal(result.decision, 'hold_defense');
 });
+
+
+test('expected casualties from the active combat objective reduce the force used for town recovery', () => {
+  const map = createTileMap(12, 3, 0);
+  const town = createTown({ id: 'attrition-home', owner: 1, name: 'Attrition home', x: 2, y: 1 });
+  const defender = hero('attrition-hero', 1, 2, 1, 200);
+  defender.attack = 10;
+  defender.defense = 10;
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+  const homeThreat = hero('home-threat', 0, 0, 1, 80);
+  homeThreat.movementPoints = 0;
+  homeThreat.movementMax = 2000;
+  const taskEnemy = hero('task-enemy', 0, 10, 1, 100);
+  taskEnemy.movementPoints = 0;
+  taskEnemy.movementMax = 100;
+  const state = { day: 20, map, towns: [town], heroes: [defender, homeThreat, taskEnemy] };
+  const taskTarget = taskEnemy;
+
+  const withCombatLosses = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget,
+    taskActionTurns: 1, strategicTaskValue: 35
+  });
+  const withoutCombatModel = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1,
+    taskTarget: { id: taskEnemy.id, x: taskEnemy.x, y: taskEnemy.y },
+    taskActionTurns: 1, strategicTaskValue: 35
+  });
+
+  assert.ok(withCombatLosses.taskWinRate >= 30);
+  assert.ok(withCombatLosses.taskExpectedLossRatio > 0);
+  assert.ok(withCombatLosses.retakeWinRate <= withoutCombatModel.retakeWinRate);
+});

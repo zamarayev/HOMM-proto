@@ -174,7 +174,7 @@ export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
  * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
-export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
@@ -214,7 +214,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
       const sameDay = outbound.total + returnPath.total <= hero.movementPoints;
       const twoDay = !sameDay && hasSmallGarrison && townCanHoldWithoutHero
         && returnPath.total <= movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO;
-      if (!sameDay && !twoDay) continue;
+      if (!sameDay && (sameDayOnly || !twoDay)) continue;
 
       // scoreStrategicObjective already accounts for the complete round-trip
       // distance. Do not apply a second route-length penalty here: it would

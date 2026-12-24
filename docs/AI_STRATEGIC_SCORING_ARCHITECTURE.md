@@ -1,0 +1,164 @@
+# AI Strategic Scoring and Kingdom Planning Architecture
+
+## Status
+
+Design baseline for the next development phase on `ai/task-manager-foundation`.
+This document does not itself change runtime behavior. Implementation must be incremental
+and preserve the current task lifecycle, combat-risk policy, resource valuation, and
+strategic commitment behavior.
+
+## Core principle
+
+The AI is one kingdom-wide strategic system with parallel execution domains:
+
+- **Hero operations** execute map objectives: exploration, resource collection, mine/town
+  capture, combat, regrouping, reinforcement, and defense assignments.
+- **Kingdom development** executes town actions independently of hero movement: building,
+  upgrading, recruitment, garrison reinforcement, and army distribution.
+- **Global strategic planning** defines the kingdom's current goals and relative urgency.
+- **Shared resource and priority management** coordinates both execution domains against
+  one resource stock, projected income, and a common strategic budget.
+
+The kingdom-development domain is operationally independent from hero travel, but it is
+not strategically independent. Its decisions must support current kingdom goals.
+
+## Strategic scoring categories
+
+Keep category values separate before combining them:
+
+| Category | Includes |
+| --- | --- |
+| Economy | Resource pickups, mines, recurring resource income |
+| Expansion | Town/castle capture and recapture, territorial control |
+| Combat | Neutral blockers, enemy heroes, enemy army reduction |
+| Exploration | Map discovery and access to future opportunities |
+| Development | Buildings, upgrades, prerequisites, unlock chains, future production |
+| Recruitment | Creature purchases and army growth |
+| Defense | Town threats, garrisons, fortifications, reinforcement |
+
+A candidate receives one primary category for role weighting. Secondary strategic effects
+(such as a town also producing creatures) are evaluated as supporting benefits, not as
+repeated full rewards.
+
+## Hero roles and category multipliers
+
+Roles are responsibilities, not exclusive commands:
+
+- `main_attacker`: favors Expansion and Combat.
+- `explorer`: favors Economy and Exploration.
+- `defender`: favors Defense and Recruitment.
+- `support`: favors reinforcement and coordinated operations.
+- `reinforcement`: favors Recruitment and Defense.
+
+Initial role multiplier target: **1.2** for a role-aligned category, otherwise **1.0**.
+When a hero has multiple roles, use the maximum applicable multiplier for a category;
+do not multiply role multipliers together. This prevents accidental runaway scaling.
+
+For a sole hero, compatible responsibilities may coexist (attacker, explorer, defender).
+For multiple heroes, role assignment is derived from force concentration, actual defense
+eligibility, and available operational responsibilities. Roles never prohibit off-role
+actions; they only break ties and shift priorities when opportunities are otherwise
+comparable.
+
+Role multipliers apply to the category's positive value, not to travel cost, expected
+losses, failure penalties, or commitment-switching costs.
+
+## Need and urgency multipliers
+
+Need is distinct from role preference.
+
+- Baseline need multiplier: **1.0**.
+- Fully actionable shortage for a concrete strategic expenditure may raise it toward
+  **2.0**.
+- The multiplier falls as projected stock closes the deficit.
+- Projected stock includes current stock, owned-mine production up to arrival/decision time,
+  and already committed or planned expenditures.
+- Only the useful quantity of a pickup receives the scarcity premium; surplus quantity
+  remains at its ordinary value.
+
+For a resource pickup, the intended combination is:
+
+`base resource value × role multiplier × need multiplier`
+
+Thus a base value of 100 with role 1.2 and fully relevant need 2.0 has a pre-risk value
+of 240. Existing partial-useful-quantity behavior must remain: a large pickup that only
+partly closes a shortage must not receive the full premium on all units.
+
+Avoid applying the same need multiplier twice. If a category scorer already returns a
+scarcity-adjusted value, the final utility layer must know that and only apply the role
+multiplier.
+
+## Kingdom development and strategic support
+
+Building and recruitment are parallel kingdom actions, not hero tasks. They can proceed
+while every hero is away on an expedition.
+
+They are nevertheless guided by the Global Strategic Planner. A strategic goal can create
+supporting development intentions, for example:
+
+- **Defend a threatened town:** prioritize relevant defensive construction, recruit units,
+  reinforce the garrison, and assign a hero only when the threat is credible.
+- **Recapture a lost town:** prioritize useful creature dwellings and prerequisite unlocks,
+  recruit an expedition force, preserve a safe home defense, and prepare the recapture.
+- **Expand aggressively:** maintain enough military production and recruitment to support
+  offensive operations without starving essential economy.
+- **Develop economically:** prioritize income and resource infrastructure while maintaining
+  a minimum credible defense.
+
+A supporting action is not mandatory merely because a goal exists. It must be legal,
+affordable, useful, and competitive with other kingdom needs.
+
+## Shared budget and opportunity cost
+
+All towns and heroes spend from the same player resource pool. The resource manager must
+coordinate:
+
+- next useful construction and upgrade costs;
+- recruitment costs and available dwelling stock;
+- defensive reserves justified by current threat;
+- already committed spending;
+- projected resource production and pickup opportunities.
+
+Do not reserve resources for every hypothetical plan. Re-evaluate reservations as goals,
+threats, building availability, and recruitment opportunities change. Preserve existing
+legality/affordability checks in town actions as the final authority.
+
+## Final utility
+
+The conceptual comparison is:
+
+`positive category value × role multiplier × need multiplier × success probability`
+`− expected army/hero losses − travel/time cost − opportunity cost − switching cost`
+
+Not every action uses every factor. Kingdom actions generally have no hero travel cost;
+hero actions do. Expected rewards, recurring income, construction value, recruitment value,
+and future combat benefits must not be double-counted.
+
+Strategic commitment remains a bounded switching cost, not a prohibition on changing plans.
+Immediate, confirmed force-majeure threats can override it; speculative threats cannot.
+
+## Implementation sequence
+
+1. Add category definitions and role-to-category weighting as a pure, deterministic layer.
+2. Connect role weighting to hero objective scoring without changing risk or travel penalties.
+3. Extract resource need into an explicit, testable component while preserving partial pickup
+   usefulness and the existing maximum 2x need premium.
+4. Introduce a kingdom-development evaluator for construction and recruitment, driven by
+   global strategic goals rather than hard-coded always-build/always-recruit behavior.
+5. Add a shared resource budget/commitment model that coordinates hero opportunities and
+   town spending without blocking independent parallel execution.
+6. Add scenario tests for one hero with combined roles, multiple specialized heroes,
+   expedition plus concurrent building/recruitment, threatened town defense, town recovery,
+   and competition for scarce resources.
+
+## Non-regression requirements
+
+- Do not make heroes passive or force them to return to town for ordinary recruitment.
+- Do not let speculative threats cancel a committed expedition.
+- Do not make role specialization an exclusive action filter.
+- Do not let construction wait for hero arrival.
+- Do not let construction/recruitment ignore the kingdom's strategic priorities.
+- Do not double-count resource scarcity, recurring income, building unlocks, recruitment,
+  or future combat rewards.
+- Preserve multi-hero compatibility, save/load compatibility, deterministic behavior,
+  and the existing seven-day last-castle rule exclusion.

@@ -1,4 +1,5 @@
 // @ts-check
+import { CREATURES } from '../data/creatures.js';
 /**
  * Strategic utility model.
  *
@@ -64,11 +65,32 @@ export function getStrategicTownLossPenalty(remainingOwnedCastles) {
 }
 
 /**
+ * Value of the hero plus the army that is lost with that hero in a hero-vs-hero
+ * defeat. Army strength uses the same creature-stat basis as AI hero ranking.
+ * Weak armies stay near 500-800; a developed force approaches/exceeds 1500.
+ * @param {any} hero
+ */
+export function getHeroLossPenalty(hero) {
+  const armyStrength = (hero?.army ?? []).reduce((sum, stack) => {
+    const creature = stack && CREATURES[stack.creatureId];
+    if (!creature || !Number.isFinite(stack.count) || stack.count <= 0) return sum;
+    return sum + stack.count * (
+      creature.attack + creature.defense + creature.minDmg + creature.maxDmg
+    );
+  }, 0);
+  const level = Math.max(0, finite(hero?.level));
+  const armyValue = 500 + 1500 * armyStrength / (armyStrength + 2500);
+  const experienceValue = Math.min(300, level * 15);
+  return Math.round(armyValue + experienceValue);
+}
+
+/**
  * Evaluate an ordered plan using expected one-off rewards, income, time,
  * combat losses and failure risk. No reward is treated as guaranteed unless
  * successProbability is 1.
  *
  * @param {{actions:any[],successProbability?:number,expectedArmyLossRatio?:number,
+ *   heroLossProbability?:number,heroLossPenalty?:number,
  *   travelDays?:number, dailyIncome?:number,incomeDays?:number,opportunityCost?:number,
  *   failurePenalty?:number}} plan
  */
@@ -82,8 +104,10 @@ export function evaluateStrategicPlan(plan) {
   const travelCost = Math.max(0, finite(plan.travelDays)) * Math.max(0, finite(plan.timeCostPerDay, 50));
   const opportunityCost = Math.max(0, finite(plan.opportunityCost));
   const failurePenalty = Math.max(0, finite(plan.failurePenalty));
+  const heroLossCost = clamp(finite(plan.heroLossProbability), 0, 1)
+    * Math.max(0, finite(plan.heroLossPenalty));
   const expectedValue = probability * (oneOffReward + income)
-    - armyLossCost - travelCost - opportunityCost
+    - armyLossCost - heroLossCost - travelCost - opportunityCost
     - (1 - probability) * failurePenalty;
   return {
     score: Math.round(expectedValue * 100) / 100,
@@ -91,6 +115,7 @@ export function evaluateStrategicPlan(plan) {
     oneOffReward,
     incomeValue: income,
     armyLossCost,
+    heroLossCost: Math.round(heroLossCost * 100) / 100,
     travelCost,
     opportunityCost,
     failureCost: Math.round((1 - probability) * failurePenalty * 100) / 100,

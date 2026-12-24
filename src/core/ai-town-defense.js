@@ -51,25 +51,24 @@ export function assessTownRecoverability({
   const blocked = getAdventureBlockers(state, hero);
   let taskEtaTurns = 0;
   let returnEtaTurns = 0;
+  let taskRouteAvailable = true;
   if (taskTarget && Number.isFinite(Number(taskTarget.x)) && Number.isFinite(Number(taskTarget.y))) {
     const outbound = findPath(state.map, { x: hero.x, y: hero.y }, taskTarget, blocked);
     const returning = findPath(state.map, taskTarget, town, blocked);
     if (!outbound || !returning) {
+      taskRouteAvailable = false;
       taskEtaTurns = Infinity;
       returnEtaTurns = Infinity;
     } else {
+      const actionTurns = Math.max(0, Math.floor(Number(taskActionTurns) || 0));
       const roundTripCost = outbound.total + returning.total;
-      const totalTurns = movementDaysForRouteCost(hero, roundTripCost)
-        + Math.max(0, Math.floor(Number(taskActionTurns) || 0));
-      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total)
-        + Math.max(0, Math.floor(Number(taskActionTurns) || 0));
-      returnEtaTurns = totalTurns;
+      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total) + actionTurns;
+      returnEtaTurns = movementDaysForRouteCost(hero, roundTripCost) + actionTurns;
     }
   } else {
-    const homePath = findPath(state.map, { x: hero.x, y: hero.y }, town, blocked);
-    returnEtaTurns = homePath
-      ? movementDaysForRouteCost(hero, homePath.total)
-      : Infinity;
+    taskRouteAvailable = false;
+    taskEtaTurns = Infinity;
+    returnEtaTurns = Infinity;
   }
 
   if (!taskTarget) {
@@ -91,12 +90,37 @@ export function assessTownRecoverability({
   const firstThreat = imminent[0];
   const returnsBeforeAttack = returnEtaTurns <= firstThreat.arrivalTurns;
   const enemy = (state.heroes ?? []).find(entry => String(entry.id) === firstThreat.heroId);
+  if (!taskRouteAvailable) {
+    return {
+      decision: 'hold_defense',
+      reason: 'task_route_blocked',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyArrivalTurns: firstThreat.arrivalTurns,
+      enemyOccupationTurns: Infinity,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: false
+    };
+  }
+
+  // If several enemy heroes can reach the town before our return, the retake
+  // estimate must face all of them in encounter order, not only the first.
+  const retakeStages = threat.threats
+    .filter(item => item.arrivalTurns <= returnEtaTurns)
+    .map(item => {
+      const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
+      return attacker ? { army: attacker.army, options: {
+        defenderAttack: attacker.attack ?? 0,
+        defenderDefense: attacker.defense ?? 0
+      } } : null;
+    })
+    .filter(Boolean);
   let retakeWinRate = null;
-  if (enemy && armyAlive(hero?.army)) {
-    const retakeRisk = estimateAiCombatRisk(hero.army, [{ army: enemy.army, options: {
-      defenderAttack: enemy.attack ?? 0,
-      defenderDefense: enemy.defense ?? 0
-    } }], {
+  if (retakeStages.length && armyAlive(hero?.army)) {
+    const retakeRisk = estimateAiCombatRisk(hero.army, retakeStages, {
       attackerAttack: hero.attack ?? 0,
       attackerDefense: hero.defense ?? 0,
       seed: stableSeed(state.day, playerId, town.id, hero.id + ':retake')

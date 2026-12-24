@@ -284,11 +284,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         sameDayOnly: true, homeTownId: stationedTown.id
       })
       : null;
+    // A dangerous town may still permit a same-turn mine capture when the
+    // hero can return before the opponent acts. Do not use this exception for
+    // ordinary resources: the existing recoverability gate remains in force.
     const garrisonThreat = stationedTown && stationedThreat
       && ['high', 'critical'].includes(stationedThreat.level)
       ? assessTownThreat(state, stationedTown, playerId, { excludeStationedHero: true })
       : null;
-    const forceStationedTownExcursion = Boolean(guaranteedTownExcursion)
+    const forceStationedTownExcursion = guaranteedTownExcursion?.resource?.type === 'mine'
       && Boolean(garrisonThreat?.threats.some(item => item.arrivalTurns <= 1
         && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE))
       && !forceConcentrationPlan.has(String(h.id));

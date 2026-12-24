@@ -22,7 +22,7 @@ export function setTownExcursionReturn(state, heroId, value) {
   store[key] = {
     townId: String(value.townId),
     resourceId: String(value.resourceId),
-    resourceType: value.resourceType === 'mine' ? 'mine' : 'resource',
+    ...(value.resourceType === 'mine' ? { resourceType: 'mine' } : {}),
     createdDay: Number.isInteger(value.createdDay) ? value.createdDay : 1
   };
   return true;

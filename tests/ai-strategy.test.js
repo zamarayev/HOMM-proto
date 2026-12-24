@@ -101,3 +101,18 @@ test('empty towns receive no extra score over otherwise identical guarded towns'
   });
   assert.equal(emptyScore, guardedScore);
 });
+
+
+test('live objective scoring discounts uncertain combat rewards through expected value', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const town = createTown({ id: 'target-town', owner: 0, name: 'Target', faction: 'castle', x: 4, y: 2 });
+  const certain = scoreStrategicObjective({
+    state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0
+  });
+  const uncertain = scoreStrategicObjective({
+    state, candidate: { ...town, objectiveType: 'town' }, playerId: 1, pathCost: 0,
+    combatRisk: { winRate: 60, averageLossRatio: 0 }
+  });
+  assert.ok(uncertain < certain);
+  assert.ok(Math.abs(uncertain - certain * 0.6 - 12) < 0.001);
+});

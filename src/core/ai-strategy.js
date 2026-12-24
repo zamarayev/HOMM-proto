@@ -98,10 +98,13 @@ export function scoreStrategicObjective({
       value += 15 + Math.min(6, dwellingCount * 1.5);
     }
   } else if (candidate.objectiveType === 'hero') {
-    // Hero victory has a 1000-point strategic reward, but its objective
-    // selection baseline remains deliberately bounded. Otherwise even a
-    // distant weak human hero eclipses nearby resources and neutral blockers.
-    value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
+    // Keep independent heroes at 800 and enemy heroes at 1000 while
+    // mapping both onto the bounded objective-selection scale.
+    const independent = candidate.isIndependent === true || candidate.owner === null;
+    const reward = independent
+      ? AI_COMBAT_BASE_REWARDS.independentHero
+      : AI_COMBAT_BASE_REWARDS.enemyHero;
+    value = reward / 125 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
     value = 24;
   }

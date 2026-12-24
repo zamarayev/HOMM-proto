@@ -1656,7 +1656,7 @@ test('a critical threat in one town outranks routine income construction in anot
 });
 
 
-test('AI completes a guaranteed same-day resource round trip despite a High or Critical home-town threat', () => {
+test('AI does not let a guaranteed same-day resource pickup override an unrecoverable town threat', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const enemy = state.heroes.find(entry => entry.id === 'human-hero');
@@ -1706,16 +1706,53 @@ test('AI completes a guaranteed same-day resource round trip despite a High or C
   assert.ok(guaranteed);
   assert.equal(guaranteed.twoDay, false);
 
-  runAiTurn(state, 1);
+  const result = runAiTurn(state, 1);
 
   assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
-    'the hero must return to the same town before the turn ends');
-  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
-    'the resource must be collected during the guaranteed round trip');
-  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined,
-    'a same-day excursion must not create an overnight return record');
+    'an unrecoverable threat must keep the hero in town');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
+    'a same-day resource route must not bypass the town-defense decision');
+  assert.equal(result.moved, 0);
+  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
   const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
     task.targetId === 'preserved-primary-mine' && task.status === 'active');
-  assert.ok(primaryTask,
-    'the primary strategic objective must remain active through the temporary excursion');
+  assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');
+});
+
+test('AI follows a valuable committed mine instead of forcing a same-day resource detour', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+  const resource = {
+    type: 'resource', id: 'optional-same-day-cache',
+    x: 1, y: 3, resource: 'gold', amount: 500
+  };
+  const mine = {
+    type: 'mine', id: 'valuable-committed-mine',
+    x: 6, y: 2, resource: 'ore', owner: null, dailyIncome: 1000
+  };
+  state.map.objects.push(resource, mine);
+  state.aiTaskSnapshots = {
+    '1': {
+      version: 1, nextId: 2,
+      tasks: [{
+        id: 'ai-task-1', type: 'objective', targetId: mine.id,
+        ownerPlayerId: 1, assignedHeroId: hero.id, status: 'active',
+        priority: 60, createdDay: 1, updatedDay: 1,
+        metadata: { objectiveType: 'mine' },
+        progress: { lastDistance: null, stalledTurns: 0 },
+        execution: { mode: 'direct' }
+      }]
+    }
+  };
+
+  runAiTurn(state, 1);
+
+  assert.equal(mine.owner, 1, 'the hero should advance to and capture its committed strategic mine');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
+    'the lower-value same-day pickup must remain available rather than replacing the strategic task');
+  const task = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === 'ai-task-1');
+  assert.equal(task?.status, 'completed');
 });

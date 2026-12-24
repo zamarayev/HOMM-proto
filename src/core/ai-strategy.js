@@ -92,7 +92,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = 12;
+    value = 20;
   }
 
   let combatPenalty = 0;
@@ -123,7 +123,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
             : candidate.objectiveType === 'monster' || candidate.type === 'monster'
               ? { type: 'capture_object' }
               : null;
-  const expectedValueFactor = action
+  const expectedValueFactor = action && ['town', 'recapture_town'].includes(candidate.objectiveType)
     ? (() => {
       const reward = getStrategicActionReward(action);
       if (reward <= 0) return 1;

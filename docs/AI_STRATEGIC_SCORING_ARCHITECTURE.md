@@ -213,3 +213,9 @@ strategic planner or erase a still-valid task.
   or future combat rewards.
 - Preserve multi-hero compatibility, save/load compatibility, deterministic behavior,
   and the existing seven-day last-castle rule exclusion.
+
+
+## Guaranteed same-day town resource excursions
+- A hero stationed in an owned town may always complete a resource pickup when the outbound and return paths to that exact same town fit within the hero's current movement points.
+- This guaranteed same-day round trip overrides even High/Critical defense interruption at the home town. It does not authorize an overnight excursion; two-day excursions continue to require the existing garrison/threat checks.
+- The temporary pickup route is an execution overlay: the hero returns to the same town during the turn and retains the pre-existing strategic task/target.

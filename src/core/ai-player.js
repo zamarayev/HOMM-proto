@@ -29,12 +29,6 @@ export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 export const AI_TOWN_ASSAULT_MIN_WIN_RATE = 60;
 export const AI_TOWN_ASSAULT_MAX_LOSS_RATIO = 0.55;
 
-function isTownAssaultViable(combatRisk) {
-  return Boolean(combatRisk
-    && combatRisk.winRate >= AI_TOWN_ASSAULT_MIN_WIN_RATE
-    && combatRisk.averageLossRatio <= AI_TOWN_ASSAULT_MAX_LOSS_RATIO);
-}
-
 function getObjectiveCommitments(state) {
   if (!state || typeof state !== 'object') return null;
   if (!state.aiObjectiveCommitments || typeof state.aiObjectiveCommitments !== 'object'

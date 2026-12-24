@@ -24,4 +24,16 @@ test('role weighting favors aligned categories without forbidding off-role actio
 
 test('combined roles activate multiple directions but do not stack the same category', () => {
   const roles = new Set(['main_attacker', 'explorer', 'defender']);
-  assert.equal(getHeroRoleCategoryMultiplier(roles, ¶»§q«^
+  assert.equal(getHeroRoleCategoryMultiplier(roles, 'combat'), 1.2);
+  assert.equal(getHeroRoleCategoryMultiplier(roles, 'economy'), 1.2);
+  assert.equal(getHeroRoleCategoryMultiplier(roles, 'defense'), 1.2);
+  assert.equal(getHeroRoleCategoryMultiplier(roles, 'development'), 1);
+});
+
+test('resource need multiplier moves from 1 toward 2 as projected deficit grows', () => {
+  assert.equal(getStrategicNeedMultiplier(100, 100), 1);
+  assert.equal(getStrategicNeedMultiplier(100, 50), 1.5);
+  assert.equal(getStrategicNeedMultiplier(100, 0), 2);
+  assert.equal(getStrategicNeedMultiplier(100, 150), 1);
+  assert.equal(getStrategicNeedMultiplier(0, 0), 1);
+});

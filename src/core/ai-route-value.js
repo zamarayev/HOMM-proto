@@ -174,13 +174,14 @@ export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
  * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
-export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false }) {
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
 
   const homes = (state.towns ?? [])
-    .filter(town => town.owner === playerId)
+    .filter(town => town.owner === playerId
+      && (homeTownId == null || String(town.id) === String(homeTownId)))
     .map(town => ({ town, homePath: findPath(state.map, { x: hero.x, y: hero.y }, town, blocked) }))
     .filter(entry => entry.homePath && entry.homePath.total <= AI_TOWN_EXCURSION_MAX_HOME_DISTANCE)
     .sort((a, b) => a.homePath.total - b.homePath.total || String(a.town.id).localeCompare(String(b.town.id)));

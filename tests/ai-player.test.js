@@ -1474,3 +1474,65 @@ test('kingdom development prioritizes fortification for a confirmed immediate to
   assert.equal(town.buildings.fort, true);
   assert.equal(aiHero.x, 7, 'kingdom construction must not require the expeditionary hero to return');
 });
+
+
+test('resumed strategic task remains primary after a temporary economic detour', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.map.objects.push(
+    { type: 'mine', id: 'primary-mine', x: 5, y: 2, resource: 'ore', owner: null, dailyIncome: 1 },
+    { type: 'resource', id: 'valuable-pickup', x: 3, y: 2, resource: 'gold', amount: 5000 }
+  );
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'resource:valuable-pickup', startedDay: 1, initialDistance: 10,
+      lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 10, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(
+    state, hero, 1, new Set(), null,
+    {
+      type: 'objective', targetId: 'primary-mine', createdDay: 1,
+      metadata: { objectiveType: 'mine', initialDistance: 20 },
+      progress: { lastDistance: null, stalledTurns: 0 }
+    }
+  );
+
+  assert.equal(selected?.id, 'primary-mine');
+});
+
+test('a committed combat target that becomes unviable is paused while another objective is selected', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const town = state.towns[0];
+  hero.x = 1;
+  hero.y = 3;
+  town.owner = 0;
+  town.garrison = Array(7).fill(null);
+  town.garrison[0] = createCreatureStack('spearman', 10000, CREATURES.spearman.hp);
+  state.map.objects.push({
+    type: 'resource', id: 'safe-alternative', x: 3, y: 2,
+    resource: 'gold', amount: 500
+  });
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'town:ai-town', startedDay: 1, initialDistance: 20,
+      lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 20, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(
+    state, hero, 1, new Set(), null,
+    {
+      type: 'objective', targetId: 'ai-town', createdDay: 1,
+      metadata: { objectiveType: 'town', initialDistance: 20 },
+      progress: { lastDistance: null, stalledTurns: 0 }
+    }
+  );
+
+  assert.equal(selected?.id, 'safe-alternative');
+  assert.equal(selected?.taskInterruptionReason, 'combat_unviable');
+});

@@ -368,7 +368,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           heroId: h.id,
           taskType: target.objectiveType === 'recapture_town' ? 'recapture_town' : 'objective',
           targetId: target.id,
-          metadata: { objectiveType: target.objectiveType }
+          metadata: { objectiveType: target.objectiveType, initialDistance: Number.isFinite(target.distance) ? target.distance : null }
         });
       }
     }
@@ -984,9 +984,9 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const storedCommittedKey = typeof commitment === 'string' ? commitment : commitment?.key ?? null;
   const activeTaskType = activeTask?.metadata?.objectiveType
     ?? (activeTask?.type === 'capture_town' ? 'recapture_town' : null);
-  const committedKey = activeTaskType && activeTask?.targetId != null
-    ? activeTaskType + ':' + String(activeTask.targetId)
-    : storedCommittedKey;
+  const activeTaskKey = activeTaskType && activeTask?.targetId != null
+    ? activeTaskType + ':' + String(activeTask.targetId) : null;
+  const committedKey = activeTaskKey ?? storedCommittedKey;
   let committed = null;
   let best = null;
 
@@ -1048,9 +1048,23 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   // Preserve a useful route while its remaining path cost is decreasing. Repeated days
   // without route progress gradually lower hysteresis so stale targets
   // cannot hold a hero indefinitely.
+  const effectiveCommitment = activeTaskKey && activeTaskKey !== storedCommittedKey
+    ? {
+      key: activeTaskKey,
+      startedDay: Number(activeTask?.createdDay) || Number(state.day ?? 1),
+      initialDistance: Number.isFinite(Number(activeTask?.metadata?.initialDistance))
+        ? Number(activeTask.metadata.initialDistance) : committed?.distance,
+      lastDay: Number(state.day ?? 1) - 1,
+      lastX: hero.x,
+      lastY: hero.y,
+      lastDistance: Number.isFinite(Number(activeTask?.progress?.lastDistance))
+        ? Number(activeTask.progress.lastDistance) : committed?.distance,
+      stalledTurns: Number(activeTask?.progress?.stalledTurns) || 0
+    }
+    : commitment;
   const replanning = committed
     ? evaluateObjectiveReplanning({
-      commitment, hero, day: state.day ?? 1, currentDistance: committed.distance,
+      commitment: effectiveCommitment, hero, day: state.day ?? 1, currentDistance: committed.distance,
       bestScore: best.score, committedScore: committed.score,
       switchMargin: AI_OBJECTIVE_SWITCH_MARGIN
     })
@@ -1069,7 +1083,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     const switched = !committed || selected.commitmentKey !== committed.commitmentKey;
     commitments?.set(heroKey, {
       key: selected.commitmentKey,
-      startedDay: switched ? Number(state.day ?? 1) : commitment?.startedDay ?? Number(state.day ?? 1),
+      startedDay: switched ? Number(state.day ?? 1) : effectiveCommitment?.startedDay ?? Number(state.day ?? 1),
       initialDistance: switched
         ? selected.distance
         : Number.isFinite(Number(commitment?.initialDistance))

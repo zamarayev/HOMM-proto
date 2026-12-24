@@ -137,6 +137,25 @@ and future combat benefits must not be double-counted.
 Strategic commitment remains a bounded switching cost, not a prohibition on changing plans.
 Immediate, confirmed force-majeure threats can override it; speculative threats cannot.
 
+## Tactical interruption arbitration
+
+The tactical evaluator may interrupt execution, but it must not silently replace the
+strategic planner or erase a still-valid task.
+
+- A confirmed High/Critical town-defense opportunity is compared against the active
+  task's progress-sensitive switching cost. Watch-level threats do not interrupt.
+- Initial switching cost is 15 utility points plus 20 points scaled by progress toward
+  the committed objective. Defense benefit is weighted by urgency (High ×1.5,
+  Critical ×3). Pause only when adjusted defensive benefit exceeds that cost.
+- A route that becomes unreachable or a committed combat target that falls below the
+  allowed risk threshold pauses the task instead of cancelling it. The hero may pursue
+  another reachable objective; the paused task and its reservation remain available
+  for resumption.
+- When a paused task resumes, its target identity takes precedence over a stale
+  objective-commitment record left by the temporary task.
+- Completed or genuinely unavailable targets are reconciled as terminal tasks. A
+  speculative threat or ordinary change in opportunity value is not force majeure.
+
 ## Implementation sequence
 
 1. [x] Add category definitions and role-to-category weighting as a pure, deterministic layer.
@@ -149,7 +168,10 @@ Immediate, confirmed force-majeure threats can override it; speculative threats 
    reserve; keep threat-specific garrison recruitment tied to simulated defensive gain.
 6. [x] Replace the build-before-recruit ordering with a shared action allocator that compares
    construction, hero recruitment, and ordinary garrison recruitment across the kingdom.
-7. [ ] Add broader scenario tests for multiple specialized heroes, multi-town budget competition,
+7. [x] Add progress-sensitive tactical interruption arbitration. Route blockage and newly
+   unviable combat pause a valid task; confirmed defense can override commitment when its
+   quantified benefit exceeds the switching cost.
+8. [ ] Add broader scenario tests for multiple specialized heroes, multi-town budget competition,
    simultaneous threat and recovery goals, and multi-day development sequences.
 
 ## Current implementation notes
@@ -166,6 +188,9 @@ Immediate, confirmed force-majeure threats can override it; speculative threats 
   adjustments for recovery or confirmed threats; future unit strength is not counted a second time.
 - Ordinary recruitment retains a 20% resource buffer. Threat-specific defensive recruitment remains
   a separate combat-simulation decision and keeps its stronger next-building reserve.
+- `ai-task-arbitration.js` compares confirmed defense benefit against task progress and switching
+  cost. Route blockage and changed combat viability pause a still-valid task; target completion
+  and genuine unavailability remain terminal reconciliation outcomes.
 - The allocator is turn-local. Multi-day resource forecasting, recurring-income lookahead, and
   longer development sequences remain separate follow-up work.
 

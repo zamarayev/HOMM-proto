@@ -278,7 +278,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : null;
     const mustCompleteGuaranteedExcursion = Boolean(
       guaranteedTownExcursion
-      && ['high', 'critical'].includes(stationedThreat?.level)
+      && stationedThreat
+      && stationedThreat.level !== 'safe'
     );
     // A threat label alone must not cancel a strategic expedition. Estimate
     // the complete task route, return timing, and the hero's ability to retake
@@ -316,7 +317,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : 0;
     const townRecoverability = stationedTown
       && stationedThreat
-      && ['high', 'critical'].includes(stationedThreat.level)
+      && stationedThreat.level !== 'safe'
       ? assessTownRecoverability({
         state, town: stationedTown, hero: h, playerId,
         taskTarget: strategicTaskTarget, taskActionTurns,
@@ -324,7 +325,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       })
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
-    if (stationedThreat && ['high', 'critical'].includes(stationedThreat.level)
+    if (stationedThreat && stationedThreat.level !== 'safe'
       && !mustCompleteGuaranteedExcursion && !expeditionRecoverable) continue;
 
     let defenseAssignment = mustCompleteGuaranteedExcursion ? null : chooseTownDefenseAssignment(

@@ -20,7 +20,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
-import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates } from './ai-kingdom-development.js';
+import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -127,7 +127,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const shouldRecruitGarrison = recoveringLostTown
       || (!stationedHero && heroOnStrategicExpedition);
     const garrisonRecruitment = !recruited && shouldRecruitGarrison
-      ? recruitTownGarrison(town, player)
+      ? recruitTownGarrison(town, player, developmentContext)
       : null;
     const purchase = recruited ?? garrisonRecruitment;
     if (purchase) {
@@ -144,7 +144,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     heroRecruitmentAttemptedTownIds.add(town.id);
     heroRecruitmentAttemptedHeroIds.add(String(h.id));
     const before = summary.recruited.length;
-    recruitAtTown(town, h, player, summary);
+    recruitAtTown(town, h, player, summary, developmentContext);
     if (summary.recruited.length > before) recruitedTownIds.add(town.id);
   }
 
@@ -552,7 +552,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           }
         } else {
           heroRecruitmentAttemptedHeroIds.add(String(h.id));
-          recruitAtTown(reachedOwnTown, h, player, summary);
+          recruitAtTown(reachedOwnTown, h, player, summary, developmentContext);
         }
       }
       if (h.movementPoints <= 0) break;
@@ -667,14 +667,29 @@ function countLosses(before, after) {
   return losses;
 }
 
-function recruitAtTown(town, hero, player, summary) {
+function recruitAtTown(town, hero, player, summary, developmentContext = null) {
+  const threatLevel = developmentContext?.threats?.[String(town.id)] ?? 'safe';
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, threatLevel);
   const available = Object.keys(town.dwellings ?? {})
     .filter(id => (town.dwellings[id] ?? 0) > 0 && CREATURES[id]
       && (town.faction !== 'duskhold' || CREATURES[id].faction === 'duskhold'))
-    .sort((a, b) => creatureStrength(b) - creatureStrength(a) || a.localeCompare(b));
-  for (const creatureId of available) {
-    const count = maxRecruitCount(town, player.resources, creatureId);
-    if (count <= 0) continue;
+    .map(creatureId => {
+      const count = maxRecruitCount(town, budget, creatureId);
+      return {
+        creatureId,
+        count,
+        score: scoreKingdomRecruitment({
+          creature: CREATURES[creatureId], count, context: developmentContext,
+          townId: town.id, destination: 'hero'
+        })
+      };
+    })
+    .filter(candidate => candidate.count > 0)
+    .sort((a, b) => b.score - a.score
+      || creatureStrength(b.creatureId) - creatureStrength(a.creatureId)
+      || a.creatureId.localeCompare(b.creatureId));
+  for (const candidate of available) {
+    const { creatureId, count } = candidate;
     const result = recruitCreature(town, hero, player, creatureId, count);
     if (result.ok) {
       // AI recruits into the town garrison like a human player, then transfers the stack to its stationed hero.
@@ -792,12 +807,11 @@ function recruitTownGarrison(town, player) {
     const creature = CREATURES[creatureId];
     const count = maxRecruitCount(town, budget, creatureId);
     if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
-    const power = count * (creature.attack + creature.defense + creature.minDmg + creature.maxDmg + creature.speed);
-    const cost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {
-      const weight = resource === 'gold' ? 1 : resource === 'wood' || resource === 'ore' ? 250 : 500;
-      return sum + weight * amount * count;
-    }, 0);
-    const candidate = { creatureId, count, efficiency: power / Math.max(1, cost) };
+    const score = scoreKingdomRecruitment({
+      creature, count, context: developmentContext,
+      townId: town.id, destination: 'garrison'
+    });
+    const candidate = { creatureId, count, efficiency: score };
     if (!best || candidate.efficiency > best.efficiency
       || (candidate.efficiency === best.efficiency && creatureId.localeCompare(best.creatureId) < 0)) best = candidate;
   }

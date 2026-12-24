@@ -295,6 +295,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         || townExcursion.score > objectiveScore)
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
+    if (Number(state.day ?? 1) >= 2) console.log('AI_EXCURSION_DEBUG_SELECT', {
+      heroId: h.id, target: { id: target.id, type: target.objectiveType },
+      townExcursion: townExcursion ? { resourceId: townExcursion.resource.id, twoDay: townExcursion.twoDay, score: townExcursion.score } : null,
+      pathIsExcursion: Boolean(townExcursion && path === townExcursion.path),
+      pathTiles: path?.tiles?.length, directPathTiles: directPath?.tiles?.length
+    });
     if (townExcursion?.twoDay && path === townExcursion.path) {
       getTownExcursionReturns(state).set(String(h.id), {
         townId: String(townExcursion.town.id),

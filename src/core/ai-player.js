@@ -102,6 +102,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = townThreats[String(town.id)];
     const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
+    const hasNearThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 2);
     const defensivePurchases = hasImmediateThreat
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
       : [];
@@ -116,8 +117,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       && persistedTasks.some(task => String(task.assignedHeroId) === String(hero.id)
         && task.status === 'active'
         && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
+    // A stationed hero must not become the only defence indefinitely. When
+    // a Watch threat can reach the town within two turns, build a real garrison
+    // alongside the hero's army so the recoverability check can release the hero.
     const shouldRecruitGarrison = recoveringLostTown
-      || (!stationedHero && heroOnStrategicExpedition);
+      || (!stationedHero && heroOnStrategicExpedition)
+      || (stationedHero && hasNearThreat);
     if (!defensivePurchase && shouldRecruitGarrison) {
       recruitmentPlans.push({
         key: 'garrison:' + String(town.id), town, hero: null, destination: 'garrison'

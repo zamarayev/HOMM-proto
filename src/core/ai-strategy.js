@@ -61,7 +61,10 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   let value = 0;
 
   if (candidate.objectiveType === 'resource' || candidate.type === 'resource') {
-    value = getResourcePickupValue({ state, playerId, candidate });
+    value = getResourcePickupValue({
+      state, playerId, candidate,
+      etaDays: Math.max(0, Number(pathCost) || 0) / 1500
+    }) / 10; // Keep resource urgency comparable to the existing objective-score scale.
   } else if (candidate.objectiveType === 'mine' || candidate.type === 'mine') {
     const resource = candidate.resource;
     const deficit = demand[resource] ?? 0;

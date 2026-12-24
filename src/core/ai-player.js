@@ -299,12 +299,28 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       ?? strategicTaskTarget?.type;
     const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
       || strategicTask?.type === 'capture_town' ? 1 : 0;
+    const taskPath = strategicTaskTarget
+      ? findPath(state.map, { x: h.x, y: h.y }, strategicTaskTarget, getAdventureBlockers(state, h))
+      : null;
+    const strategicTaskValue = strategicTaskTarget && taskPath
+      ? scoreStrategicObjective({
+        state, candidate: strategicTaskTarget, playerId, pathCost: taskPath.total
+      })
+      : 0;
+    const commitment = state.aiObjectiveCommitments?.[String(h.id)];
+    const initialDistance = Number(commitment?.initialDistance);
+    const currentDistance = Number(commitment?.lastDistance);
+    const taskProgressRatio = Number.isFinite(initialDistance) && initialDistance > 0
+      && Number.isFinite(currentDistance)
+      ? Math.max(0, Math.min(1, (initialDistance - currentDistance) / initialDistance))
+      : 0;
     const townRecoverability = stationedTown
       && stationedThreat
       && ['high', 'critical'].includes(stationedThreat.level)
       ? assessTownRecoverability({
         state, town: stationedTown, hero: h, playerId,
-        taskTarget: strategicTaskTarget, taskActionTurns
+        taskTarget: strategicTaskTarget, taskActionTurns,
+        strategicTaskValue, taskProgressRatio
       })
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';

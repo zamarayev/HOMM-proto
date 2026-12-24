@@ -117,3 +117,23 @@ test('live objective scoring discounts uncertain combat rewards through expected
   assert.ok(uncertain < certain);
   assert.ok(Math.abs(uncertain - certain * 0.6) < 0.001, 'expected reward should scale smoothly with win probability; army losses are separate');
 });
+
+test('hero target value accounts for the expected loss of the attacking hero and army', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const candidate = { id: 'enemy-target', owner: 0, objectiveType: 'hero' };
+  const weakHero = createHero({ id: 'weak-ai', owner: 1, name: 'Weak AI' });
+  weakHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
+  const strongHero = createHero({ id: 'strong-ai', owner: 1, name: 'Strong AI', level: 10 });
+  strongHero.army[0] = createCreatureStack('spearman', 300, CREATURES.spearman.hp);
+  const combatRisk = { winRate: 60, averageLossRatio: 0, averageWinLossRatio: 0 };
+
+  const weakScore = scoreStrategicObjective({
+    state, candidate, playerId: 1, pathCost: 0, combatRisk, attackingHero: weakHero
+  });
+  const strongScore = scoreStrategicObjective({
+    state, candidate, playerId: 1, pathCost: 0, combatRisk, attackingHero: strongHero
+  });
+
+  assert.ok(weakScore < 4.8, 'even a weak hero has a meaningful replacement cost');
+  assert.ok(strongScore < weakScore, 'risking a developed hero and army must be less attractive');
+});

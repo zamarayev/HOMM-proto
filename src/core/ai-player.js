@@ -508,8 +508,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
       : townExcursion && (forceStationedTownExcursion
-        || (target.objectiveType === 'mine' && String(townExcursion.resource.id) === String(target.id))
-        || townExcursion.score > objectiveScore)
+        || (String(townExcursion.resource.id) !== String(target.id)
+          && townExcursion.score > objectiveScore))
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {

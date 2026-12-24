@@ -63,6 +63,19 @@ test('kingdom building categories separate income, military production and forti
   assert.equal(getKingdomBuildingCategory(buildings.marketplace), 'development');
 });
 
+test('high threats move fortification ahead of routine income', () => {
+  const town = { id: 'capital', buildings: {} };
+  const context = createKingdomDevelopmentContext({
+    townThreats: { capital: { level: 'high' } }, ownTownCount: 1, ownHeroCount: 1
+  });
+  const ranked = rankKingdomBuildingCandidates({
+    towns: [town],
+    prioritiesByTown: { capital: ['town_hall', 'marketplace', 'fort', 'dwelling_archer'] },
+    buildings, context
+  });
+  assert.equal(ranked[0].buildingId, 'fort');
+});
+
 test('critical threats move fortification and military production ahead of income', () => {
   const town = { id: 'capital', buildings: {} };
   const context = createKingdomDevelopmentContext({

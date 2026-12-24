@@ -781,7 +781,9 @@ test('AI autonomously reinforces a critical town garrison without a stationed he
   town.builtToday = true;
   town.dwellings = { spearman: 10 };
   state.heroes = [];
-  const enemy = createHero({ id: 'near-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  // This opponent acts after the AI, so its remaining movement is available this round.
+  state.players.push({ id: 2, isAI: false, resources: createResourcePool({ gold: 100 }) });
+  const enemy = createHero({ id: 'near-enemy', owner: 2, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
@@ -848,7 +850,9 @@ test('Critical threat may release only the configured half of the strategic rese
   town.buildings = { village_hall: true, town_hall: true };
   town.dwellings = { spearman: 10 };
   state.heroes = [];
-  const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  // This opponent acts after the AI, so the threat is genuinely immediate.
+  state.players.push({ id: 2, isAI: false, resources: createResourcePool({ gold: 100 }) });
+  const enemy = createHero({ id: 'critical-enemy', owner: 2, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
@@ -1656,7 +1660,7 @@ test('a critical threat in one town outranks routine income construction in anot
 });
 
 
-test('AI does not let a guaranteed same-day resource pickup override an unrecoverable town threat', () => {
+test('AI completes a guaranteed same-day resource pickup even when a longer expedition is unrecoverable', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const enemy = state.heroes.find(entry => entry.id === 'human-hero');
@@ -1709,11 +1713,12 @@ test('AI does not let a guaranteed same-day resource pickup override an unrecove
   const result = runAiTurn(state, 1);
 
   assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
-    'an unrecoverable threat must keep the hero in town');
-  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
-    'a same-day resource route must not bypass the town-defense decision');
-  assert.equal(result.moved, 0);
-  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
+    'the guaranteed route must return the hero to town before the day ends');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+    'the hero should collect the nearby resource on the safe same-day excursion');
+  assert.ok(result.moved > 0, 'the hero should leave town and complete the round trip');
+  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined,
+    'a same-day excursion must not create a persisted overnight return');
   const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
     task.targetId === 'preserved-primary-mine' && task.status === 'active');
   assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');

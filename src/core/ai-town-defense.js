@@ -338,7 +338,19 @@ export function assessTownThreat(state, town, ownerId) {
     const movementPoints = Number.isFinite(enemy.movementPoints)
       ? Math.max(0, enemy.movementPoints)
       : 0;
-    const remainingCost = Math.max(0, path.total - movementPoints);
+    // During the AI's turn, opponents earlier in turn order have already
+    // acted. Their unused movement is not available again until the next day,
+    // so never classify them as a same-turn attacker just because they kept
+    // their full movement points.
+    const activePlayerIndex = Number.isInteger(state.currentPlayer)
+      && state.currentPlayer >= 0 && state.currentPlayer < (state.players ?? []).length
+      ? state.currentPlayer : -1;
+    const enemyPlayerIndex = (state.players ?? []).findIndex((player, index) =>
+      (player.id ?? index) === enemy.owner);
+    const enemyAlreadyActed = activePlayerIndex >= 0 && enemyPlayerIndex >= 0
+      && enemyPlayerIndex < activePlayerIndex;
+    const availableMovementPoints = enemyAlreadyActed ? 0 : movementPoints;
+    const remainingCost = Math.max(0, path.total - availableMovementPoints);
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
     const risk = defense.stages.length
       ? estimateAiCombatRisk(enemy.army, defense.stages, {

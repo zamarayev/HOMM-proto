@@ -29,7 +29,8 @@ function movementDaysForRouteCost(hero, totalCost) {
  * @param {{state:any,town:any,hero:any,playerId:number,taskTarget?:any,taskActionTurns?:number}} input
  */
 export function assessTownRecoverability({
-  state, town, hero, playerId, taskTarget = null, taskActionTurns = 0
+  state, town, hero, playerId, taskTarget = null, taskActionTurns = 0,
+  strategicTaskValue = 0, taskProgressRatio = 0
 }) {
   const threat = assessTownThreat(state, town, playerId);
   const imminent = threat.threats.filter(item => item.arrivalTurns <= 1);
@@ -127,8 +128,17 @@ export function assessTownRecoverability({
     });
     retakeWinRate = retakeRisk.winRate;
   }
+  // A highly valuable, already-progressed expedition can justify accepting
+  // a lower (but still meaningful) retake probability. Low-value detours need
+  // a stronger recovery margin before they can override an imminent defense.
+  const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
+  const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
+  const requiredRetakeWinRate = Math.max(30,
+    (normalizedTaskValue >= 30 ? 30 : normalizedTaskValue >= 20 ? 45 : 55)
+      - (normalizedProgress >= 0.75 ? 5 : 0)
+  );
   const canRetake = retakeWinRate != null
-    && retakeWinRate >= AI_TOWN_RECOVERY_MIN_WIN_RATE;
+    && retakeWinRate >= requiredRetakeWinRate;
 
   // Check whether the town's permanent garrison can hold without this hero.
   const garrisonRisk = enemy
@@ -160,6 +170,9 @@ export function assessTownRecoverability({
     enemyArrivalTurns: firstThreat.arrivalTurns,
     enemyOccupationTurns,
     retakeWinRate,
+    requiredRetakeWinRate,
+    strategicTaskValue: normalizedTaskValue,
+    taskProgressRatio: normalizedProgress,
     canRetake,
     garrisonAttackWinRate: garrisonRisk.winRate,
     canHoldWithoutHero

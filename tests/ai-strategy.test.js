@@ -63,6 +63,20 @@ test('remote enemy hero does not receive a town-threat bonus', () => {
   assert.equal(monsterScore, 24, 'neutral blockers must remain worth clearing before nearby pickups');
 });
 
+test('independent heroes retain a lower baseline reward than enemy heroes', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const independentScore = scoreStrategicObjective({
+    state, candidate: { id: 'independent', owner: null, objectiveType: 'hero' },
+    playerId: 1, pathCost: 0
+  });
+  const enemyScore = scoreStrategicObjective({
+    state, candidate: { id: 'enemy', owner: 0, objectiveType: 'hero' },
+    playerId: 1, pathCost: 0
+  });
+  assert.equal(independentScore, 6.4);
+  assert.equal(enemyScore, 8);
+});
+
 test('enemy hero threat bonus is deterministic and uses the strongest owned-town threat', () => {
   const state = threatFixture({ x: 3, y: 2 });
   state.towns.push(createTown({

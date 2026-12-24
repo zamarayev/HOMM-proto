@@ -1026,8 +1026,10 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
   return purchases;
 }
 
-function stableCombatSeed(day, playerId, heroId, targetId) {
-  const value = [day, playerId, heroId, targetId].join(':');
+function stableCombatSeed(playerId, heroId, targetId) {
+  // Combat viability must not change just because a new game day started.
+  // Otherwise a hero can alternate between approaching and abandoning the same town.
+  const value = [playerId, heroId, targetId].join(':');
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) {
     hash ^= value.charCodeAt(i);
@@ -1127,7 +1129,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       ? estimateAiCombatRisk(hero.army, combatStages, {
         attackerAttack: hero.attack ?? 0,
         attackerDefense: hero.defense ?? 0,
-        seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
+        seed: stableCombatSeed(playerId, hero.id, candidate.id)
       })
       : null;
     // Do not deliberately engage a combat target below the shared win-rate

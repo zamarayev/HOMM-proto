@@ -1187,6 +1187,35 @@ test('AI leaves town to pursue an objective when only a weak enemy is within one
 });
 
 
+test('AI town assault viability stays stable across game days when armies do not change', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 1;
+  hero.y = 2;
+  hero.army[0] = createCreatureStack('spearman', 8, CREATURES.spearman.hp);
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+
+  const guardedTown = createTown({
+    id: 'stable-human-town', owner: 0, name: 'Stable Human Town', x: 5, y: 2
+  });
+  guardedTown.garrison[0] = createCreatureStack('spearman', 8, CREATURES.spearman.hp);
+  state.towns.push(guardedTown);
+  state.map.objects.push({
+    type: 'resource', id: 'nearby-resource', x: 2, y: 2, resource: 'gold', amount: 500
+  });
+
+  const selectedTargets = [];
+  for (let day = 1; day <= 8; day++) {
+    state.day = day;
+    selectedTargets.push(chooseObjective(state, hero, 1)?.id ?? null);
+  }
+
+  assert.equal(new Set(selectedTargets).size, 1,
+    'unchanged armies must not cause the AI to alternate between a town assault and an economic target');
+});
+
 test('AI rejects a guarded town as an objective when its solo assault is not viable', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

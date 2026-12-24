@@ -114,7 +114,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
   const rewardValue = (intermediate, pathCost) => scoreStrategicObjective({
     state, candidate: intermediate, playerId, pathCost
-  });
+  }) + Math.max(0, pathCost) / ROAD_COST;
 
   // Preserve the original one-reward option as a candidate in the same ranking.
   let sequencePairsEvaluated = 0;

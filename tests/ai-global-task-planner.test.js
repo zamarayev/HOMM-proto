@@ -19,34 +19,15 @@ test('exclusive task targets are reserved across heroes', () => {
   assert.deepEqual([...plan.getReservedTargetIds('town_defense')], ['town-1']);
 });
 
-test('force concentration deliberately shares one objective among its participants', () => {
+test('failed replacement preserves the hero previous active task and reservation', () => {
   const plan = createAiGlobalTaskPlan(heroes);
   assert.equal(plan.claim({
-    heroId: 'a', taskType: 'force_concentration', targetId: 'enemy-town', groupId: 'assault-1'
+    heroId: 'a', taskType: 'objective', targetId: 'mine-1'
   }), true);
   assert.equal(plan.claim({
-    heroId: 'b', taskType: 'force_concentration', targetId: 'enemy-town', groupId: 'assault-1'
+    heroId: 'b', taskType: 'objective', targetId: 'mine-2'
   }), true);
-  assert.equal(plan.claim({
-    heroId: 'c', taskType: 'objective', targetId: 'enemy-town'
-  }), false);
-  assert.deepEqual([...plan.getReservedTargetIds('objective')], ['enemy-town']);
-  assert.equal(plan.getAssignments().length, 2);
-});
 
-test('a different concentration group cannot join an existing reservation', () => {
-  const plan = createAiGlobalTaskPlan(heroes);
   assert.equal(plan.claim({
-    heroId: 'a', taskType: 'force_concentration', targetId: 'enemy-town', groupId: 'assault-1'
-  }), true);
-  assert.equal(plan.claim({
-    heroId: 'b', taskType: 'force_concentration', targetId: 'enemy-town', groupId: 'assault-2'
-  }), false);
-});
-
-test('task priority metadata is deterministic and unknown heroes or task types are rejected', () => {
-  const plan = createAiGlobalTaskPlan(heroes);
-  assert.equal(AI_TASK_PRIORITIES.town_defense > AI_TASK_PRIORITIES.objective, true);
-  assert.equal(plan.claim({ heroId: 'missing', taskType: 'objective', targetId: 'mine-1' }), false);
-  assert.equal(plan.claim({ heroId: 'a', taskType: 'wander', targetId: 'tile-1' }), false);
-});
+    heroId: 'a', taskType: 'objective', targetId: 'mine-2', priority: 70
+  }), false);¶»§q«^

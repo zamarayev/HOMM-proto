@@ -1,91 +1,32 @@
 // @ts-check
-// Turn-local global task ledger shared by every hero in one AI turn.
-// It coordinates reservations without changing target scoring or execution order.
+// Compatibility facade: the global per-turn planner delegates task
+// lifecycle and reservations to the central AI task manager.
+import { createAiTaskManager } from './ai-task-manager.js';
+import { setAiTaskSnapshot } from './ai-task-persistence.js';
 
 const TASK_PRIORITIES = Object.freeze({
-  town_defense: 100,
-  mine_defense: 90,
-  force_concentration: 80,
-  objective: 60,
-  regroup: 40,
-  recruitment_fallback: 30,
-  town_defense_fallback: 20
+  town_defense: 100, force_concentration: 80, recapture_town: 90, objective: 60,
+  regroup: 40, recruitment_fallback: 30, town_defense_fallback: 20
 });
-
-const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration']);
+const OBJECTIVE_TASKS = new Set(['objective', 'force_concentration', 'recapture_town']);
+const DEFENSE_TASKS = new Set(['town_defense', 'town_defense_fallback']);
+const MANAGER_TYPES = Object.freeze({
+  town_defense: 'defend_town', force_concentration: 'concentrate_force',
+  recapture_town: 'capture_town', objective: 'objective', regroup: 'regroup',
+  recruitment_fallback: 'recruitment_fallback',
+  town_defense_fallback: 'town_defense_fallback'
+});
+const LEGACY_TYPES = Object.fromEntries(
+  Object.entries(MANAGER_TYPES).map(([legacy, manager]) => [manager, legacy])
+);
 
 /**
- * Create a deterministic task ledger for one AI turn.
- * Each hero receives at most one active task. Exclusive targets are reserved
- * globally; a force-concentration group may share one target intentionally.
- *
  * @param {any[]} heroes
+ * @param {{state?:any,playerId?:number|string,day?:number,snapshot?:any}} options
  */
-export function createAiGlobalTaskPlan(heroes = []) {
-  const heroIds = new Set((heroes ?? [])
-    .filter(hero => hero?.id != null)
-    .map(hero => String(hero.id)));
+export function createAiGlobalTaskPlan(heroes = [], options = {}) {
+  const { state = null, playerId = null, day = 1, snapshot = null } = options;
+  const manager = createAiTaskManager({ heroes, day, snapshot });
   const assignments = new Map();
-  const reservations = new Map();
-  const reservedByType = new Map();
-
-  const getTypeSet = type => {
-    if (!reservedByType.has(type)) reservedByType.set(type, new Set());
-    return reservedByType.get(type);
-  };
-
-  const claim = ({
-    heroId, taskType, targetId, priority = TASK_PRIORITIES[taskType] ?? 0,
-    groupId = null, metadata = null
-  }) => {
-    const heroKey = heroId == null ? null : String(heroId);
-    const targetKey = targetId == null ? null : String(targetId);
-    if (!heroKey || !heroIds.has(heroKey) || !targetKey
-      || !Object.hasOwn(TASK_PRIORITIES, taskType) || assignments.has(heroKey)) return false;
-
-    const reservationKey = (OBJECTIVE_TASKS.has(taskType) ? 'objective:' : taskType + ':') + targetKey;
-    const existing = reservations.get(reservationKey);
-    if (existing && (!groupId || existing.groupId !== String(groupId))) return false;
-
-    const assignment = {
-      heroId: heroKey,
-      taskType,
-      targetId: targetKey,
-      priority: Number.isFinite(priority) ? priority : TASK_PRIORITIES[taskType] ?? 0,
-      groupId: groupId == null ? null : String(groupId),
-      metadata
-    };
-    assignments.set(heroKey, assignment);
-
-    if (existing) {
-      existing.heroIds.add(heroKey);
-    } else {
-      reservations.set(reservationKey, {
-        groupId: assignment.groupId,
-        heroIds: new Set([heroKey])
-      });
-    }
-    getTypeSet(taskType).add(targetKey);
-    if (taskType === 'town_defense_fallback') getTypeSet('town_defense').add(targetKey);
-    if (OBJECTIVE_TASKS.has(taskType)) getTypeSet('objective').add(targetKey);
-    return true;
-  };
-
-  return Object.freeze({
-    claim,
-    getAssignment(heroId) {
-      return assignments.get(String(heroId)) ?? null;
-    },
-    getAssignments() {
-      return [...assignments.values()].map(assignment => ({ ...assignment }));
-    },
-    getReservedTargetIds(taskType) {
-      return getTypeSet(taskType);
-    },
-    hasAssignment(heroId) {
-      return assignments.has(String(heroId));
-    }
-  });
-}
-
-export { TASK_PRIORITIES as AI_TASK_PRIORITIES };
+  const persist = () => {
+    if (state && playerId != null) setAiTaskSnapshot(state, playerId, manager.¶»§q«^

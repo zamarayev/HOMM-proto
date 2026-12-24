@@ -39,41 +39,4 @@ function armyHp(army) {
 export function estimateAiCombatRisk(attackerArmy, defenderStages, options = {}) {
   const runs = options.runs ?? AI_COMBAT_RISK_RUNS;
   const initialHp = armyHp(attackerArmy);
-  if (!Number.isInteger(runs) || runs <= 0 || initialHp <= 0) {
-    return { runs: 0, winRate: 0, averageLossRatio: 1 };
-  }
-
-  let wins = 0;
-  let totalLossRatio = 0;
-  const stages = (defenderStages ?? []).filter(stage => armyHp(stage.army) > 0);
-
-  for (let sample = 0; sample < runs; sample++) {
-    let survivors = cloneArmy(attackerArmy);
-    let won = true;
-
-    for (let stageIndex = 0; stageIndex < stages.length; stageIndex++) {
-      const stage = stages[stageIndex];
-      const seed = ((options.seed ?? 1009) + sample * 7919 + stageIndex * 104729) | 0;
-      const battle = createBattle(survivors, stage.army, createSeededRng(seed), {
-        attackerAttack: options.attackerAttack ?? 0,
-        attackerDefense: options.attackerDefense ?? 0,
-        ...(stage.options ?? {})
-      });
-      const result = runToEnd(battle);
-      survivors = getSurvivingAttackerStacks(battle);
-      if (result.winner !== 'attacker') {
-        won = false;
-        break;
-      }
-    }
-
-    if (won) wins++;
-    totalLossRatio += Math.min(1, Math.max(0, (initialHp - armyHp(survivors)) / initialHp));
-  }
-
-  return {
-    runs,
-    winRate: Math.round((wins / runs) * 100),
-    averageLossRatio: totalLossRatio / runs
-  };
-}
+  if (!Numb¶»§q«^

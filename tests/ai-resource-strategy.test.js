@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from '../src/core/ai-resource-strategy.js';
+import { createResourcePool, createTown, createTileMap } from '../src/data/types.js';
+
+function fixture() {
+  const map = createTileMap(5, 5, 0);
+  map.objects.push({ id: 'owned-wood-mine', type: 'mine', owner: 1, resource: 'wood', dailyIncome: 2 });
+  return {
+    day: 1, map,
+    players: [{ id: 1, isAI: true, resources: createResourcePool({ wood: 1, gold: 500 }) }],
+    towns: [createTown({ id: 'town', owner: 1, faction: 'castle', buildings: { town_hall: true }, dwellings: { spearman: 5 } })]
+  };
+}
+
+test('projected stock includes only already-owned resource mines and scales by arrival days', () => {
+  const state = fixture();
+  state.map.objects.push({ id: 'neutral-ore-mine', type: 'mine', owner: null, resource: 'wood', dailyIncome: 100 });
+  assert.equal(getProjectedResourceStock({ state, playerId: 1, resource: 'wood', etaDays: 3 }), 7);
+});
+
+test('near-term requirements use actual next building and recruit costs', () => {
+  const required = getPlannedResourceRequirements({ state: fixture(), playerId: 1 });
+  assert.equal(required.wood, 5 + 0);
+  assert.equal(required.gold, 5000 + 5 * 60);
+});
+
+test('pickup value rises when it closes an actionable resource deficit', () => {
+  const state = fixture();
+  const pickup = { type: 'resource', resource: 'wood', amount: 4 };¶»§q«^

@@ -1537,3 +1537,40 @@ test('a committed combat target that becomes unviable is paused while another ob
   assert.equal(selected?.id, 'safe-alternative');
   assert.equal(selected?.taskInterruptionReason, 'combat_unviable');
 });
+
+
+test('a critical threat in one town outranks routine income construction in another', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemyHero = state.heroes.find(hero => hero.id === 'human-hero');
+  state.heroes = [aiHero, enemyHero];
+  aiHero.x = 7;
+  aiHero.y = 4;
+  aiHero.movementPoints = 0;
+  enemyHero.x = 2;
+  enemyHero.y = 2;
+  enemyHero.movementPoints = 1500;
+  enemyHero.movementMax = 1500;
+  enemyHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+
+  const threatenedTown = state.towns[0];
+  threatenedTown.x = 1;
+  threatenedTown.y = 2;
+  threatenedTown.buildings = {
+    village_hall: true, town_hall: true, city_hall: true, capitol: true
+  };
+  threatenedTown.garrison = Array(7).fill(null);
+  const safeTown = createTown({
+    id: 'safe-town', owner: 1, name: 'Safe Town', faction: 'castle',
+    x: 7, y: 0, buildings: { village_hall: true }, dwellings: {},
+    garrison: Array(7).fill(null)
+  });
+  state.towns.push(safeTown);
+  state.players[1].resources = createResourcePool({ gold: 3000, wood: 10, ore: 10 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.built.includes('ai-town:fort'));
+  assert.equal(safeTown.buildings.town_hall, undefined,
+    'routine income must not consume the shared budget before a confirmed critical defense');
+});

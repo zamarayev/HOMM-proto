@@ -63,7 +63,7 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
   // Value the incremental daily income over a short payback horizon, but do not
   // let economy upgrades crowd out urgent defense or lost-town recovery.
   const incomeBonus = isIncome && !context.hasRecovery
-    && threat !== 'high' && threat !== 'critical'
+    && !context.hasHighThreat && !context.hasCriticalThreat
     ? Math.max(0, Number(building.goldIncome) - currentGoldIncome) * 1.5
     : 0;
   let multiplier = 1;

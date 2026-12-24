@@ -79,7 +79,9 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
     || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
-    value = AI_COMBAT_BASE_REWARDS.town / 25 + Math.min(income / 1000, 4) * 3;
+    const townReward = candidate.isStrategic
+      ? AI_COMBAT_BASE_REWARDS.strategicTown : AI_COMBAT_BASE_REWARDS.town;
+    value = townReward / 25 + Math.min(income / 1000, 4) * 3;
     if (candidate.objectiveType === 'recapture_town') {
       const dwellingCount = Object.keys(BUILDINGS).filter(id =>
         BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;

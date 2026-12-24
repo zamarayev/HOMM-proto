@@ -285,7 +285,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // operations and a later recovery instead of wasting its turn in a doomed
     // garrison. A credible defense remains a reason to hold position.
     const townLikelyToFall = stationedThreat?.threats.some(threat =>
-      threat.arrivalTurns <= 1 && threat.attackWinRate >= 80
+      threat.arrivalTurns <= 1 && threat.attackWinRate >= 30
     );
     if (stationedThreat && ['high', 'critical'].includes(stationedThreat.level)
       && !mustCompleteGuaranteedExcursion && !townLikelyToFall) continue;
@@ -840,7 +840,7 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
       buildingReserve
     );
     const retained = level === 'critical'
-      ? Math.max(Math.floor(balance * AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO), buildingReserve)
+      ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
       : normalReserve;
     budget[resourceId] = Math.max(0, balance - retained);
   }

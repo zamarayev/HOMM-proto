@@ -301,11 +301,11 @@ function stableSeed(day, ownerId, townId, heroId) {
   return hash | 0;
 }
 
-function getTownDefenseStages(state, town, ownerId) {
+function getTownDefenseStages(state, town, ownerId, { excludeStationedHero = false } = {}) {
   const stages = [];
   // Live encounter order is hostile heroes on the town tile first, then garrison.
   const stationedHero = (state.heroes ?? [])
-    .filter(hero => hero.owner === ownerId && hero.x === town.x && hero.y === town.y && armyAlive(hero.army))
+    .filter(hero => !excludeStationedHero && hero.owner === ownerId && hero.x === town.x && hero.y === town.y && armyAlive(hero.army))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
   if (stationedHero) {
     stages.push({
@@ -338,8 +338,8 @@ function getTownDefenseStages(state, town, ownerId) {
  *   strongestAttackWinRate:number
  * }}
  */
-export function assessTownThreat(state, town, ownerId) {
-  const defense = getTownDefenseStages(state, town, ownerId);
+export function assessTownThreat(state, town, ownerId, options = {}) {
+  const defense = getTownDefenseStages(state, town, ownerId, options);
   const threats = [];
 
   const enemies = (state.heroes ?? [])

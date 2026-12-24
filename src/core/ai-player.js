@@ -12,7 +12,7 @@ import { assessTownRecoverability, assessTownThreat, chooseTownDefenseAssignment
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
-import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
+import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
@@ -284,6 +284,17 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         sameDayOnly: true, homeTownId: stationedTown.id
       })
       : null;
+    // A dangerous town may still permit a same-turn mine capture when the
+    // hero can return before the opponent acts. Do not use this exception for
+    // ordinary resources: the existing recoverability gate remains in force.
+    const garrisonThreat = stationedTown && stationedThreat
+      && ['high', 'critical'].includes(stationedThreat.level)
+      ? assessTownThreat(state, stationedTown, playerId, { excludeStationedHero: true })
+      : null;
+    const forceStationedTownExcursion = guaranteedTownExcursion?.resource?.type === 'mine'
+      && Boolean(garrisonThreat?.threats.some(item => item.arrivalTurns <= 1
+        && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE))
+      && !forceConcentrationPlan.has(String(h.id));
     // A threat label alone must not cancel a strategic expedition. Estimate
     // the complete task route, return timing, and the hero's ability to retake
     // the town if the enemy captures it first.
@@ -331,7 +342,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
     if (stationedThreat && stationedThreat.level !== 'safe'
-      && !expeditionRecoverable) continue;
+      && !expeditionRecoverable && !forceStationedTownExcursion) continue;
 
     let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -382,8 +393,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const returnTown = pendingReturn
           ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
           : null;
-        const resourceStillPresent = pendingReturn && (state.map.objects ?? []).some(object =>
-          String(object.id) === pendingReturn.resourceId && object.type === 'resource');
+        const pendingObjective = pendingReturn && (state.map.objects ?? []).find(object =>
+          String(object.id) === pendingReturn.resourceId
+          && object.type === (pendingReturn.resourceType ?? 'resource'));
+        const resourceStillPresent = Boolean(pendingObjective)
+          && (pendingReturn.resourceType !== 'mine' || pendingObjective.owner !== playerId);
         if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
@@ -485,20 +499,24 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const townExcursion = guaranteedTownExcursion
       ?? (['resource', 'mine'].includes(target.objectiveType)
         && !forceConcentrationPlan.has(String(h.id))
-        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
+        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked,
+          excludeObjectId: target.objectiveType === 'mine' ? target.id : null })
         : null);
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townExcursion && townExcursion.score > objectiveScore
+      : townExcursion && (forceStationedTownExcursion
+        || (String(townExcursion.resource.id) !== String(target.id)
+          && townExcursion.score > objectiveScore))
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
       setTownExcursionReturn(state, h.id, {
         townId: String(townExcursion.town.id),
         resourceId: String(townExcursion.resource.id),
+        resourceType: townExcursion.resource.type,
         createdDay: Number(state.day ?? 1)
       });
       // Keep the strategic task and persist the temporary execution overlay

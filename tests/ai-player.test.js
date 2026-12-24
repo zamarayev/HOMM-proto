@@ -10,7 +10,7 @@ import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
 import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
 import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
-import { findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
+import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
 import { updateAiTownRecoveryState, getAiTownRecoveryRecords } from '../src/core/ai-town-recovery.js';
 
 function resolveAiBattle(step) {
@@ -1172,7 +1172,11 @@ test('AI leaves town to pursue an objective when only a weak enemy is within one
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  state.map.objects.push({ type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 });
+  const nearbyMine = { type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 };
+  state.map.objects.push(nearbyMine);
+  const minePath = findPath(state.map, { x: defender.x, y: defender.y }, nearbyMine, getAdventureBlockers(state, defender));
+  assert.ok(minePath?.total > 0);
+  defender.movementPoints = minePath.total;
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.threats[0].arrivalTurns, 1);
@@ -1795,4 +1799,51 @@ test('AI resumes its committed mine after an optional same-day resource detour',
     'the strategic mine must be pursued after the optional resource detour is complete');
   const task = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === 'ai-task-1');
   assert.equal(task?.status, 'completed');
+});
+
+
+test('AI makes a same-turn mine excursion from a critically threatened town and returns home', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
+  const town = state.towns[0];
+  hero.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  town.garrison = [createCreatureStack('spearman', 1, CREATURES.spearman.hp), null, null, null, null, null, null];
+  town.dwellings = {};
+  town.builtToday = true;
+  enemy.x = 1; enemy.y = 1; enemy.movementPoints = 0; enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const mine = { type: 'mine', id: 'short-trip-ore', x: 2, y: 2, resource: 'ore', owner: null, dailyIncome: 10 };
+  state.map.objects.push(mine);
+  const garrisonThreat = assessTownThreat(state, town, 1, { excludeStationedHero: true });
+  assert.ok(garrisonThreat.threats.some(item => item.arrivalTurns <= 1 && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE));
+  const result = runAiTurn(state, 1);
+  assert.ok(result.moved > 0);
+  assert.equal(mine.owner, 1);
+  assert.equal(hero.x, town.x);
+  assert.equal(hero.y, town.y);
+});
+
+test('AI route planner supports a two-day mine excursion backed by an independent garrison', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
+  const town = state.towns[0];
+  town.garrison = [createCreatureStack('spearman', 100, CREATURES.spearman.hp), null, null, null, null, null, null];
+  enemy.x = 1; enemy.y = 1; enemy.movementPoints = 0; enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const mine = { type: 'mine', id: 'two-day-ore', x: 3, y: 2, resource: 'ore', owner: null, dailyIncome: 10 };
+  state.map.objects.push(mine);
+  const outbound = findPath(state.map, { x: hero.x, y: hero.y }, mine, getAdventureBlockers(state, hero));
+  const returnPath = findPath(state.map, mine, town, getAdventureBlockers(state, hero));
+  assert.ok(outbound?.total > 0 && returnPath?.total > 0);
+  hero.movementPoints = outbound.total;
+  hero.movementMax = returnPath.total * 2;
+  const excursion = findSafeTownExcursionRoute({ state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero) });
+  assert.equal(excursion?.resource.id, mine.id);
+  assert.equal(excursion?.twoDay, true);
+  assert.equal(setTownExcursionReturn(state, hero.id, {
+    townId: town.id, resourceId: mine.id, resourceType: 'mine', createdDay: 1
+  }), true);
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.resourceType, 'mine');
 });

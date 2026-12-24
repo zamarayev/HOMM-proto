@@ -922,7 +922,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
   assert.ok(result.captured > 0);
 });
 
-test('AI does not waste a hero turn holding a critical town that cannot be defended', () => {
+test('AI holds a critical town when the hero cannot reliably retake it after loss', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
@@ -937,11 +937,10 @@ test('AI does not waste a hero turn holding a critical town that cannot be defen
 
   const result = runAiTurn(state, 1);
 
-  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y },
-    'a hero must not waste its turn inside a town that an overwhelmingly stronger enemy will take');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
-    'the hero should continue its strategic activity instead of waiting for a hopeless defense');
-  assert.ok(result.moved > 0);
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y },
+    'without a viable return-and-retake plan, the critical town remains the priority');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.equal(result.moved, 0);
 });
 
 
@@ -1040,7 +1039,7 @@ test('AI switches objectives when the current target is no longer valid', () => 
 });
 
 
-test('AI does not idle in a high-threat town that cannot be held', () => {
+test('AI does not abandon a high-threat town when the expedition cannot recover it', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -1068,12 +1067,10 @@ test('AI does not idle in a high-threat town that cannot be held', () => {
 
   const result = runAiTurn(state, 1);
 
-  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y },
-    'the hero should not remain idle when the town cannot be held');
-  assert.ok(result.moved > 0,
-    'the hero should continue pursuing useful strategic actions rather than wait for defeat');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
-    'the hero should collect the strategic resource instead of waiting for defeat');
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y },
+    'the hero must not abandon a town when it cannot return and retake it');
+  assert.equal(result.moved, 0);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {

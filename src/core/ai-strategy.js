@@ -115,6 +115,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
       targetType: combatType,
       isIndependent: candidate.isIndependent === true || candidate.owner === null,
       isStrategic: candidate.isStrategic === true,
+      strategicBenefit: candidate.strategicBenefit ?? 0,
       winRate: combatRisk.winRate,
       averageLossRatio: combatRisk.averageLossRatio
     })

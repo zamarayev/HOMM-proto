@@ -70,7 +70,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     const sequencePlan = evaluateStrategicPlan({
       actions,
       travelDays: extraCost / 1500,
-      timeCostPerDay: DETOUR_PENALTY_PER_ROAD * 15
+      timeCostPerDay: DETOUR_PENALTY_PER_ROAD * 1500 / ROAD_COST
     });
     const sequenceEfficiency = sequencePlan.oneOffReward > 0
       ? Math.max(0, Math.min(1, sequencePlan.score / sequencePlan.oneOffReward))

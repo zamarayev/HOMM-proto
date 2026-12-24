@@ -6,6 +6,7 @@ import { assessTownThreat } from './ai-town-defense.js';
 import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
 import { AI_COMBAT_BASE_REWARDS, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { getHeroLossPenalty } from './ai-strategic-scoring.js';
+import { getHeroRoleCategoryMultiplier, getStrategicActionCategory } from './ai-scoring-categories.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -56,10 +57,11 @@ export function getAiResourceDemand(state, playerId) {
 /**
  * Deterministic strategic objective score. Enemy heroes gain a bounded bonus
  * only when the shared town-threat model identifies them as credible threats.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number,averageWinLossRatio?:number}|null,heroThreatBonus?:number,attackingHero?:any}} input
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number,averageWinLossRatio?:number}|null,heroThreatBonus?:number,attackingHero?:any,heroRoles?:Set<string>|string[]|string|null}} input
  */
 export function scoreStrategicObjective({
-  state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0, attackingHero = null
+  state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0, attackingHero = null,
+  heroRoles = null
 }) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
   let value = 0;
@@ -142,5 +144,13 @@ export function scoreStrategicObjective({
     ? (1 - winProbability) * getHeroLossPenalty(attackingHero) / 125
     : 0;
 
-  return value * winProbability - distanceCost - armyLossPenalty - expectedHeroLossPenalty;
+  const category = getStrategicActionCategory(candidate.objectiveType ?? candidate.type);
+  const roleMultiplier = category
+    ? getHeroRoleCategoryMultiplier(heroRoles, category)
+    : 1;
+
+  // Role preference weights only the positive category value. Risk, travel and
+  // asset-loss costs remain unchanged so specialization cannot hide bad plans.
+  return value * roleMultiplier * winProbability
+    - distanceCost - armyLossPenalty - expectedHeroLossPenalty;
 }

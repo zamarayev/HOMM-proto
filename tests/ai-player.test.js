@@ -1601,6 +1601,19 @@ test('AI completes a guaranteed same-day resource round trip despite a High or C
     type: 'mine', id: 'preserved-primary-mine',
     x: 6, y: 2, resource: 'ore', owner: null, dailyIncome: 1
   });
+  state.aiTaskSnapshots = {
+    '1': {
+      version: 1, nextId: 2,
+      tasks: [{
+        id: 'ai-task-1', type: 'objective', targetId: 'preserved-primary-mine',
+        ownerPlayerId: 1, assignedHeroId: hero.id, status: 'active',
+        priority: 60, createdDay: 1, updatedDay: 1,
+        metadata: { objectiveType: 'mine' },
+        progress: { lastDistance: null, stalledTurns: 0 },
+        execution: { mode: 'direct' }
+      }]
+    }
+  };
 
   const threat = assessTownThreat(state, town, 1);
   assert.ok(['high', 'critical'].includes(threat.level),

@@ -423,3 +423,29 @@ test('a high-confidence task against the incoming attacker can neutralize the to
   assert.equal(result.decision, 'continue_expedition');
   assert.equal(result.reason, 'intercepting_attacker');
 });
+
+
+test('the garrison is not considered safe when it cannot stop every imminent attacker', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'multi-threat-home', owner: 1, name: 'Multi threat home', x: 4, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const defender = hero('expedition-hero', 1, 4, 1, 1);
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+  const weakEnemy = hero('weak-intruder', 0, 3, 1, 1);
+  weakEnemy.movementPoints = 0;
+  weakEnemy.movementMax = 2000;
+  const strongEnemy = hero('strong-intruder', 0, 2, 1, 500);
+  strongEnemy.movementPoints = 0;
+  strongEnemy.movementMax = 2000;
+  const taskTarget = { id: 'distant-goal', x: 7, y: 1 };
+  const state = { day: 18, map, towns: [town], heroes: [defender, weakEnemy, strongEnemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+
+  assert.equal(result.garrisonAttackWinRates.length, 2);
+  assert.equal(result.canHoldWithoutHero, false);
+  assert.equal(result.decision, 'hold_defense');
+});

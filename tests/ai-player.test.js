@@ -922,6 +922,46 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
   assert.ok(result.captured > 0);
 });
 
+test('AI holds its town when a Watch threat arrives during a long expedition', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = [defender];
+  const town = state.towns[0];
+  town.builtToday = true;
+  town.dwellings = {};
+  town.garrison = Array(7).fill(null);
+  defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  defender.attack = 0;
+  defender.defense = 0;
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+
+  const enemy = createHero({
+    id: 'two-turn-overwhelming-enemy', owner: 0, name: 'Overwhelming enemy',
+    x: 3, y: 2, attack: 10, defense: 10, movementPoints: 0
+  });
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town,
+    getAdventureBlockers(state, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
+  state.heroes.push(enemy);
+  state.map.objects.push({
+    type: 'mine', id: 'distant-expedition-mine', x: 7, y: 4,
+    resource: 'ore', owner: null, dailyIncome: 1
+  });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.level, 'watch');
+  assert.equal(threat.threats[0].arrivalTurns, 2);
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.moved, 0);
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y });
+  assert.equal(state.map.objects.find(object => object.id === 'distant-expedition-mine').owner, null);
+});
+
 test('AI holds a critical town when the hero cannot reliably retake it after loss', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');

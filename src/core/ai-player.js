@@ -989,12 +989,17 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const committedKey = activeTaskKey ?? storedCommittedKey;
   let committed = null;
   let best = null;
+  let committedBlockedReason = null;
 
   for (const candidate of candidates) {
+    const key = candidate.objectiveType + ':' + String(candidate.id);
     if (excludedObjectiveIds.has(String(candidate.id))) continue;
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
     const path = findPath(state.map, { x: hero.x, y: hero.y }, candidate, blocked);
-    if (!path || !path.tiles.length) continue;
+    if (!path || !path.tiles.length) {
+      if (key === committedKey) committedBlockedReason = 'route_blocked';
+      continue;
+    }
     const combatStages = getObjectiveCombatStages(state, candidate, playerId);
     const combatRisk = combatStages.length
       ? estimateAiCombatRisk(hero.army, combatStages, {
@@ -1019,7 +1024,10 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         winRate: combatRisk.winRate,
         averageLossRatio: combatRisk.averageLossRatio
       });
-      if (!engagement.allowed) continue;
+      if (!engagement.allowed) {
+        if (key === committedKey) committedBlockedReason = 'combat_unviable';
+        continue;
+      }
     }
 
     const score = scoreStrategicObjective({
@@ -1030,7 +1038,6 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0
     });
-    const key = candidate.objectiveType + ':' + String(candidate.id);
     const evaluated = { ...candidate, distance: path.total, score, commitmentKey: key };
     if (key === committedKey) committed = evaluated;
     if (!best || score > best.score
@@ -1086,8 +1093,8 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       startedDay: switched ? Number(state.day ?? 1) : effectiveCommitment?.startedDay ?? Number(state.day ?? 1),
       initialDistance: switched
         ? selected.distance
-        : Number.isFinite(Number(commitment?.initialDistance))
-          ? Number(commitment.initialDistance)
+        : Number.isFinite(Number(effectiveCommitment?.initialDistance))
+          ? Number(effectiveCommitment.initialDistance)
           : selected.distance,
       lastDay: Number(state.day ?? 1),
       lastX: hero.x,
@@ -1098,5 +1105,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     persistObjectiveCommitments(state, commitments);
   }
   const { commitmentKey, ...target } = selected;
-  return target;
+  return committedBlockedReason
+    ? { ...target, taskInterruptionReason: committedBlockedReason }
+    : target;
 }

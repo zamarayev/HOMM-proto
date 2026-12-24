@@ -30,4 +30,19 @@ export function evaluateTaskInterruption({
     return { action: 'pause', reason, switchingCost: 0, adjustedBenefit: 0 };
   }
   if (reason !== 'defense') {
-    return { action: 'continue', reason: 'no_force_majeure', switchingCost: 0, adjustedBenefi¶»§q«^
+    return { action: 'continue', reason: 'no_force_majeure', switchingCost: 0, adjustedBenefit: 0 };
+  }
+
+  const urgencyMultiplier = threatLevel === 'critical' ? 3
+    : threatLevel === 'high' ? 1.5 : 0;
+  const adjustedBenefit = Math.max(0, Number(benefit) || 0) * urgencyMultiplier;
+  const switchingCost = AI_TASK_SWITCH_BASE_COST
+    + AI_TASK_SWITCH_PROGRESS_COST * clamp01(progressRatio);
+  const shouldPause = urgencyMultiplier > 0 && adjustedBenefit > switchingCost;
+  return {
+    action: shouldPause ? 'pause' : 'continue',
+    reason: shouldPause ? 'defense_benefit_exceeds_commitment' : 'commitment_preserved',
+    switchingCost,
+    adjustedBenefit
+  };
+}

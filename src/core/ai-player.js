@@ -290,8 +290,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       ? state.towns.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? state.heroes.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? (state.map.objects ?? []).find(entry => String(entry.id) === String(strategicTask.targetId))
-      : null;
-    const taskObjectiveType = strategicTask?.metadata?.objectiveType;
+      : chooseObjective(
+        state, h, playerId, new Set(assignedObjectiveIds),
+        heroRoles.get(String(h.id)), null
+      );
+    const taskObjectiveType = strategicTask?.metadata?.objectiveType
+      ?? strategicTaskTarget?.objectiveType
+      ?? strategicTaskTarget?.type;
     const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
       || strategicTask?.type === 'capture_town' ? 1 : 0;
     const townRecoverability = stationedTown

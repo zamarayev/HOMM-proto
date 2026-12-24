@@ -116,7 +116,10 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .hero-sec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .modal-actions{display:flex;flex-direction:column;gap:8px}
 #msg{flex:0 0 36px;height:36px;min-height:36px;max-height:36px;padding:7px 10px;background:#2a2420;border-top:2px solid #3a322b;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#2a2420}
+#bar{flex:0 0 auto;display:grid;grid-template-columns:max-content max-content minmax(0,1fr);grid-auto-flow:row;gap:6px;padding:8px 10px;background:#2a2420}
+#bar button{min-width:0}
+#bar button#end{width:100%;min-width:0}
+#bar button#sound,#bar button#reset{width:max-content;max-width:100%}
 button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer;touch-action:manipulation}
 button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
 button.ctx-btn{min-width:72px}

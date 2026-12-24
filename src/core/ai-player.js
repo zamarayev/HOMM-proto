@@ -25,7 +25,7 @@ import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
-export const AI_REACHABLE_MINE_PRIORITY_BONUS = 12;
+export const AI_REACHABLE_MINE_PRIORITY_BONUS = 24;
 export const AI_UNREACHABLE_TOWN_PRIORITY_PENALTY = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a

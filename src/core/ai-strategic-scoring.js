@@ -10,15 +10,15 @@ export const AI_STRATEGIC_REWARDS = Object.freeze({
   capture_mine: 700,
   capture_gold_mine: 1000,
   capture_object: 500,
-  capture_town: 1000,
-  recapture_town: 1000,
+  capture_town: 1500,
+  recapture_town: 1500,
   defeat_hero: 1000,
   collect_resource_min: 50,
   collect_resource_max: 200
 });
 
 export const AI_STRATEGIC_PENALTIES = Object.freeze({
-  lose_non_final_town: -1000
+  lose_non_final_town: -1500
 });
 
 export const AI_STRATEGIC_PLAN_LIMITS = Object.freeze({
@@ -54,8 +54,8 @@ export function getStrategicActionReward(action) {
 }
 
 /**
- * A town loss is an ordinary -1000 event only when at least one other owned
- * castle remains. Last-castle defeat is a separate, currently unimplemented rule.
+ * A town loss is an ordinary -1500 event only when at least one other owned
+ * castle remains. Last-castle defeat penalties are a separate future game rule.
  */
 export function getStrategicTownLossPenalty(remainingOwnedCastles) {
   return finite(remainingOwnedCastles) > 0

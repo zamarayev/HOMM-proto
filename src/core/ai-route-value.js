@@ -4,6 +4,8 @@ import { findPath } from './pathfinding.js';
 import { tileIndex } from '../data/types.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
+import { getResourcePickupValue } from './ai-resource-strategy.js';
+import { evaluateStrategicPlan } from './ai-strategic-scoring.js';
 import { assessTownThreat } from './ai-town-defense.js';
 
 export const AI_ROUTE_VALUE_MAX_DETOUR = ROAD_COST * 2;
@@ -55,7 +57,25 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     const total = legs.reduce((sum, leg) => sum + leg.total, 0);
     const extraCost = Math.max(0, total - directPath.total);
     if (extraCost > AI_ROUTE_VALUE_MAX_DETOUR) return;
-    const bonus = value - (extraCost / ROAD_COST) * DETOUR_PENALTY_PER_ROAD;
+    const actions = intermediates.map(object => object.type === 'resource'
+      ? {
+        type: 'collect_resource',
+        normalizedValue: Math.max(0, Math.min(1,
+          (getResourcePickupValue({ state, playerId, candidate: object }) - 50) / 150))
+      }
+      : { type: 'capture_mine', resource: object.resource });
+    // Compare the whole detour sequence, not isolated pickups. The primary
+    // target remains unchanged; this bounded plan only values the temporary
+    // economic actions and their extra travel time.
+    const sequencePlan = evaluateStrategicPlan({
+      actions,
+      travelDays: extraCost / 1500,
+      timeCostPerDay: DETOUR_PENALTY_PER_ROAD * 15
+    });
+    const sequenceEfficiency = sequencePlan.oneOffReward > 0
+      ? Math.max(0, Math.min(1, sequencePlan.score / sequencePlan.oneOffReward))
+      : 0;
+    const bonus = value * sequenceEfficiency;
     if (bonus < AI_ROUTE_VALUE_MIN_BONUS) return;
 
     const tiles = legs.flatMap(leg => leg.tiles);

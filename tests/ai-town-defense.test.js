@@ -235,3 +235,111 @@ test('fallback does not duplicate a town already defended by a stationed hero', 
 
   assert.equal(chooseTownDefenseFallback(state, incoming, 1), null);
 });
+
+
+test('a stationed hero may complete a short task and return before an imminent attack', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'home', owner: 1, name: 'Home', x: 1, y: 1 });
+  const defender = hero('returning-hero', 1, 1, 1, 5);
+  defender.movementPoints = 10000;
+  const enemy = hero('incoming', 0, 3, 1, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'nearby-resource', x: 2, y: 1 };
+  const state = { day: 10, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+
+  assert.equal(result.decision, 'continue_expedition');
+  assert.equal(result.reason, 'return_before_attack');
+  assert.equal(result.returnEtaTurns, 0);
+  assert.ok(result.enemyArrivalTurns >= 1);
+});
+
+test('a hero may finish a longer objective and retake a temporarily lost town', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'recoverable-home', owner: 1, name: 'Recoverable home', x: 2, y: 1 });
+  const defender = hero('strong-returner', 1, 2, 1, 100);
+  defender.attack = 10;
+  defender.defense = 10;
+  defender.movementPoints = 0;
+  const enemy = hero('town-taker', 0, 0, 1, 30);
+  enemy.attack = 20;
+  enemy.defense = 0;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'distant-objective', x: 9, y: 1 };
+  const state = { day: 11, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 1
+  });
+
+  assert.ok(result.enemyArrivalTurns <= 1);
+  assert.ok(result.returnEtaTurns > result.enemyArrivalTurns);
+  assert.ok(result.retakeWinRate >= 45, JSON.stringify(result));
+  assert.equal(result.decision, 'continue_expedition');
+  assert.equal(result.reason, 'retake_is_viable');
+  assert.ok(result.enemyOccupationTurns > 0);
+});
+
+test('a hero holds position when it cannot return in time or retake the town', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'last-hope', owner: 1, name: 'Last hope', x: 2, y: 1 });
+  const defender = hero('weak-returner', 1, 2, 1, 1);
+  defender.movementPoints = 0;
+  const enemy = hero('overwhelming-enemy', 0, 0, 1, 500);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'distant-objective', x: 9, y: 1 };
+  const state = { day: 12, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+
+  assert.ok(result.returnEtaTurns > result.enemyArrivalTurns);
+  assert.ok(result.retakeWinRate < 45);
+  assert.equal(result.canHoldWithoutHero, false);
+  assert.equal(result.decision, 'hold_defense');
+  assert.equal(result.reason, 'loss_not_recoverable');
+});
+
+test('a strong permanent garrison lets the hero continue even if it cannot return before attack', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'garrison-home', owner: 1, name: 'Garrison home', x: 2, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const defender = hero('free-hero', 1, 2, 1, 1);
+  defender.movementPoints = 0;
+  const enemy = hero('incoming-enemy', 0, 0, 1, 50);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'distant-objective', x: 9, y: 1 };
+  const state = { day: 13, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+
+  assert.ok(result.returnEtaTurns > result.enemyArrivalTurns);
+  assert.equal(result.canHoldWithoutHero, true);
+  assert.equal(result.decision, 'continue_expedition');
+  assert.equal(result.reason, 'garrison_can_hold');
+});
+
+test('an imminent threat without an active strategic task keeps the hero available for defense', () => {
+  const map = createTileMap(5, 3, 0);
+  const town = createTown({ id: 'no-task-home', owner: 1, name: 'No task home', x: 3, y: 1 });
+  const defender = hero('idle-hero', 1, 3, 1, 20);
+  const enemy = hero('incoming-enemy', 0, 1, 1, 100);
+  const state = { day: 14, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1
+  });
+
+  assert.equal(result.decision, 'hold_defense');
+  assert.equal(result.reason, 'no_active_strategic_task');
+});

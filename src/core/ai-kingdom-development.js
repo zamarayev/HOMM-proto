@@ -176,7 +176,7 @@ export function scoreKingdomRecruitment({
   if (destination === 'garrison' && (threat === 'critical' || threat === 'high')) {
     multiplier = threat === 'critical' ? 2 : 1.6;
   } else if (recovering) {
-    multiplier = destination === 'hero' ? 1.5 : 1.35;
+    multiplier = destination === 'hero' ? 1.5 : 1.6;
   } else if (context?.expeditionActive) {
     multiplier = destination === 'hero' ? 1.25 : 1.1;
   }

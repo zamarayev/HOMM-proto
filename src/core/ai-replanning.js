@@ -4,6 +4,7 @@
 // when the route stalls or the committed objective becomes invalid.
 
 export const AI_OBJECTIVE_REPLAN_STALL_LIMIT = 2;
+export const AI_OBJECTIVE_REPLAN_MARGIN_STEP = 4;
 export const AI_OBJECTIVE_REPLAN_PROGRESS_BONUS = 8;
 
 /**
@@ -63,7 +64,8 @@ export function evaluateObjectiveReplanning({
   // Stalling gradually releases both the baseline hysteresis and the
   // progress-based commitment bonus. After the stall limit there is no lock.
   const persistence = 1 - stalledTurns / AI_OBJECTIVE_REPLAN_STALL_LIMIT;
-  const effectiveMargin = Math.max(0, (baseMargin + progressBonus) * persistence);
+  const remainingBaseMargin = Math.max(0, baseMargin - stalledTurns * AI_OBJECTIVE_REPLAN_MARGIN_STEP);
+  const effectiveMargin = Math.max(0, remainingBaseMargin + progressBonus * persistence);
   const shouldSwitch = Number.isFinite(bestScore) && Number.isFinite(committedScore)
     ? bestScore > committedScore + effectiveMargin
     : false;

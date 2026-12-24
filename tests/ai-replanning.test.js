@@ -87,13 +87,35 @@ test('moving farther from the committed target counts as a stall', () => {
     hero: { x: 3, y: 3 },
     day: 5,
     currentDistance: 15,
-    bestScore: 13,
+    bestScore: 11,
     committedScore: 12,
     switchMargin: 8
   });
 
   assert.equal(result.stalledTurns, 1);
   assert.equal(result.shouldSwitch, false);
+});
+
+test('repeatedly moving farther forces a different best objective even when its score is lower', () => {
+  const onceStalled = {
+    ...commitment,
+    lastDay: 5,
+    lastDistance: 15,
+    stalledTurns: 1
+  };
+  const result = evaluateObjectiveReplanning({
+    commitment: onceStalled,
+    hero: { x: 4, y: 3 },
+    day: 6,
+    currentDistance: 18,
+    bestScore: 9,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, AI_OBJECTIVE_REPLAN_STALL_LIMIT);
+  assert.equal(result.effectiveMargin, 0);
+  assert.equal(result.shouldSwitch, true);
 });
 
 test('a shorter remaining route resets the stall counter even if the hero is on a different tile', () => {

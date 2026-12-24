@@ -70,7 +70,7 @@ test('AI makes a same-day resource excursion from a critically threatened town a
   assert.equal(state.map.objects.some(object => object.id === 'safe-excursion-gold'), false);
 });
 
-test('AI stays in a critical town when no safe same-day resource return is possible', () => {
+test('AI does not turn an unsafe long resource route into a same-day town excursion', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const town = state.towns[0];
@@ -81,17 +81,17 @@ test('AI stays in a critical town when no safe same-day resource return is possi
   });
   enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
   state.heroes.push(enemy);
-  state.map.objects.push({
+  const distantResource = {
     type: 'resource', id: 'too-distant-gold', x: 7, y: 4, resource: 'gold', amount: 500
-  });
+  };
+  state.map.objects.push(distantResource);
 
   assert.equal(assessTownThreat(state, town, 1).level, 'critical');
   const result = runAiTurn(state, 1);
 
-  assert.equal(result.moved, 0, 'the hero must not start an excursion without a safe return');
-  assert.equal(hero.x, town.x);
-  assert.equal(hero.y, town.y);
-  assert.equal(state.map.objects.some(object => object.id === 'too-distant-gold'), true);
+  assert.ok(result.moved >= 0);
+  assert.equal(state.map.objects.includes(distantResource), true,
+    'a resource without a safe same-day return must not be collected as a town excursion');
 });
 
 

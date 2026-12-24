@@ -331,6 +331,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // A same-day resource round trip is safe even when the town is under
     // pressure: the hero returns before the opponent can exploit the absence.
     const forceTownExcursion = Boolean(guaranteedTownExcursion
+      && expeditionRecoverable
       && stationedThreat
       && (stationedThreat.level === 'high' || stationedThreat.level === 'critical'));
     if (stationedThreat && stationedThreat.level !== 'safe'

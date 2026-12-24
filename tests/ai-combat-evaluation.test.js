@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AI_COMBAT_BASE_REWARDS,
   AI_COMBAT_MIN_WIN_RATE,
+  AI_COMBAT_STANDARD_WIN_RATE,
   evaluateCombatEngagement
 } from '../src/core/ai-combat-evaluation.js';
 
@@ -10,8 +11,8 @@ test('combat reward baselines distinguish neutral and enemy targets', () => {
   assert.equal(AI_COMBAT_BASE_REWARDS.monster, 500);
   assert.equal(AI_COMBAT_BASE_REWARDS.independentHero, 800);
   assert.equal(AI_COMBAT_BASE_REWARDS.enemyHero, 1000);
-  assert.equal(AI_COMBAT_BASE_REWARDS.town, 1000);
-  assert.equal(AI_COMBAT_MIN_WIN_RATE, 60);
+  assert.equal(AI_COMBAT_BASE_REWARDS.town, 1500);
+  assert.equal(AI_COMBAT_STANDARD_WIN_RATE, 60);
   assert.equal(evaluateCombatEngagement({
     targetType: 'monster', winRate: 80
   }).expectedReward, 400);
@@ -23,22 +24,36 @@ test('combat reward baselines distinguish neutral and enemy targets', () => {
   }).expectedReward, 800);
   assert.equal(evaluateCombatEngagement({
     targetType: 'town', winRate: 80
-  }).expectedReward, 800);
+  }).expectedReward, 1200);
 });
 
-test('combat below 60 percent is rejected while 60 percent remains eligible', () => {
+test('60 percent is the normal comfort zone, not an absolute gate', () => {
   assert.equal(evaluateCombatEngagement({
     targetType: 'monster', winRate: 59
-  }).allowed, false);
+  }).allowed, true);
+  assert.equal(evaluateCombatEngagement({
+    targetType: 'monster', winRate: 45
+  }).reason, 'risky_but_viable');
   assert.equal(evaluateCombatEngagement({
     targetType: 'town', winRate: 60
   }).allowed, true);
 });
 
-test('strategic sacrifice requires a confirmed immediate threat and net defensive benefit', () => {
+test('30-44 percent requires an explicitly strategic target', () => {
+  assert.equal(evaluateCombatEngagement({
+    targetType: 'monster', winRate: 35
+  }).allowed, false);
+  const adventure = evaluateCombatEngagement({
+    targetType: 'town', isStrategic: true, winRate: 35
+  });
+  assert.equal(adventure.allowed, true);
+  assert.equal(adventure.reason, 'strategic_adventure');
+});
+
+test('20-29 percent requires confirmed immediate threat and net strategic benefit', () => {
   const rejected = evaluateCombatEngagement({
     targetType: 'hero',
-    winRate: 35,
+    winRate: 25,
     sacrificeContext: {
       immediateThreat: false,
       strategicBenefit: 900,
@@ -47,7 +62,7 @@ test('strategic sacrifice requires a confirmed immediate threat and net defensiv
   });
   const insufficient = evaluateCombatEngagement({
     targetType: 'hero',
-    winRate: 35,
+    winRate: 25,
     sacrificeContext: {
       immediateThreat: true,
       strategicBenefit: 200,
@@ -56,7 +71,7 @@ test('strategic sacrifice requires a confirmed immediate threat and net defensiv
   });
   const accepted = evaluateCombatEngagement({
     targetType: 'hero',
-    winRate: 35,
+    winRate: 25,
     sacrificeContext: {
       immediateThreat: true,
       strategicBenefit: 900,
@@ -67,4 +82,18 @@ test('strategic sacrifice requires a confirmed immediate threat and net defensiv
   assert.equal(insufficient.allowed, false);
   assert.equal(accepted.allowed, true);
   assert.equal(accepted.reason, 'strategic_sacrifice');
+});
+
+test('combat below the absolute 20 percent floor is rejected', () => {
+  assert.equal(AI_COMBAT_MIN_WIN_RATE, 20);
+  assert.equal(evaluateCombatEngagement({
+    targetType: 'town',
+    isStrategic: true,
+    winRate: 19,
+    sacrificeContext: {
+      immediateThreat: true,
+      strategicBenefit: 5000,
+      armyLossCost: 1
+    }
+  }).allowed, false);
 });

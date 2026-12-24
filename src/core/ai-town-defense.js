@@ -72,6 +72,22 @@ export function assessTownRecoverability({
       : Infinity;
   }
 
+  if (!taskTarget) {
+    return {
+      decision: 'hold_defense',
+      reason: 'no_active_strategic_task',
+      threat,
+      taskTargetId: null,
+      taskEtaTurns: 0,
+      returnEtaTurns: Infinity,
+      enemyArrivalTurns: imminent[0].arrivalTurns,
+      enemyOccupationTurns: Infinity,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: false
+    };
+  }
+
   const firstThreat = imminent[0];
   const returnsBeforeAttack = returnEtaTurns <= firstThreat.arrivalTurns;
   const enemy = (state.heroes ?? []).find(entry => String(entry.id) === firstThreat.heroId);

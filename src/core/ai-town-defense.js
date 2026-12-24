@@ -89,7 +89,8 @@ export function assessTownRecoverability({
   }
 
   const firstThreat = imminent[0];
-  const returnsBeforeAttack = returnEtaTurns <= firstThreat.arrivalTurns;
+  // A same-turn tie is not guaranteed: the enemy may resolve its move first.
+  const returnsBeforeAttack = returnEtaTurns < firstThreat.arrivalTurns;
   if (!taskRouteAvailable) {
     return {
       decision: 'hold_defense',

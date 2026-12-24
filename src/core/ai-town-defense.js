@@ -194,14 +194,15 @@ export function assessTownRecoverability({
     });
     retakeWinRate = retakeRisk.winRate;
   }
-  // A highly valuable, already-progressed expedition can justify accepting
-  // a lower (but still meaningful) retake probability. Low-value detours need
-  // a stronger recovery margin before they can override an imminent defense.
+  // A meaningful strategic objective can justify a calculated temporary
+  // town loss when the hero still has a credible chance to retake it. Keep
+  // low-value detours conservative, but do not make a nearby enemy an
+  // automatic expedition lock when the strategic score supports the risk.
   const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
   const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
-  const requiredRetakeWinRate = Math.max(30,
-    (normalizedTaskValue >= 30 ? AI_TOWN_RECOVERY_MIN_WIN_RATE - 15
-      : normalizedTaskValue >= 20 ? AI_TOWN_RECOVERY_MIN_WIN_RATE
+  const requiredRetakeWinRate = Math.max(25,
+    (normalizedTaskValue >= 30 ? 25
+      : normalizedTaskValue >= 20 ? 35
         : AI_TOWN_RECOVERY_MIN_WIN_RATE + 10)
       - (normalizedProgress >= 0.75 ? 5 : 0)
   );

@@ -1049,6 +1049,7 @@ test('AI does not abandon a high-threat town when the expedition cannot recover 
   town.buildings = {};
   defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
   defender.movementPoints = 800;
+  defender.movementMax = 500;
 
   const enemy = createHero({
     id: 'one-turn-enemy', owner: 0, name: 'Approaching enemy', x: 1, y: 1,

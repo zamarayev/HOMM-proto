@@ -3,8 +3,6 @@
 // against shared strategic goals; it never spends resources or mutates game state.
 import { AI_STRATEGIC_CATEGORIES } from './ai-scoring-categories.js';
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
 /**
  * Derive current kingdom goals from already-computed strategic facts.
  * Threat and recovery data are supplied by the turn planner to keep this module

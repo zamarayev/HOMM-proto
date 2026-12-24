@@ -750,7 +750,10 @@ test('AI starts building a garrison for a stationed hero when a Watch threat is 
   enemy.x = town.x + 2;
   enemy.y = town.y;
   enemy.movementPoints = 0;
-  enemy.movementMax = 1500;
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town,
+    getAdventureBlockers(state, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
   enemy.attack = 0;
   enemy.defense = 0;
   enemy.army[0] = createCreatureStack('spearman', 12, CREATURES.spearman.hp);

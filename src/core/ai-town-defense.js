@@ -179,7 +179,9 @@ export function assessTownRecoverability({
   const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
   const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
   const requiredRetakeWinRate = Math.max(30,
-    (normalizedTaskValue >= 30 ? 30 : normalizedTaskValue >= 20 ? 45 : 55)
+    (normalizedTaskValue >= 30 ? AI_TOWN_RECOVERY_MIN_WIN_RATE - 15
+      : normalizedTaskValue >= 20 ? AI_TOWN_RECOVERY_MIN_WIN_RATE
+        : AI_TOWN_RECOVERY_MIN_WIN_RATE + 10)
       - (normalizedProgress >= 0.75 ? 5 : 0)
   );
   const canRetake = retakeWinRate != null

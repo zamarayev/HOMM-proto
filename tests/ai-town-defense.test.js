@@ -439,7 +439,7 @@ test('high-value, progressed expeditions accept the established high-value retak
   });
 
   assert.equal(ordinary.requiredRetakeWinRate, 55);
-  assert.equal(committed.requiredRetakeWinRate, 30);
+  assert.equal(committed.requiredRetakeWinRate, 25);
   assert.equal(committed.strategicTaskValue, 35);
   assert.equal(committed.taskProgressRatio, 0.8);
 });

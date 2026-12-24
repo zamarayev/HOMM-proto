@@ -15,8 +15,8 @@ test('strategic rewards use the agreed baseline values', () => {
   assert.equal(getStrategicActionReward({ type: 'capture_town' }), 1000);
   assert.equal(getStrategicActionReward({ type: 'recapture_town' }), 1000);
   assert.equal(getStrategicActionReward({ type: 'defeat_hero' }), 1000);
-  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 0 }), 100);
-  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 1 }), 300);
+  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 0 }), 50);
+  assert.equal(getStrategicActionReward({ type: 'collect_resource', normalizedValue: 1 }), 200);
   assert.equal(AI_STRATEGIC_REWARDS.capture_mine, 700);
 });
 

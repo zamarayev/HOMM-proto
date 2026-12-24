@@ -394,3 +394,28 @@ test('blocked task return route is not treated as a recoverable expedition', () 
   assert.equal(result.reason, 'task_route_blocked');
   assert.equal(result.canRetake, false);
 });
+
+
+test('a high-confidence task against the incoming attacker can neutralize the town threat', () => {
+  const map = createTileMap(7, 3, 0);
+  const town = createTown({ id: 'intercept-home', owner: 1, name: 'Intercept home', x: 4, y: 1 });
+  const defender = hero('interceptor', 1, 4, 1, 100);
+  defender.movementPoints = 1500;
+  defender.attack = 10;
+  defender.defense = 10;
+  const enemy = hero('incoming-target', 0, 3, 1, 30);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1000;
+  const state = { day: 17, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1,
+    taskTarget: enemy, taskActionTurns: 1, strategicTaskValue: 35
+  });
+
+  assert.equal(result.enemyArrivalTurns, 1);
+  assert.ok(result.taskWinRate >= 30);
+  assert.equal(result.taskNeutralizesThreat, true);
+  assert.equal(result.decision, 'continue_expedition');
+  assert.equal(result.reason, 'intercepting_attacker');
+});

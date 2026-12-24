@@ -342,8 +342,9 @@ export function assessTownThreat(state, town, ownerId) {
     // acted. Their unused movement is not available again until the next day,
     // so never classify them as a same-turn attacker just because they kept
     // their full movement points.
-    const activePlayerIndex = (state.players ?? []).findIndex((player, index) =>
-      (player.id ?? index) === state.currentPlayer);
+    const activePlayerIndex = Number.isInteger(state.currentPlayer)
+      && state.currentPlayer >= 0 && state.currentPlayer < (state.players ?? []).length
+      ? state.currentPlayer : -1;
     const enemyPlayerIndex = (state.players ?? []).findIndex((player, index) =>
       (player.id ?? index) === enemy.owner);
     const enemyAlreadyActed = activePlayerIndex >= 0 && enemyPlayerIndex >= 0

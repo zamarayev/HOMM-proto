@@ -922,7 +922,7 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
   assert.ok(result.captured > 0);
 });
 
-test('AI hero already defending a critical town does not abandon it for an economic objective', () => {
+test('AI does not waste a hero turn holding a critical town that cannot be defended', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
@@ -932,7 +932,7 @@ test('AI hero already defending a critical town does not abandon it for an econo
   const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Critical enemy', x: 1, y: 1, attack: 2, defense: 2 });
   enemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(enemy);
-  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 6, y: 2, resource: 'gold', amount: 500 });
+  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 7, y: 4, resource: 'gold', amount: 500 });
 
   const result = runAiTurn(state, 1);
 
@@ -1039,7 +1039,7 @@ test('AI switches objectives when the current target is no longer valid', () => 
 });
 
 
-test('AI hero already defending a high-threat town does not abandon it for an economic objective', () => {
+test('AI does not idle in a high-threat town that cannot be held', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];

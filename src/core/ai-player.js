@@ -6,7 +6,7 @@ import { createBattle, createSeededRng, getSurvivingAttackerStacks, getSurviving
 import { CREATURES } from '../data/creatures.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
-import { buildStructure, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
+import { buildStructure, canBuild, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
@@ -20,6 +20,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
+import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates } from './ai-kingdom-development.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -68,21 +69,41 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 
-  // Each faction supplies preferences; shared town rules remain the authority
-  // on whether a candidate is legal, affordable and constructible.
-  for (const town of ownTowns) {
-    const basePriorities = FACTIONS[town.faction]?.ai?.buildingPriority;
-    if (!Array.isArray(basePriorities)) continue;
-    const priorities = recoveringLostTown
-      ? getAiTownRecoveryBuildingPriority(town, basePriorities)
-      : basePriorities;
-    for (const id of priorities) {
-      if (typeof id !== 'string' || !BUILDINGS[id] || town.buildings?.[id]) continue;
-      const result = buildStructure(town, player, id);
-      if (result.ok) {
-        summary.built.push(town.id + ':' + id);
-        break;
-      }
+  // Kingdom development runs in parallel with hero operations, but its
+  // priorities are derived from the same strategic situation: urgent town
+  // threats, recovery goals and active expeditions.
+  const townThreats = Object.fromEntries(ownTowns.map(town => [
+    String(town.id), assessTownThreat(state, town, playerId)
+  ]));
+  const expeditionActive = ownHeroes.some(hero =>
+    !ownTowns.some(town => town.x === hero.x && town.y === hero.y)
+  );
+  const developmentContext = createKingdomDevelopmentContext({
+    recoveryTownIds: Object.keys(townRecoveryRecords),
+    townThreats,
+    expeditionActive,
+    ownTownCount: ownTowns.length,
+    ownHeroCount: ownHeroes.length
+  });
+  const prioritiesByTown = Object.fromEntries(ownTowns.map(town => {
+    const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
+    return [String(town.id), !Array.isArray(priorities) ? []
+      : recoveringLostTown ? getAiTownRecoveryBuildingPriority(town, priorities) : priorities];
+  }));
+  const buildingCandidates = rankKingdomBuildingCandidates({
+    towns: ownTowns, prioritiesByTown, buildings: BUILDINGS, context: developmentContext
+  });
+  const builtTownIds = new Set();
+  for (const candidate of buildingCandidates) {
+    const town = candidate.town;
+    if (builtTownIds.has(String(town.id)) || town.builtToday) continue;
+    // The resource pool is shared across all towns. Recheck affordability and
+    // prerequisites immediately before spending, after earlier buildings.
+    if (!canBuild(town, player.resources, candidate.buildingId).ok) continue;
+    const result = buildStructure(town, player, candidate.buildingId);
+    if (result.ok) {
+      builtTownIds.add(String(town.id));
+      summary.built.push(town.id + ':' + candidate.buildingId);
     }
   }
 

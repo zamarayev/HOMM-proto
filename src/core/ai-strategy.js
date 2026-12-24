@@ -3,6 +3,10 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
+import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
+import { AI_COMBAT_BASE_REWARDS, evaluateCombatEngagement } from './ai-combat-evaluation.js';
+import { getHeroLossPenalty } from './ai-strategic-scoring.js';
+import { getHeroRoleCategoryMultiplier, getStrategicActionCategory } from './ai-scoring-categories.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -53,45 +57,100 @@ export function getAiResourceDemand(state, playerId) {
 /**
  * Deterministic strategic objective score. Enemy heroes gain a bounded bonus
  * only when the shared town-threat model identifies them as credible threats.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null,heroThreatBonus?:number}} input
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number,averageWinLossRatio?:number}|null,heroThreatBonus?:number,attackingHero?:any,heroRoles?:Set<string>|string[]|string|null}} input
  */
-export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0 }) {
+export function scoreStrategicObjective({
+  state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0, attackingHero = null,
+  heroRoles = null
+}) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
-  const demand = getAiResourceDemand(state, playerId);
-  const player = state?.players?.find((entry, index) => (entry.id ?? index) === playerId);
   let value = 0;
 
   if (candidate.objectiveType === 'resource' || candidate.type === 'resource') {
-    const amount = Math.max(0, Number(candidate.amount) || 0);
-    const resource = candidate.resource;
-    const deficit = demand[resource] ?? 0;
-    const stock = player?.resources?.[resource] ?? 0;
-    const target = deficit + stock;
-    const urgency = target > 0 ? deficit / target : 0;
-    const quantity = target > 0 ? Math.min(amount / target, 1) : Math.min(amount / 10, 1);
-    value = 10 + urgency * 20 + quantity * 10;
+    value = getResourcePickupValue({
+      state, playerId, candidate,
+      etaDays: Math.max(0, Number(pathCost) || 0) / 1500
+    }) / 10; // Keep resource urgency comparable to the existing objective-score scale.
   } else if (candidate.objectiveType === 'mine' || candidate.type === 'mine') {
     const resource = candidate.resource;
-    const deficit = demand[resource] ?? 0;
-    const stock = player?.resources?.[resource] ?? 0;
-    const target = deficit + stock;
-    const urgency = target > 0 ? deficit / target : 0;
+    const required = getPlannedResourceRequirements({ state, playerId })[resource] ?? 0;
+    const projectedStock = getProjectedResourceStock({
+      state, playerId, resource, etaDays: Math.max(0, Number(pathCost) || 0) / 1500
+    });
+    const deficit = Math.max(0, required - projectedStock);
+    const urgency = required > 0 ? deficit / required : 0;
     const income = Math.max(0, Number(candidate.dailyIncome) || 0);
     value = 20 + urgency * 20 + Math.min(Math.log2(1 + income) * 2, 8);
-  } else if (candidate.objectiveType === 'town' || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
+  } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
+    || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
-    value = 30 + Math.min(income / 1000, 4) * 3;
+    const townReward = candidate.isStrategic
+      ? AI_COMBAT_BASE_REWARDS.strategicTown : AI_COMBAT_BASE_REWARDS.town;
+    // Keep the long-standing objective-ranking scale distinct from raw reward
+    // points. A 1500-point town is strategically important, but must not make
+    // every town outrank urgent economic objectives by an order of magnitude.
+    value = townReward / (1000 / 30) + Math.min(income / 1000, 4) * 3;
+    if (candidate.objectiveType === 'recapture_town') {
+      const dwellingCount = Object.keys(BUILDINGS).filter(id =>
+        BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;
+      // Lost territory remains strategically valuable because of its daily
+      // income and creature production. Do not apply a day-based deadline:
+      // the future seven-day defeat countdown applies only after losing the
+      // last castle and is deliberately not part of this implementation.
+      value += 15 + Math.min(6, dwellingCount * 1.5);
+    }
   } else if (candidate.objectiveType === 'hero') {
-    value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
+    // Keep independent heroes at 800 and enemy heroes at 1000 while
+    // mapping both onto the bounded objective-selection scale.
+    const independent = candidate.isIndependent === true || candidate.owner === null;
+    const reward = independent
+      ? AI_COMBAT_BASE_REWARDS.independentHero
+      : AI_COMBAT_BASE_REWARDS.enemyHero;
+    value = reward / 125 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = 12;
+    value = 24;
   }
 
-  let combatPenalty = 0;
-  if (combatRisk) {
-    if (combatRisk.winRate < 50) combatPenalty = 35;
-    else if (combatRisk.winRate < 70) combatPenalty = 12;
-    combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10;
-  }
-  return value - distanceCost - combatPenalty;
+  // Combat rewards are discounted by the simulated win probability.
+  // For hero-vs-hero combat, losses on victories are priced separately from
+  // the full hero+army asset lost when the attacker is defeated. This avoids
+  // charging the same defeated army twice.
+  const combatType = candidate.objectiveType === 'monster' || candidate.type === 'monster'
+    ? 'monster'
+    : candidate.objectiveType === 'hero' ? 'hero'
+      : ['town', 'recapture_town'].includes(candidate.objectiveType) ? 'town' : null;
+  const combatEvaluation = combatRisk && combatType
+    ? evaluateCombatEngagement({
+      targetType: combatType,
+      isIndependent: candidate.isIndependent === true || candidate.owner === null,
+      isStrategic: candidate.isStrategic === true,
+      strategicBenefit: candidate.strategicBenefit ?? 0,
+      winRate: combatRisk.winRate,
+      averageLossRatio: combatRisk.averageLossRatio
+    })
+    : null;
+  const winProbability = combatEvaluation?.winProbability ?? 1;
+  const averageWinLossRatio = Number.isFinite(combatRisk?.averageWinLossRatio)
+    ? Math.max(0, Math.min(1, combatRisk.averageWinLossRatio))
+    : Math.max(0, Math.min(1, combatRisk?.averageLossRatio ?? 0));
+  const armyLossPenalty = combatRisk
+    ? (combatType === 'hero' && attackingHero
+      ? winProbability * averageWinLossRatio * 10
+      : Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10)
+    : 0;
+  // The existing objective scale maps the +1000 hero reward to 8 score units.
+  // Apply the same conversion to the dynamic -500..-2000 hero/army loss value.
+  const expectedHeroLossPenalty = combatType === 'hero' && combatRisk && attackingHero
+    ? (1 - winProbability) * getHeroLossPenalty(attackingHero) / 125
+    : 0;
+
+  const category = getStrategicActionCategory(candidate.objectiveType ?? candidate.type);
+  const roleMultiplier = category
+    ? getHeroRoleCategoryMultiplier(heroRoles, category)
+    : 1;
+
+  // Role preference weights only the positive category value. Risk, travel and
+  // asset-loss costs remain unchanged so specialization cannot hide bad plans.
+  return value * roleMultiplier * winProbability
+    - distanceCost - armyLossPenalty - expectedHeroLossPenalty;
 }

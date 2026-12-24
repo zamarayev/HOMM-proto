@@ -64,6 +64,7 @@ test('a fresh commitment starts without accumulated stall and invalid commitment
   assert.equal(missingScore.shouldSwitch, false);
 });
 
+
 test('movement that does not reduce route distance counts as a stall', () => {
   const result = evaluateObjectiveReplanning({
     commitment: { ...commitment, lastDistance: 12 },
@@ -130,4 +131,73 @@ test('a shorter remaining route resets the stall counter even if the hero is on 
 
   assert.equal(result.stalledTurns, 0);
   assert.equal(result.effectiveMargin, 8);
+});
+
+
+test('making progress toward an expedition increases resistance to marginal target switching', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: { ...commitment, initialDistance: 20, lastDistance: 15 },
+    hero: { x: 4, y: 3 },
+    day: 5,
+    currentDistance: 10,
+    bestScore: 22,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, 0);
+  assert.equal(result.effectiveMargin, 12);
+  assert.equal(result.shouldSwitch, false,
+    'a small score advantage should not discard an expedition after meaningful progress');
+});
+
+test('a substantially better objective can still replace a progressing commitment', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: { ...commitment, initialDistance: 20, lastDistance: 15 },
+    hero: { x: 4, y: 3 },
+    day: 5,
+    currentDistance: 10,
+    bestScore: 25,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.effectiveMargin, 12);
+  assert.equal(result.shouldSwitch, true);
+});
+
+test('two consecutive stalled turns release the progress-based commitment cost', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment: {
+      ...commitment,
+      initialDistance: 20,
+      lastDistance: 10,
+      stalledTurns: 1
+    },
+    hero: { x: 4, y: 3 },
+    day: 6,
+    currentDistance: 10,
+    bestScore: 13,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.stalledTurns, AI_OBJECTIVE_REPLAN_STALL_LIMIT);
+  assert.equal(result.effectiveMargin, 0);
+  assert.equal(result.shouldSwitch, true);
+});
+
+test('legacy commitments without an initial distance remain compatible', () => {
+  const result = evaluateObjectiveReplanning({
+    commitment,
+    hero: { x: 3, y: 3 },
+    day: 5,
+    currentDistance: 8,
+    bestScore: 18,
+    committedScore: 12,
+    switchMargin: 8
+  });
+
+  assert.equal(result.effectiveMargin, 8);
+  assert.equal(result.shouldSwitch, false);
 });

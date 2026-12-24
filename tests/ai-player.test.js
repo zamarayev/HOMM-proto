@@ -1441,3 +1441,36 @@ test('lost-town recovery prioritizes dwelling construction and recruits a defens
   assert.ok(outpost.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
     'newly produced creatures should be recruited into the town garrison during recovery');
 });
+
+test('kingdom development prioritizes fortification for a confirmed immediate town threat', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemyHero = state.heroes.find(hero => hero.id === 'human-hero');
+  state.heroes = [aiHero, enemyHero];
+  aiHero.x = 7;
+  aiHero.y = 4;
+  aiHero.movementPoints = 0;
+  enemyHero.x = 2;
+  enemyHero.y = 2;
+  enemyHero.movementPoints = 1500;
+  enemyHero.movementMax = 1500;
+  enemyHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  town.buildings = {
+    village_hall: true,
+    town_hall: true,
+    city_hall: true,
+    capitol: true
+  };
+  town.garrison = Array(7).fill(null);
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.built.includes('ai-town:fort'),
+    'an imminent, overwhelmingly favorable enemy assault should move fortification ahead of routine income');
+  assert.equal(town.buildings.fort, true);
+  assert.equal(aiHero.x, 7, 'kingdom construction must not require the expeditionary hero to return');
+});

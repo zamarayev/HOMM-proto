@@ -13,7 +13,7 @@ on:
       - main
       - 'feature/**'
       - 'fix/**'
-      - 'promotion/**'
+      - 'promotion/**' # Keep promotion candidates under the same quality gate.
 
 permissions:
   contents: read

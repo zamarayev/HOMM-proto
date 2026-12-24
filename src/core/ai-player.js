@@ -924,6 +924,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
 
     const score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,
+      attackingHero: hero,
       heroThreatBonus: candidate.objectiveType === 'hero'
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0

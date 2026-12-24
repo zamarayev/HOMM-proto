@@ -280,8 +280,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       guaranteedTownExcursion
       && ['high', 'critical'].includes(stationedThreat?.level)
     );
+    // Do not pin a hero to a town that is overwhelmingly likely to fall
+    // before it can be defended. In that case preserve the hero for strategic
+    // operations and a later recovery instead of wasting its turn in a doomed
+    // garrison. A credible defense remains a reason to hold position.
+    const townLikelyToFall = stationedThreat?.threats.some(threat =>
+      threat.arrivalTurns <= 1 && threat.attackWinRate >= 80
+    );
     if (stationedThreat && ['high', 'critical'].includes(stationedThreat.level)
-      && !mustCompleteGuaranteedExcursion) continue;
+      && !mustCompleteGuaranteedExcursion && !townLikelyToFall) continue;
 
     let defenseAssignment = mustCompleteGuaranteedExcursion ? null : chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -832,7 +839,9 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
       Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
       buildingReserve
     );
-    const retained = level === 'critical' ? 0 : normalReserve;
+    const retained = level === 'critical'
+      ? Math.max(Math.floor(balance * AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO), buildingReserve)
+      : normalReserve;
     budget[resourceId] = Math.max(0, balance - retained);
   }
   return budget;
@@ -950,7 +959,7 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
           creature: CREATURES[creatureId], count, context: null,
           townId: town.id, destination: 'garrison', army: town.garrison
         });
-      } else if (threat.level !== 'critical' && score.gain <= AI_GARRISON_MIN_DEFENSE_GAIN) {
+      } else if (threat.level !== 'critical' && score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) {
         continue;
       }
       const candidate = { creatureId, count, ...score };

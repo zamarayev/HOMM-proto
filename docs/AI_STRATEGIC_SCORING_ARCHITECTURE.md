@@ -171,7 +171,9 @@ interrupting a hero already stationed in a town, the evaluator estimates:
 
 The recovery simulation does not assume the original garrison survives a town capture.
 A return-before-attack, a viable interception of the incoming attacker, a viable retake,
-or an independently adequate garrison allows the expedition to continue. The required retake probability is value-aware: 55% for a low-value
+or an independently adequate garrison allows the expedition to continue. Intercepting
+one attacker is sufficient only when no other imminent attacker remains, or the garrison
+can stop all remaining imminent attackers. The required retake probability is value-aware: 55% for a low-value
 detour, 45% for a normal objective, and 30% for a very high-value objective; a task that
 is at least 75% complete can reduce the threshold by another 5 points (never below 30%).
 Otherwise, the town remains the hero's immediate priority and the strategic task is

@@ -123,3 +123,36 @@ export function getKingdomGoalUrgency(context, townId) {
   if (context.expeditionActive) return 1.2;
   return 1;
 }
+/**
+ * Strategic value of recruiting one available creature stack. Tactical defense
+ * gains are evaluated separately by the combat simulator; this score guides
+ * ordinary development recruitment between the hero and town garrison.
+ * @param {{creature:any,count:number,context:ReturnType<typeof createKingdomDevelopmentContext>,townId:string|number,destination?:'hero'|'garrison'}} input
+ */
+export function scoreKingdomRecruitment({
+  creature, count, context, townId, destination = 'garrison'
+}) {
+  if (!creature || !Number.isFinite(count) || count <= 0) return 0;
+  const strength = Math.max(0,
+    Number(creature.attack) + Number(creature.defense)
+    + Number(creature.minDmg) + Number(creature.maxDmg) + Number(creature.speed)
+  );
+  const weightedCost = Object.entries(creature.cost ?? {}).reduce((sum, [resource, amount]) => {
+    const weight = resource === 'gold' ? 1
+      : resource === 'wood' || resource === 'ore' ? 250 : 500;
+    return sum + Math.max(0, Number(amount) || 0) * weight * count;
+  }, 0);
+  let multiplier = 1;
+  const id = String(townId);
+  const threat = context?.threats[id] ?? 'safe';
+  const recovering = context?.recoveringTownIds.has(id) ?? false;
+
+  if (destination === 'garrison' && (threat === 'critical' || threat === 'high')) {
+    multiplier = threat === 'critical' ? 2 : 1.6;
+  } else if (recovering) {
+    multiplier = destination === 'hero' ? 1.5 : 1.35;
+  } else if (context?.expeditionActive) {
+    multiplier = destination === 'hero' ? 1.25 : 1.1;
+  }
+  return Math.round((strength * count / Math.max(1, weightedCost)) * multiplier * 1000);
+}

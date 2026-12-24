@@ -175,7 +175,7 @@ export const AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE = 50;
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
  * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
-export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null }) {
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null, excludeObjectId = null }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
@@ -195,6 +195,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
       const isCapturableMine = object.type === 'mine' && object.owner !== playerId
         && Number.isFinite(Number(object.dailyIncome)) && Number(object.dailyIncome) > 0;
       return (isResource || isCapturableMine)
+        && (excludeObjectId == null || String(object.id) !== String(excludeObjectId))
         && !(object.x === hero.x && object.y === hero.y);
     })
     .sort((a, b) => {

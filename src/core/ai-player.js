@@ -499,7 +499,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const townExcursion = guaranteedTownExcursion
       ?? (['resource', 'mine'].includes(target.objectiveType)
         && !forceConcentrationPlan.has(String(h.id))
-        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
+        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked,
+          excludeObjectId: target.objectiveType === 'mine' ? target.id : null })
         : null);
     const objectiveScore = Number.isFinite(target.score)
       ? target.score

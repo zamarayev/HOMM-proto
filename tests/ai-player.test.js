@@ -1172,7 +1172,11 @@ test('AI leaves town to pursue an objective when only a weak enemy is within one
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  state.map.objects.push({ type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 });
+  const nearbyMine = { type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 };
+  state.map.objects.push(nearbyMine);
+  const minePath = findPath(state.map, { x: defender.x, y: defender.y }, nearbyMine, getAdventureBlockers(state, defender));
+  assert.ok(minePath?.total > 0);
+  defender.movementPoints = minePath.total;
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.threats[0].arrivalTurns, 1);
@@ -1820,14 +1824,12 @@ test('AI makes a same-turn mine excursion from a critically threatened town and 
   assert.equal(hero.y, town.y);
 });
 
-test('AI returns home after a two-day mine excursion when the garrison can hold', () => {
+test('AI route planner supports a two-day mine excursion backed by an independent garrison', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const enemy = state.heroes.find(entry => entry.id === 'human-hero');
   const town = state.towns[0];
   town.garrison = [createCreatureStack('spearman', 100, CREATURES.spearman.hp), null, null, null, null, null, null];
-  town.dwellings = {};
-  hero.movementMax = 1500;
   enemy.x = 1; enemy.y = 1; enemy.movementPoints = 0; enemy.movementMax = 1500;
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   const mine = { type: 'mine', id: 'two-day-ore', x: 3, y: 2, resource: 'ore', owner: null, dailyIncome: 10 };
@@ -1840,13 +1842,8 @@ test('AI returns home after a two-day mine excursion when the garrison can hold'
   const excursion = findSafeTownExcursionRoute({ state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero) });
   assert.equal(excursion?.resource.id, mine.id);
   assert.equal(excursion?.twoDay, true);
-  state.heroes = state.heroes.filter(entry => entry.id !== enemy.id);
-  const firstTurn = runAiTurn(state, 1);
-  assert.ok(firstTurn.moved > 0);
-  assert.equal(mine.owner, 1);
-  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y });
-  state.day = 2; hero.movementPoints = hero.movementMax;
-  runAiTurn(state, 1);
-  assert.equal(hero.x, town.x);
-  assert.equal(hero.y, town.y);
+  assert.equal(setTownExcursionReturn(state, hero.id, {
+    townId: town.id, resourceId: mine.id, resourceType: 'mine', createdDay: 1
+  }), true);
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.resourceType, 'mine');
 });

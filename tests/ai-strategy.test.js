@@ -154,3 +154,51 @@ test('hero target value accounts for the expected loss of the attacking hero and
   assert.ok(weakScore < 4.8, 'even a weak hero has a meaningful replacement cost');
   assert.ok(strongScore < weakScore, 'risking a developed hero and army must be less attractive');
 });
+
+test('hero role multipliers favor matching objective categories without blocking other roles', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const mine = {
+    id: 'wood-mine', type: 'mine', objectiveType: 'mine',
+    resource: 'wood', dailyIncome: 4, owner: null, x: 3, y: 2
+  };
+  const base = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0
+  });
+  const explorer = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0,
+    heroRoles: new Set(['explorer'])
+  });
+  const attacker = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0,
+    heroRoles: new Set(['main_attacker'])
+  });
+
+  assert.ok(base > 0);
+  assert.equal(explorer, base * 1.2);
+  assert.equal(attacker, base, 'off-role actions remain available at their ordinary value');
+});
+
+test('combined hero roles weight several categories without multiplying role bonuses together', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  const roles = new Set(['main_attacker', 'explorer', 'defender']);
+  const mine = {
+    id: 'wood-mine', type: 'mine', objectiveType: 'mine',
+    resource: 'wood', dailyIncome: 4, owner: null, x: 3, y: 2
+  };
+  const mineBase = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0
+  });
+  const mineCombined = scoreStrategicObjective({
+    state, candidate: mine, playerId: 1, pathCost: 0, heroRoles: roles
+  });
+  const monster = { id: 'neutral', type: 'monster', objectiveType: 'monster' };
+  const combatBase = scoreStrategicObjective({
+    state, candidate: monster, playerId: 1, pathCost: 0
+  });
+  const combatCombined = scoreStrategicObjective({
+    state, candidate: monster, playerId: 1, pathCost: 0, heroRoles: roles
+  });
+
+  assert.equal(mineCombined, mineBase * 1.2);
+  assert.equal(combatCombined, combatBase * 1.2);
+});

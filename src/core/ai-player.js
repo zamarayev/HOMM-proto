@@ -102,6 +102,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = townThreats[String(town.id)];
     const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
+    const hasNearThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 2);
     const defensivePurchases = hasImmediateThreat
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
       : [];

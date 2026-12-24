@@ -9,7 +9,7 @@ function fixture() {
   return {
     day: 1, map,
     players: [{ id: 1, isAI: true, resources: createResourcePool({ wood: 1, gold: 500 }) }],
-    towns: [createTown({ id: 'town', owner: 1, faction: 'castle', buildings: {}, dwellings: { spearman: 5 } })]
+    towns: [createTown({ id: 'town', owner: 1, faction: 'castle', buildings: { town_hall: true }, dwellings: { spearman: 5 } })]
   };
 }
 

@@ -929,6 +929,7 @@ test('AI does not waste a hero turn holding a critical town that cannot be defen
   state.towns[0].garrison = Array(7).fill(null);
   state.towns[0].dwellings = {};
   defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  defender.movementPoints = 800;
   const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Critical enemy', x: 1, y: 1, attack: 2, defense: 2 });
   enemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(enemy);
@@ -1048,6 +1049,7 @@ test('AI does not idle in a high-threat town that cannot be held', () => {
   town.dwellings = {};
   town.buildings = {};
   defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  defender.movementPoints = 800;
 
   const enemy = createHero({
     id: 'one-turn-enemy', owner: 0, name: 'Approaching enemy', x: 1, y: 1,

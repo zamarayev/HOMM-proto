@@ -736,6 +736,43 @@ test('AI reinforces its town garrison for a weak one-turn Watch threat before he
     'the defensive purchase must not be transferred into the stationed hero');
 });
 
+test('AI starts building a garrison for a stationed hero when a Watch threat is two turns away', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  town.builtToday = true;
+  town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  town.dwellings = { spearman: 10 };
+  defender.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  defender.attack = 10;
+  defender.defense = 10;
+  enemy.x = town.x + 2;
+  enemy.y = town.y;
+  enemy.movementPoints = 0;
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town,
+    getAdventureBlockers(state, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
+  enemy.attack = 0;
+  enemy.defense = 0;
+  enemy.army[0] = createCreatureStack('spearman', 12, CREATURES.spearman.hp);
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 100, ore: 100 });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.threats[0].arrivalTurns, 2);
+  assert.equal(threat.level, 'watch');
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.recruited.some(entry => /^ai-town:spearmanx/.test(entry)),
+    'the AI should invest in the town garrison instead of relying only on its stationed hero');
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'the defensive purchase must remain in the garrison');
+  assert.ok(defender.x !== town.x || defender.y !== town.y,
+    'after preparing the garrison, the hero should remain free to resume its expedition');
+});
+
 test('AI autonomously reinforces a critical town garrison without a stationed hero', () => {
   const state = fixture();
   const town = state.towns[0];

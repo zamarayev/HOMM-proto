@@ -271,11 +271,13 @@ test('a strategic expedition cannot assume an automatic same-day return after re
   const state = { day: 10, map, towns: [town], heroes: [defender, enemy] };
 
   const result = assessTownRecoverability({
-    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 0
+    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 1
   });
 
+  assert.equal(result.taskEtaTurns, 0,
+    'the hero reaches and resolves the target interaction during the current turn');
   assert.equal(result.returnEtaTurns, 1,
-    'a strategic task ends at its target; a same-day return is only valid for an explicit return excursion');
+    'the hero remains away after completing the task, but the action must not be double-counted after route travel');
   assert.equal(result.enemyArrivalTurns, 1);
 });
 

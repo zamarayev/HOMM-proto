@@ -824,7 +824,7 @@ export const AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO = 0.5;
 export const AI_GARRISON_MIN_DEFENSE_GAIN = 5;
 export const AI_GARRISON_EMPTY_LAYER_BONUS = 5;
 
-function getGarrisonRecruitmentBudget(town, resources, level) {
+function getGarrisonRecruitmentBudget(town, resources, level, reserveResources = resources) {
   const priorities = FACTIONS[town.faction]?.ai?.buildingPriority ?? [];
   const nextBuilding = priorities
     .map(id => BUILDINGS[id])
@@ -834,11 +834,15 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
   const budget = {};
   for (const resourceId of RESOURCE_IDS) {
     const balance = Math.max(0, Number(resources?.[resourceId]) || 0);
-    const buildingReserve = Math.min(balance, nextBuilding?.cost?.[resourceId] ?? 0);
+    const reserveBalance = Math.max(0, Number(reserveResources?.[resourceId]) || 0);
+    const buildingReserve = Math.min(reserveBalance, nextBuilding?.cost?.[resourceId] ?? 0);
     const normalReserve = Math.max(
-      Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
+      Math.floor(reserveBalance * AI_GARRISON_NORMAL_RESERVE_RATIO),
       buildingReserve
     );
+    // Calculate the reserve once from the pre-defense balance. Recomputing it
+    // after every purchase would compound the release and eventually spend
+    // nearly the entire kingdom treasury.
     const retained = level === 'critical'
       ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
       : normalReserve;
@@ -937,10 +941,13 @@ function recruitTownGarrison(town, player, developmentContext = null) {
 
 function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
   const purchases = [];
-  // A confirmed Critical threat releases every resource reserve. Re-evaluate
-  // after each purchase because the shared pool and defensive composition change.
+  const reserveResources = { ...player.resources };
+  // Re-evaluate after each purchase, but keep the strategic reserve anchored
+  // to the pre-defense treasury so repeated purchases cannot drain it away.
   while (true) {
-    const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
+    const budget = getGarrisonRecruitmentBudget(
+      town, player.resources, threat.level, reserveResources
+    );
     const candidates = Object.keys(town.dwellings ?? {})
       .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
       .sort();

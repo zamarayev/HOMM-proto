@@ -299,8 +299,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
       ?? strategicTaskTarget?.objectiveType
       ?? strategicTaskTarget?.type;
-    const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
-      || strategicTask?.type === 'capture_town' ? 1 : 0;
+    // Captures, pickups and battles resolve immediately when the hero enters the target tile.
+    const taskActionTurns = 0;
     const taskPath = strategicTaskTarget
       ? findPath(state.map, { x: h.x, y: h.y }, strategicTaskTarget, getAdventureBlockers(state, h))
       : null;

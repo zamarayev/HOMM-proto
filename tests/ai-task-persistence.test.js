@@ -34,13 +34,13 @@ test('strategic objective commitments survive a JSON save/load round trip', asyn
   } = await import('../src/core/ai-task-persistence.js');
   const state = {};
   assert.equal(setAiObjectiveCommitment(state, 'hero-1', {
-    key: 'mine:mine-7', lastDay: 8, lastX: 3, lastY: 4,
-    lastDistance: 12, stalledTurns: 1
+    key: 'mine:mine-7', startedDay: 6, initialDistance: 20,
+    lastDay: 8, lastX: 3, lastY: 4, lastDistance: 12, stalledTurns: 1
   }), true);
   const restored = JSON.parse(JSON.stringify(state));
   assert.deepEqual(getAiObjectiveCommitments(restored)['hero-1'], {
-    key: 'mine:mine-7', lastDay: 8, lastX: 3, lastY: 4,
-    lastDistance: 12, stalledTurns: 1
+    key: 'mine:mine-7', startedDay: 6, initialDistance: 20,
+    lastDay: 8, lastX: 3, lastY: 4, lastDistance: 12, stalledTurns: 1
   });
   assert.equal(clearAiObjectiveCommitment(restored, 'hero-1'), true);
   assert.equal(Object.hasOwn(restored, 'aiObjectiveCommitments'), false);

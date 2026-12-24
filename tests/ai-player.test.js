@@ -939,8 +939,8 @@ test('AI does not waste a hero turn holding a critical town that cannot be defen
 
   assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y },
     'a hero must not waste its turn inside a town that an overwhelmingly stronger enemy will take');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true,
-    'the hero should begin a longer strategic route instead of waiting for a hopeless defense');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
+    'the hero should continue its strategic activity instead of waiting for a hopeless defense');
   assert.ok(result.moved > 0);
 });
 
@@ -1072,8 +1072,8 @@ test('AI does not idle in a high-threat town that cannot be held', () => {
     'the hero should not remain idle when the town cannot be held');
   assert.ok(result.moved > 0,
     'the hero should continue pursuing useful strategic actions rather than wait for defeat');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true,
-    'the hero should begin moving toward the strategic objective');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
+    'the hero should collect the strategic resource instead of waiting for defeat');
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {

@@ -668,8 +668,11 @@ function countLosses(before, after) {
 }
 
 function recruitAtTown(town, hero, player, summary, developmentContext = null) {
-  const threatLevel = developmentContext?.threats?.[String(town.id)] ?? 'safe';
-  const budget = getGarrisonRecruitmentBudget(town, player.resources, threatLevel);
+  // Keep a modest shared-resource reserve for the next kingdom action without
+  // letting a distant future building consume the entire recruitment budget.
+  const budget = Object.fromEntries(RESOURCE_IDS.map(resource => [
+    resource, Math.floor(Math.max(0, Number(player.resources?.[resource]) || 0) * 0.8)
+  ]));
   const available = Object.keys(town.dwellings ?? {})
     .filter(id => (town.dwellings[id] ?? 0) > 0 && CREATURES[id]
       && (town.faction !== 'duskhold' || CREATURES[id].faction === 'duskhold'))
@@ -797,7 +800,7 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
   return { gain, efficiency: gain / Math.max(1, unitCost) };
 }
 
-function recruitTownGarrison(town, player) {
+function recruitTownGarrison(town, player, developmentContext = null) {
   const budget = getGarrisonRecruitmentBudget(town, player.resources, 'watch');
   const candidates = Object.keys(town.dwellings ?? {})
     .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)

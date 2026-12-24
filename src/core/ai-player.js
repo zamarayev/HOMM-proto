@@ -265,16 +265,25 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     let assignedDefenseTownId = null;
     let fallbackRecruitment = null;
     const stationedTown = ownTowns.find(town => town.x === h.x && town.y === h.y);
-    if (stationedTown) {
-      const stationedThreat = assessTownThreat(state, stationedTown, playerId);
-      // A nearby enemy is not, by itself, a reason to pin the hero to town.
-      // Watch-level threats are informational: leave the hero free to pursue
-      // economic and offensive objectives. Only credible High/Critical threats
-      // justify keeping the stationed defender in place.
-      if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
-    }
+    const stationedThreat = stationedTown
+      ? assessTownThreat(state, stationedTown, playerId)
+      : null;
+    // A guaranteed same-day resource round trip has hard priority over even
+    // a Critical town threat. Overnight excursions do not qualify.
+    const guaranteedTownExcursion = stationedTown
+      ? findSafeTownExcursionRoute({
+        state, hero: h, playerId, blocked: getAdventureBlockers(state, h),
+        sameDayOnly: true
+      })
+      : null;
+    const mustCompleteGuaranteedExcursion = Boolean(
+      guaranteedTownExcursion
+      && ['high', 'critical'].includes(stationedThreat?.level)
+    );
+    if (stationedThreat && ['high', 'critical'].includes(stationedThreat.level)
+      && !mustCompleteGuaranteedExcursion) continue;
 
-    let defenseAssignment = chooseTownDefenseAssignment(
+    let defenseAssignment = mustCompleteGuaranteedExcursion ? null : chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
     );
     const interruptedTask = taskPlan.getTask(h.id);
@@ -423,16 +432,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // A nearby owned town can serve as a temporary home base: collect a
     // valuable resource only when the hero can return there this same turn.
     // Do not interrupt coordinated assaults or town/hero objectives.
-    const townExcursion = ['resource', 'mine'].includes(target.objectiveType)
-      && !forceConcentrationPlan.has(String(h.id))
-      ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
-      : null;
+    const townExcursion = guaranteedTownExcursion
+      ?? (['resource', 'mine'].includes(target.objectiveType)
+        && !forceConcentrationPlan.has(String(h.id))
+        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
+        : null);
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townExcursion && (target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
+      : townExcursion && (mustCompleteGuaranteedExcursion
+        || target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {

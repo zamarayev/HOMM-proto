@@ -139,6 +139,24 @@ test('AI does not divert a hero to defend an owned mine; it continues normal obj
   assert.ok(hero.y < 2, 'the hero should move toward the resource, not back toward the owned mine');
 });
 
+test('AI avoids an independent monster below the shared win threshold and continues its route', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push(
+    { type: 'monster', id: 'dangerous-independent-guard', x: 2, y: 2, creatureId: 'spearman', count: 500 },
+    { type: 'resource', id: 'safe-route-resource', x: 1, y: 3, resource: 'gold', amount: 500 }
+  );
+
+  const target = chooseObjective(state, hero, 1);
+
+  assert.equal(target?.id, 'safe-route-resource',
+    'a low-probability independent battle must not displace a reachable safe objective');
+});
+
 test('AI auto-resolves a weak neutral encounter and removes the defeated monster', () => {
   const state = fixture();
   state.towns[0].x = 7;

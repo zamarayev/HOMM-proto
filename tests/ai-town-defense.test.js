@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from '../src/core/ai-town-defense.js';
+import { assessTownRecoverability, assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from '../src/core/ai-town-defense.js';
 import { createHero, createTown, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { findPath } from '../src/core/pathfinding.js';

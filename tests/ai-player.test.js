@@ -1021,7 +1021,6 @@ test('AI holds a critical town when the hero cannot reliably retake it after los
 });
 
 
-
 test('AI uses Slice H recruitment fallback only after normal objectives are exhausted', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

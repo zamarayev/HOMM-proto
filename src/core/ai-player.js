@@ -8,7 +8,7 @@ import { BUILDINGS } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { buildStructure, canBuild, canRecruit, isBuildingAvailableToTown, maxRecruitCount, recruitCreature, transferArmyStack } from './town.js';
 import { RESOURCE_IDS } from '../data/types.js';
-import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
+import { assessTownRecoverability, assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
@@ -280,15 +280,31 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       guaranteedTownExcursion
       && ['high', 'critical'].includes(stationedThreat?.level)
     );
-    // Do not pin a hero to a town that is overwhelmingly likely to fall
-    // before it can be defended. In that case preserve the hero for strategic
-    // operations and a later recovery instead of wasting its turn in a doomed
-    // garrison. A credible defense remains a reason to hold position.
-    const townLikelyToFall = stationedThreat?.threats.some(threat =>
-      threat.arrivalTurns <= 1 && threat.attackWinRate >= 30
-    );
+    // A threat label alone must not cancel a strategic expedition. Estimate
+    // the complete task route, return timing, and the hero's ability to retake
+    // the town if the enemy captures it first.
+    const strategicTask = taskPlan.getTask(h.id);
+    const taskCanBeResumed = strategicTask
+      && !['defend_town', 'town_defense_fallback', 'recruitment_fallback'].includes(strategicTask.type);
+    const strategicTaskTarget = taskCanBeResumed
+      ? state.towns.find(entry => String(entry.id) === String(strategicTask.targetId))
+        ?? state.heroes.find(entry => String(entry.id) === String(strategicTask.targetId))
+        ?? (state.map.objects ?? []).find(entry => String(entry.id) === String(strategicTask.targetId))
+      : null;
+    const taskObjectiveType = strategicTask?.metadata?.objectiveType;
+    const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
+      || strategicTask?.type === 'capture_town' ? 1 : 0;
+    const townRecoverability = stationedTown
+      && stationedThreat
+      && ['high', 'critical'].includes(stationedThreat.level)
+      ? assessTownRecoverability({
+        state, town: stationedTown, hero: h, playerId,
+        taskTarget: strategicTaskTarget, taskActionTurns
+      })
+      : null;
+    const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
     if (stationedThreat && ['high', 'critical'].includes(stationedThreat.level)
-      && !mustCompleteGuaranteedExcursion && !townLikelyToFall) continue;
+      && !mustCompleteGuaranteedExcursion && !expeditionRecoverable) continue;
 
     let defenseAssignment = mustCompleteGuaranteedExcursion ? null : chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds

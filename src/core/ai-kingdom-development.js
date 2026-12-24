@@ -149,6 +149,53 @@ export function getKingdomGoalUrgency(context, townId) {
   if (context.expeditionActive) return 1.2;
   return 1;
 }
+/** Two deliberately broad combat categories; ranged includes every distance attack type. */
+export const AI_CREATURE_COMBAT_CATEGORIES = Object.freeze({
+  RANGED: 'ranged',
+  MELEE: 'melee'
+});
+
+/** Classify from the combat capability, never from localized creature names. */
+export function getCreatureCombatCategory(creature) {
+  return creature?.ranged === true
+    ? AI_CREATURE_COMBAT_CATEGORIES.RANGED
+    : AI_CREATURE_COMBAT_CATEGORIES.MELEE;
+}
+
+/** Use the same per-creature combat-strength proxy as strategic army scoring. */
+export function getArmyCombatStrengthByCategory(army) {
+  const totals = { ranged: 0, melee: 0 };
+  for (const stack of army ?? []) {
+    if (!stack || !(stack.count > 0)) continue;
+    const creature = CREATURES[stack.creatureId];
+    if (!creature) continue;
+    const category = getCreatureCombatCategory(creature);
+    const strength = Math.max(0,
+      Number(creature.attack) + Number(creature.defense)
+      + Number(creature.minDmg) + Number(creature.maxDmg)
+    );
+    totals[category] += strength * stack.count;
+  }
+  return totals;
+}
+
+/**
+ * Gently prefer the underrepresented half of the army. The 1:1 target is
+ * measured by combat strength, not creature count; the multiplier is bounded
+ * so composition never outweighs unit quality and affordability.
+ */
+export function getRecruitmentCompositionMultiplier({ creature, count, army } = {}) {
+  if (!creature || !(count > 0)) return 1;
+  const current = getArmyCombatStrengthByCategory(army);
+  const total = current.ranged + current.melee;
+  if (total <= 0) return 1;
+  const category = getCreatureCombatCategory(creature);
+  const share = current[category] / total;
+  const deficit = Math.max(0, 0.5 - share);
+  const excess = Math.max(0, share - 0.5);
+  return Math.max(0.8, Math.min(1.4, 1 + deficit * 0.8 - excess * 0.4));
+}
+
 /**
  * Strategic value of recruiting one available creature stack. Tactical defense
  * gains are evaluated separately by the combat simulator; this score guides
@@ -156,7 +203,7 @@ export function getKingdomGoalUrgency(context, townId) {
  * @param {{creature:any,count:number,context:ReturnType<typeof createKingdomDevelopmentContext>,townId:string|number,destination?:'hero'|'garrison'}} input
  */
 export function scoreKingdomRecruitment({
-  creature, count, context, townId, destination = 'garrison'
+  creature, count, context, townId, destination = 'garrison', army = null
 }) {
   if (!creature || !Number.isFinite(count) || count <= 0) return 0;
   const strength = Math.max(0,
@@ -180,7 +227,8 @@ export function scoreKingdomRecruitment({
   } else if (context?.expeditionActive) {
     multiplier = destination === 'hero' ? 1.25 : 1.1;
   }
-  return Math.round((strength * count / Math.max(1, weightedCost)) * multiplier * 1000);
+  const compositionMultiplier = getRecruitmentCompositionMultiplier({ creature, count, army });
+  return Math.round((strength * count / Math.max(1, weightedCost)) * multiplier * compositionMultiplier * 1000);
 }
 
 

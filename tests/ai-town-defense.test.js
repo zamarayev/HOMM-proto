@@ -286,6 +286,42 @@ test('a hero may finish a longer objective and retake a temporarily lost town', 
   assert.ok(result.enemyOccupationTurns > 0);
 });
 
+test('strategic objective value lowers the retake probability required to continue an expedition', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'scored-home', owner: 1, name: 'Scored home', x: 2, y: 1 });
+  const defender = hero('scored-returner', 1, 2, 1, 100);
+  defender.attack = 10;
+  defender.defense = 10;
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+  const enemy = hero('scored-town-taker', 0, 0, 1, 30);
+  enemy.attack = 20;
+  enemy.defense = 0;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'valuable-mine', x: 9, y: 1 };
+  const state = { day: 11, map, towns: [town], heroes: [defender, enemy] };
+
+  const valuable = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget,
+    strategicTaskValue: 25
+  });
+  const premium = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget,
+    strategicTaskValue: 35
+  });
+  const lowValue = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget,
+    strategicTaskValue: 10
+  });
+
+  assert.equal(valuable.requiredRetakeWinRate, 35);
+  assert.equal(premium.requiredRetakeWinRate, 25);
+  assert.equal(lowValue.requiredRetakeWinRate, 55);
+  assert.equal(valuable.decision, 'continue_expedition',
+    'a valuable objective should remain viable when retaking the town is credible');
+});
+
 test('a hero holds position when it cannot return in time or retake the town', () => {
   const map = createTileMap(10, 3, 0);
   const town = createTown({ id: 'last-hope', owner: 1, name: 'Last hope', x: 2, y: 1 });

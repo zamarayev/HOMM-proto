@@ -73,7 +73,7 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
     else if (isDwelling) multiplier = 1.7;
     else if (isIncome) multiplier = 0.65;
   } else if (threat === 'high') {
-    if (isFortification) multiplier = 1.9;
+    if (isFortification) multiplier = 2.2;
     else if (isDwelling) multiplier = 1.55;
     else if (isIncome) multiplier = 0.8;
   } else if (recovering) {
@@ -118,7 +118,7 @@ export function rankKingdomBuildingCandidates({ towns, prioritiesByTown, buildin
       const isFortification = building.id === 'fort' || building.id === 'citadel';
       const isDwelling = Boolean(building.creatureId);
       const allocationMultiplier = threat === 'critical' && isFortification ? 5
-        : threat === 'high' && isFortification ? 2.5
+        : threat === 'high' && isFortification ? 5
           : context?.hasRecovery && isDwelling ? 1.5 : 1;
       candidates.push({
         town,

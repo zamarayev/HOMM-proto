@@ -270,9 +270,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const stationedThreat = stationedTown
       ? assessTownThreat(state, stationedTown, playerId)
       : null;
-    // A same-day resource route is only an optional economic detour. It
-    // must not override a committed strategic objective or the town-defense
-    // recoverability decision.
+    // A guaranteed same-day resource pickup with a same-day return is a
+    // bounded economic action: it cannot leave the town exposed overnight,
+    // so it remains available even when a longer expedition is not recoverable.
     const guaranteedTownExcursion = stationedTown
       ? findSafeTownExcursionRoute({
         state, hero: h, playerId, blocked: getAdventureBlockers(state, h),
@@ -323,8 +323,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       })
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
-    if (stationedThreat && stationedThreat.level !== 'safe'
-      && !expeditionRecoverable) continue;
+    const townDefenseBlocksExpedition = Boolean(stationedThreat
+      && stationedThreat.level !== 'safe' && !expeditionRecoverable);
+    if (townDefenseBlocksExpedition && !guaranteedTownExcursion) continue;
 
     let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -485,9 +486,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townExcursion && townExcursion.score > objectiveScore
-        ? townExcursion.path
-        : valuedRoute?.path ?? directPath;
+      : townDefenseBlocksExpedition && guaranteedTownExcursion
+        ? guaranteedTownExcursion.path
+        : townExcursion && townExcursion.score > objectiveScore
+          ? townExcursion.path
+          : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
       setTownExcursionReturn(state, h.id, {
         townId: String(townExcursion.town.id),

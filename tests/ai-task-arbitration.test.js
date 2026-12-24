@@ -38,4 +38,19 @@ test('a critical confirmed threat can override a strong strategic commitment', (
   assert.ok(result.adjustedBenefit > result.switchingCost);
 });
 
-test('route blockage and changed com¶»§q«^
+test('route blockage and changed combat viability pause rather than erase a valid task', () => {
+  for (const reason of ['route_blocked', 'combat_unviable']) {
+    assert.equal(evaluateTaskInterruption({
+      taskStatus: 'active', reason
+    }).action, 'pause');
+  }
+});
+
+test('completed or unavailable targets are terminal rather than tactical pauses', () => {
+  assert.equal(evaluateTaskInterruption({
+    taskStatus: 'active', reason: 'target_completed'
+  }).action, 'complete');
+  assert.equal(evaluateTaskInterruption({
+    taskStatus: 'active', reason: 'target_unavailable'
+  }).action, 'invalidate');
+});

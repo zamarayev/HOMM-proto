@@ -187,7 +187,7 @@ export function assessTownRecoverability({
   );
   const canRetake = retakeWinRate != null
     && retakeWinRate >= requiredRetakeWinRate;
-  const taskNeutralizesThreat = taskWinRate != null
+  const targetsImminentThreat = taskWinRate != null
     && taskWinRate >= requiredRetakeWinRate
     && imminent.some(item => String(item.heroId) === String(taskTarget?.id)
       && taskEtaTurns <= item.arrivalTurns);
@@ -207,6 +207,10 @@ export function assessTownRecoverability({
   const canHoldWithoutHero = armyAlive(town.garrison)
     && garrisonAttackWinRates.length > 0
     && garrisonAttackWinRates.every(winRate => winRate < 45);
+  // Defeating one approaching hero is enough only when no other imminent
+  // attacker remains, or the permanent garrison can stop all the others.
+  const taskNeutralizesThreat = targetsImminentThreat
+    && (imminent.length === 1 || canHoldWithoutHero);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
   const decision = returnsBeforeAttack || taskNeutralizesThreat || canRetake || canHoldWithoutHero

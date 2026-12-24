@@ -34,4 +34,41 @@ export function evaluateObjectiveReplanning({
 
   const currentDay = Number.isFinite(Number(day)) ? Number(day) : Number(commitment.lastDay);
   let stalledTurns = Math.max(0, Math.min(
-    AI_OBJECTIVE_REPLAN_STA¶»§q«^
+    AI_OBJECTIVE_REPLAN_STALL_LIMIT,
+    Number(commitment.stalledTurns) || 0
+  ));
+
+  if (currentDay > Number(commitment.lastDay)) {
+    const hasDistanceHistory = Number.isFinite(Number(commitment.lastDistance))
+      && Number.isFinite(Number(currentDistance));
+    const didNotProgress = hasDistanceHistory
+      ? Number(currentDistance) >= Number(commitment.lastDistance)
+      : !hero || (hero.x === commitment.lastX && hero.y === commitment.lastY);
+    stalledTurns = didNotProgress
+      ? Math.min(AI_OBJECTIVE_REPLAN_STALL_LIMIT, stalledTurns + Math.min(
+        AI_OBJECTIVE_REPLAN_STALL_LIMIT,
+        currentDay - Number(commitment.lastDay)
+      ))
+      : 0;
+  }
+
+  const initialDistance = Number(commitment.initialDistance);
+  const remainingDistance = Number(currentDistance);
+  const hasProgressHistory = Number.isFinite(initialDistance) && initialDistance > 0
+    && Number.isFinite(remainingDistance);
+  const progressRatio = hasProgressHistory
+    ? Math.max(0, Math.min(1, (initialDistance - remainingDistance) / initialDistance))
+    : 0;
+  const progressBonus = progressRatio * AI_OBJECTIVE_REPLAN_PROGRESS_BONUS;
+
+  // Stalling gradually releases both the baseline hysteresis and the
+  // progress-based commitment bonus. After the stall limit there is no lock.
+  const persistence = 1 - stalledTurns / AI_OBJECTIVE_REPLAN_STALL_LIMIT;
+  const remainingBaseMargin = Math.max(0, baseMargin - stalledTurns * AI_OBJECTIVE_REPLAN_MARGIN_STEP);
+  const effectiveMargin = Math.max(0, remainingBaseMargin + progressBonus * persistence);
+  const shouldSwitch = Number.isFinite(bestScore) && Number.isFinite(committedScore)
+    ? bestScore > committedScore + effectiveMargin
+    : false;
+
+  return { stalledTurns, effectiveMargin, shouldSwitch };
+}

@@ -114,5 +114,5 @@ test('live objective scoring discounts uncertain combat rewards through expected
     combatRisk: { winRate: 60, averageLossRatio: 0 }
   });
   assert.ok(uncertain < certain);
-  assert.ok(Math.abs(uncertain - certain * 0.6 - 12) < 0.001);
+  assert.ok(Math.abs(uncertain - (certain * 0.6 - 12)) < 0.001);
 });

@@ -110,7 +110,6 @@ export function assessTownRecoverability({
 
   const firstThreat = relevantThreats[0];
   // A same-turn tie is not guaranteed: the enemy may resolve its move first.
-  const returnsBeforeAttack = returnEtaTurns < firstThreat.arrivalTurns;
   if (!taskRouteAvailable) {
     return {
       decision: 'hold_defense',
@@ -207,12 +206,12 @@ export function assessTownRecoverability({
   );
   const canRetake = retakeWinRate != null
     && retakeWinRate >= requiredRetakeWinRate;
-  const targetsImminentThreat = taskWinRate != null
+  const targetsProjectedThreat = taskWinRate != null
     && taskWinRate >= requiredRetakeWinRate
     && relevantThreats.some(item => String(item.heroId) === String(taskTarget?.id)
       && taskEtaTurns <= item.arrivalTurns);
 
-  // The permanent garrison must be able to stop every imminent attacker,
+  // The permanent garrison must be able to stop every projected attacker,
   // not merely the strongest one, before it can safely release the hero.
   const garrisonAttackWinRates = relevantThreats.map(item => {
     const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
@@ -227,23 +226,22 @@ export function assessTownRecoverability({
   const canHoldWithoutHero = armyAlive(town.garrison)
     && garrisonAttackWinRates.length > 0
     && garrisonAttackWinRates.every(winRate => winRate < 45);
-  // Defeating one approaching hero is enough only when no other imminent
+  // Defeating one approaching hero is enough only when no other projected
   // attacker remains, or the permanent garrison can stop all the others.
-  const taskNeutralizesThreat = targetsImminentThreat
+  const taskNeutralizesThreat = targetsProjectedThreat
     && (relevantThreats.length === 1 || canHoldWithoutHero);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
-  const decision = returnsBeforeAttack || taskNeutralizesThreat || canRetake || canHoldWithoutHero
+  const decision = taskNeutralizesThreat || canRetake || canHoldWithoutHero
     ? 'continue_expedition'
     : 'hold_defense';
 
   return {
     decision,
-    reason: returnsBeforeAttack ? 'return_before_attack'
-      : taskNeutralizesThreat ? 'intercepting_attacker'
-        : canRetake ? 'retake_is_viable'
-          : canHoldWithoutHero ? 'garrison_can_hold'
-            : 'loss_not_recoverable',
+    reason: taskNeutralizesThreat ? 'intercepting_attacker'
+      : canRetake ? 'retake_is_viable'
+        : canHoldWithoutHero ? 'garrison_can_hold'
+          : 'loss_not_recoverable',
     threat,
     taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
     taskEtaTurns,

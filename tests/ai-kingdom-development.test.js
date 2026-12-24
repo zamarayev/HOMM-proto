@@ -4,7 +4,8 @@ import {
   createKingdomDevelopmentContext,
   getKingdomBuildingCategory,
   rankKingdomBuildingCandidates,
-  scoreKingdomDevelopmentBuilding
+  scoreKingdomDevelopmentBuilding,
+  scoreKingdomRecruitment
 } from '../src/core/ai-kingdom-development.js';
 
 const buildings = {
@@ -85,4 +86,48 @@ test('global candidate ranking is deterministic and respects town build availabi
   });
   assert.ok(ranked.every(candidate => candidate.town.id === 'b-town'));
   assert.equal(ranked[0].buildingId, 'town_hall');
+});
+
+
+test('recruitment shifts toward garrisons under threat and expedition support during campaigns', () => {
+  const creature = {
+    attack: 5, defense: 4, minDmg: 2, maxDmg: 4, speed: 5,
+    cost: { gold: 100, wood: 1 }
+  };
+  const safe = createKingdomDevelopmentContext({ ownTownCount: 1 });
+  const expedition = createKingdomDevelopmentContext({
+    expeditionActive: true, ownTownCount: 1
+  });
+  const threatened = createKingdomDevelopmentContext({
+    townThreats: { capital: { level: 'critical' } }, ownTownCount: 1
+  });
+  const safeGarrison = scoreKingdomRecruitment({
+    creature, count: 5, context: safe, townId: 'capital', destination: 'garrison'
+  });
+  const expeditionHero = scoreKingdomRecruitment({
+    creature, count: 5, context: expedition, townId: 'capital', destination: 'hero'
+  });
+  const threatenedGarrison = scoreKingdomRecruitment({
+    creature, count: 5, context: threatened, townId: 'capital', destination: 'garrison'
+  });
+  assert.ok(expeditionHero > safeGarrison);
+  assert.ok(threatenedGarrison > expeditionHero);
+});
+
+test('recovery recruitment supports both garrison and hero force preparation', () => {
+  const creature = {
+    attack: 5, defense: 4, minDmg: 2, maxDmg: 4, speed: 5,
+    cost: { gold: 100 }
+  };
+  const context = createKingdomDevelopmentContext({
+    recoveryTownIds: ['capital'], ownTownCount: 1
+  });
+  const heroScore = scoreKingdomRecruitment({
+    creature, count: 5, context, townId: 'capital', destination: 'hero'
+  });
+  const garrisonScore = scoreKingdomRecruitment({
+    creature, count: 5, context, townId: 'capital', destination: 'garrison'
+  });
+  assert.ok(heroScore > 0);
+  assert.ok(garrisonScore > 0);
 });

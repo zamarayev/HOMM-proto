@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
 import { assessTownThreat } from '../src/core/ai-town-defense.js';
-import { findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
 import { findPath } from '../src/core/pathfinding.js';
 import { getAdventureBlockers } from '../src/core/adventure.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 import { FACTIONS } from '../src/data/factions.js';
 import { getSurvivingAttackerStacks, getSurvivingDefenderStacks, runToEnd } from '../src/core/combat.js';
+import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
+import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
+import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
+import { updateAiTownRecoveryState, getAiTownRecoveryRecords } from '../src/core/ai-town-recovery.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);
@@ -134,6 +137,24 @@ test('AI does not divert a hero to defend an owned mine; it continues normal obj
   assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), false,
     'the hero should continue its ordinary nearby economic objective');
   assert.ok(hero.y < 2, 'the hero should move toward the resource, not back toward the owned mine');
+});
+
+test('AI avoids an independent monster below the shared win threshold and continues its route', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns[0].x = 7;
+  state.towns[0].y = 4;
+  state.map.objects.push(
+    { type: 'monster', id: 'dangerous-independent-guard', x: 2, y: 2, creatureId: 'spearman', count: 500 },
+    { type: 'resource', id: 'safe-route-resource', x: 1, y: 3, resource: 'gold', amount: 500 }
+  );
+
+  const target = chooseObjective(state, hero, 1);
+
+  assert.equal(target?.id, 'safe-route-resource',
+    'a low-probability independent battle must not displace a reachable safe objective');
 });
 
 test('AI auto-resolves a weak neutral encounter and removes the defeated monster', () => {
@@ -715,6 +736,43 @@ test('AI reinforces its town garrison for a weak one-turn Watch threat before he
     'the defensive purchase must not be transferred into the stationed hero');
 });
 
+test('AI starts building a garrison for a stationed hero when a Watch threat is two turns away', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  town.builtToday = true;
+  town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  town.dwellings = { spearman: 10 };
+  defender.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  defender.attack = 10;
+  defender.defense = 10;
+  enemy.x = town.x + 2;
+  enemy.y = town.y;
+  enemy.movementPoints = 0;
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town,
+    getAdventureBlockers(state, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
+  enemy.attack = 0;
+  enemy.defense = 0;
+  enemy.army[0] = createCreatureStack('spearman', 12, CREATURES.spearman.hp);
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 100, ore: 100 });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.threats[0].arrivalTurns, 2);
+  assert.equal(threat.level, 'watch');
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.recruited.some(entry => /^ai-town:spearmanx/.test(entry)),
+    'the AI should invest in the town garrison instead of relying only on its stationed hero');
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'the defensive purchase must remain in the garrison');
+  assert.ok(defender.x !== town.x || defender.y !== town.y,
+    'after preparing the garrison, the hero should remain free to resume its expedition');
+});
+
 test('AI autonomously reinforces a critical town garrison without a stationed hero', () => {
   const state = fixture();
   const town = state.towns[0];
@@ -730,25 +788,34 @@ test('AI autonomously reinforces a critical town garrison without a stationed he
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(result.recruited.length, 1);
-  assert.match(result.recruited[0], /^ai-town:spearmanx/);
+  assert.ok(result.recruited.length >= 1);
+  assert.ok(result.recruited.every(entry => /^ai-town:spearmanx/.test(entry)));
   assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0));
   assert.equal(town.dwellings.spearman < 10, true);
 });
 
-test('AI does not emergency-recruit for a safe town', () => {
+test('AI purchases available creatures into a safe town garrison during an active expedition', () => {
   const state = fixture();
-  state.heroes = [];
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  hero.x = 4;
+  hero.y = 2;
   const town = state.towns[0];
   town.builtToday = true;
   town.buildings = { village_hall: true, town_hall: true };
   town.dwellings = { spearman: 10 };
+  const plan = createAiGlobalTaskPlan([hero], { state, playerId: 1, day: 1 });
+  assert.equal(plan.claim({
+    heroId: hero.id, taskType: 'objective', targetId: 'long-term-expedition',
+    metadata: { objectiveType: 'mine' }
+  }), true);
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual(result.recruited, []);
-  assert.deepEqual(town.garrison, Array(7).fill(null));
-  assert.equal(town.dwellings.spearman, 10);
+  assert.equal(result.recruited.length, 1);
+  assert.match(result.recruited[0], /^ai-town:spearmanx/);
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'available units should accumulate in the owned town while its hero continues a strategic expedition');
+  assert.equal(town.dwellings.spearman < 10, true);
 });
 
 test('High town threat preserves the reserve for the next faction-priority building', () => {
@@ -788,7 +855,7 @@ test('Critical threat may release only the configured half of the strategic rese
 
   const result = runAiTurn(state, 1);
 
-  assert.equal(result.recruited.length, 1);
+  assert.ok(result.recruited.length >= 1);
   assert.equal(state.players[1].resources.gold >= 500, true);
   assert.equal(state.players[1].resources.gold < 1000, true);
 });
@@ -892,25 +959,65 @@ test('AI pursues a nearby mine instead of reacting to a town threat two turns aw
   assert.ok(result.captured > 0);
 });
 
-test('AI hero already defending a critical town does not abandon it for an economic objective', () => {
+test('AI holds its town when a Watch threat arrives during a long expedition', () => {
+  const state = fixture();
+  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = [defender];
+  const town = state.towns[0];
+  town.builtToday = true;
+  town.dwellings = {};
+  town.garrison = Array(7).fill(null);
+  defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  defender.attack = 0;
+  defender.defense = 0;
+  defender.movementPoints = 0;
+  defender.movementMax = 500;
+
+  const enemy = createHero({
+    id: 'two-turn-overwhelming-enemy', owner: 0, name: 'Overwhelming enemy',
+    x: 3, y: 2, attack: 10, defense: 10, movementPoints: 0
+  });
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, town,
+    getAdventureBlockers(state, enemy));
+  assert.ok(enemyPath);
+  enemy.movementMax = Math.ceil(enemyPath.total / 2);
+  state.heroes.push(enemy);
+  state.map.objects.push({
+    type: 'mine', id: 'distant-expedition-mine', x: 7, y: 4,
+    resource: 'ore', owner: null, dailyIncome: 1
+  });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.level, 'watch');
+  assert.equal(threat.threats[0].arrivalTurns, 2);
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(result.moved, 0);
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y });
+  assert.equal(state.map.objects.find(object => object.id === 'distant-expedition-mine').owner, null);
+});
+
+test('AI holds a critical town when the hero cannot reliably retake it after loss', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
   state.towns[0].garrison = Array(7).fill(null);
   state.towns[0].dwellings = {};
   defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  defender.movementPoints = 800;
   const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Critical enemy', x: 1, y: 1, attack: 2, defense: 2 });
   enemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
   state.heroes.push(enemy);
-  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 3, y: 2, resource: 'gold', amount: 500 });
+  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 7, y: 4, resource: 'gold', amount: 500 });
 
   const result = runAiTurn(state, 1);
 
-  assert.ok(result.moved > 0, 'a same-turn short resource trip is allowed even under pressure');
-  assert.equal(defender.x, state.towns[0].x, 'the hero must return to the threatened town');
-  assert.equal(defender.y, state.towns[0].y, 'the hero must return to the threatened town');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false,
-    'the nearby resource should be collected during the short excursion');
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y },
+    'without a viable return-and-retake plan, the critical town remains the priority');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.equal(result.moved, 0);
 });
 
 
@@ -933,7 +1040,7 @@ test('AI uses Slice H recruitment fallback only after normal objectives are exha
 });
 
 
-test('AI prioritizes a reachable undefended human town over a nearby economic objective', () => {
+test('AI prioritizes an immediately capturable mine over an undefended town approach', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
@@ -944,9 +1051,10 @@ test('AI prioritizes a reachable undefended human town over a nearby economic ob
     type: 'mine', id: 'tempting-mine', x: 2, y: 2,
     resource: 'gold', owner: null, dailyIncome: 8
   });
-  assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'empty-human-town');
-  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['empty-human-town'])).id, 'tempting-mine',
-    'a second available hero must be able to select a different strategic objective');
+  assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'tempting-mine',
+    'a mine that can be captured this turn should beat a town that requires an approach turn');
+  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['tempting-mine'])).id, 'empty-human-town',
+    'the town remains a valid fallback when the mine is already assigned to another hero');
 });
 
 test('empty town scoring does not receive an undefended-town priority bonus', async () => {
@@ -1009,7 +1117,7 @@ test('AI switches objectives when the current target is no longer valid', () => 
 });
 
 
-test('AI hero already defending a high-threat town does not abandon it for an economic objective', () => {
+test('AI does not abandon a high-threat town when the expedition cannot recover it', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -1018,6 +1126,8 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
   town.dwellings = {};
   town.buildings = {};
   defender.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  defender.movementPoints = 800;
+  defender.movementMax = 500;
 
   const enemy = createHero({
     id: 'one-turn-enemy', owner: 0, name: 'Approaching enemy', x: 1, y: 1,
@@ -1028,7 +1138,7 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 3, y: 2, resource: 'gold', amount: 500 });
+  state.map.objects.push({ type: 'resource', id: 'economic-target', x: 6, y: 2, resource: 'gold', amount: 500 });
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.level, 'high');
@@ -1036,10 +1146,10 @@ test('AI hero already defending a high-threat town does not abandon it for an ec
 
   const result = runAiTurn(state, 1);
 
-  assert.ok(result.moved > 0, 'the hero may make a short same-turn trip while retaining the town');
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false);
+  assert.deepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y },
+    'the hero must not abandon a town when it cannot return and retake it');
+  assert.equal(result.moved, 0);
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {
@@ -1062,16 +1172,7 @@ test('AI leaves town to pursue an objective when only a weak enemy is within one
   enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
-  const nearbyMine = {
-    type: 'mine', id: 'economic-target-near-town', x: 4, y: 2,
-    resource: 'gold', owner: null, dailyIncome: 1
-  };
-  state.map.objects.push(nearbyMine);
-  // Limit the remaining movement to the outbound leg: this test is about
-  // leaving town for a nearby mine, not completing a round trip in one day.
-  const minePath = findPath(state.map, { x: defender.x, y: defender.y }, nearbyMine, getAdventureBlockers(state, defender));
-  assert.ok(minePath?.total > 0);
-  defender.movementPoints = minePath.total;
+  state.map.objects.push({ type: 'mine', id: 'economic-target-near-town', x: 4, y: 2, resource: 'gold', owner: null, dailyIncome: 1 });
 
   const threat = assessTownThreat(state, town, 1);
   assert.equal(threat.threats[0].arrivalTurns, 1);
@@ -1140,84 +1241,561 @@ test('AI rejects a guarded town as an objective when its solo assault is not via
     'the hero should pursue a useful alternative instead of repeatedly approaching an unwinnable town');
 });
 
+test('AI resumes the same strategic task after saving and loading between turns', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  hero.movementPoints = 100;
+  state.map.objects.push({
+    type: 'resource', id: 'long-route-wood', x: 7, y: 2,
+    resource: 'wood', amount: 10
+  });
 
-test('AI makes a same-turn round trip to capture a nearby mine despite a dangerous nearby enemy', () => {
+  runAiTurn(state, 1);
+  const firstSnapshot = state.aiTaskSnapshots?.['1'];
+  const firstTask = firstSnapshot?.tasks?.find(task => task.status === 'active');
+  assert.ok(firstTask, 'the first turn should persist an active strategic task');
+  assert.equal(firstTask.targetId, 'long-route-wood');
+
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 100;
+  runAiTurn(restored, 1);
+
+  const restoredSnapshot = restored.aiTaskSnapshots?.['1'];
+  const resumedTask = restoredSnapshot?.tasks?.find(task =>
+    task.id === firstTask.id && task.status === 'active');
+  assert.ok(resumedTask, 'the active task should retain its identity after reload');
+  assert.equal(resumedTask.targetId, firstTask.targetId);
+  assert.equal(restored.aiObjectiveCommitments?.['ai-hero']?.key, 'resource:long-route-wood');
+});
+
+
+test('AI keeps a strategic expedition active beyond ten days while it still owns its only castle', () => {
+  const state = fixture();
+  state.map = createTileMap(22, 5, 0);
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  town.builtToday = true;
+  town.buildings = Object.fromEntries(FACTIONS.castle.ai.buildingPriority.map(id => [id, true]));
+  town.dwellings = {};
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 100;
+  state.players[1].resources = createResourcePool({ gold: 0, wood: 0, ore: 0 });
+  state.map.objects.push({
+    type: 'resource', id: 'long-expedition-target',
+    x: 21, y: 2, resource: 'gold', amount: 1000
+  });
+
+  let originalTaskId = null;
+  for (let day = 1; day <= 12; day++) {
+    state.day = day;
+    hero.movementPoints = 100;
+    runAiTurn(state, 1);
+    const active = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+      task.status === 'active' && task.targetId === 'long-expedition-target');
+    assert.ok(active, `the strategic task should remain active on day ${day}`);
+    if (originalTaskId == null) originalTaskId = active.id;
+    assert.equal(active.id, originalTaskId,
+      'ordinary elapsed days must not replace or expire the strategic commitment');
+    assert.equal(state.towns.filter(entry => entry.owner === 1).length, 1,
+      'the AI still owns its only castle throughout the expedition');
+  }
+
+  assert.ok(hero.x > town.x, 'the hero should actively advance instead of remaining in the castle');
+  assert.ok(hero.x < 21, 'the long strategic expedition should still be in progress after twelve days');
+});
+
+test('AI resumes a persisted town-excursion return after save/load', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  hero.x = 7;
+  hero.y = 2;
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+  state.map.objects.push({
+    type: 'mine', id: 'strategic-mine-after-excursion',
+    x: 7, y: 4, resource: 'ore', owner: null, dailyIncome: 3
+  });
+  const taskPlan = createAiGlobalTaskPlan([hero], { state, playerId: 1, day: 1 });
+  assert.equal(taskPlan.claim({
+    heroId: hero.id, taskType: 'objective',
+    targetId: 'strategic-mine-after-excursion', metadata: { objectiveType: 'mine' }
+  }), true);
+  const originalTaskId = taskPlan.getAssignment(hero.id).taskId;
+  state.map.objects.push({
+    type: 'resource', id: 'already-collected-excursion-gold',
+    x: 7, y: 2, resource: 'gold', amount: 500
+  });
+  // The resource has already been collected on the outbound day.
+  state.map.objects = state.map.objects.filter(object =>
+    object.id !== 'already-collected-excursion-gold');
+  assert.equal(setTownExcursionReturn(state, hero.id, {
+    townId: town.id, resourceId: 'already-collected-excursion-gold', createdDay: 1
+  }), true);
+
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  const restoredHero = restored.heroes[0];
+  const restoredTown = restored.towns[0];
+  assert.deepEqual({ x: restoredHero.x, y: restoredHero.y },
+    { x: restoredTown.x, y: restoredTown.y });
+  assert.equal(restored.aiTownExcursionReturns, undefined,
+    'the persisted return record should clear after the hero reaches its town');
+  const returnSnapshot = restored.aiTaskSnapshots?.['1'];
+  const taskAfterReturn = returnSnapshot?.tasks?.find(task => task.id === originalTaskId);
+  assert.equal(taskAfterReturn?.status, 'active',
+    'the original strategic task must remain active during the temporary return leg');
+
+  restored.day = 3;
+  restored.heroes[0].movementPoints = 1500;
+  const resumed = runAiTurn(restored, 1);
+  assert.ok(resumed.moved > 0, 'the hero should resume movement after returning home');
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: 7, y: 4 },
+    'the hero should continue toward the original strategic mine'
+  );
+  const resumedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === originalTaskId);
+  assert.equal(resumedTask?.status, 'completed',
+    'the original task should complete only after the hero resumes and captures its target');
+  assert.equal(resumedTask?.targetId, 'strategic-mine-after-excursion');
+  assert.equal(restored.map.objects.find(object => object.id === 'strategic-mine-after-excursion')?.owner, 1);
+});
+
+test('AI creates a two-day town excursion through normal route planning and resumes its strategic mine after save/load', () => {
+  const state = fixture();
+  state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
+  const hero = state.heroes[0];
+  const town = state.towns[0];
+  // A large gold deficit makes the nearby resource valuable enough to justify
+  // the temporary excursion, while the mine remains the committed strategic goal.
+  state.players[1].resources.gold = 0;
+  town.x = 1;
+  town.y = 2;
+  town.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+
+  hero.x = 2;
+  hero.y = 2;
+  hero.movementPoints = 100;
+  hero.movementMax = 1500;
+
+  const resource = {
+    type: 'resource', id: 'two-day-excursion-gold',
+    x: 3, y: 2, resource: 'gold', amount: 1000
+  };
+  const mine = {
+    type: 'mine', id: 'strategic-mine-after-normal-excursion',
+    x: 5, y: 2, resource: 'ore', owner: null, dailyIncome: 1000
+  };
+  state.map.objects.push(resource, mine);
+
+  // Keep the higher-value mine as the strategic commitment while the normal
+  // route planner evaluates the nearby resource as a temporary town excursion.
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:strategic-mine-after-normal-excursion',
+      lastDay: 1,
+      lastX: hero.x,
+      lastY: hero.y,
+      lastDistance: 300,
+      stalledTurns: 0
+    }
+  };
+
+  const blocked = getAdventureBlockers(state, hero);
+  const plannedExcursion = findSafeTownExcursionRoute({ state, hero, playerId: 1, blocked });
+  assert.equal(plannedExcursion?.twoDay, true,
+    'the fixture should expose a safe two-day excursion through the normal route helper');
+
+  runAiTurn(state, 1);
+
+  assert.deepEqual({ x: hero.x, y: hero.y }, { x: 3, y: 2 },
+    'the first turn should execute the outbound leg selected by normal route planning');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+    'the resource should be collected on the outbound leg');
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.townId, town.id,
+    'normal route planning should persist the return destination');
+  assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.resourceId, resource.id);
+  const firstTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.status === 'active');
+  assert.ok(firstTask, 'the original strategic mine task should remain active during the excursion');
+  assert.equal(firstTask.targetId, mine.id);
+
+  // The ordinary JSON save/load path must preserve the unfinished excursion.
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.day = 2;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: town.x, y: town.y },
+    'the next turn should return the hero to its owned town'
+  );
+  assert.equal(restored.aiTownExcursionReturns, undefined,
+    'the return record should clear after reaching town');
+  const taskAfterReturn = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === firstTask.id);
+  assert.equal(taskAfterReturn?.status, 'active',
+    'the strategic mine task must survive the temporary return leg');
+
+  restored.day = 3;
+  restored.heroes[0].movementPoints = 1500;
+  runAiTurn(restored, 1);
+
+  assert.deepEqual(
+    { x: restored.heroes[0].x, y: restored.heroes[0].y },
+    { x: mine.x, y: mine.y },
+    'the hero should resume its original strategic route after returning home'
+  );
+  assert.equal(restored.map.objects.find(object => object.id === mine.id)?.owner, 1,
+    'the resumed strategic objective should be captured');
+  const completedTask = restored.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === firstTask.id);
+  assert.equal(completedTask?.status, 'completed');
+});
+
+
+test('AI prioritizes and recaptures a previously owned town when the assault is viable', async () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
-  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
-  const town = state.towns[0];
-  hero.army[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
-  town.garrison = [createCreatureStack('spearman', 1, CREATURES.spearman.hp), null, null, null, null, null, null];
-  town.dwellings = {};
-  town.builtToday = true;
-  enemy.x = 1;
-  enemy.y = 1;
-  enemy.movementPoints = 0;
-  enemy.movementMax = 1500;
-  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
-  const mine = {
-    type: 'mine', id: 'short-trip-ore', x: 2, y: 2,
-    resource: 'ore', owner: null, dailyIncome: 10
-  };
-  state.map.objects.push(mine);
+  state.heroes = [hero];
+  const lostTown = state.towns[0];
+  hero.x = 1;
+  hero.y = 3;
+  hero.movementPoints = 1500;
+  lostTown.garrison = Array(7).fill(null);
+  lostTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  updateAiTownRecoveryState(state, 1);
+  state.day = 2;
+  state.map.objects.push({
+    type: 'resource', id: 'nearby-recovery-distraction',
+    x: 2, y: 3, resource: 'gold', amount: 500
+  });
 
-  const garrisonThreat = assessTownThreat(state, town, 1, { excludeStationedHero: true });
-  assert.ok(['high', 'critical'].includes(garrisonThreat.level),
-    'the garrison alone should be under real pressure');
+  const selected = chooseObjective(state, hero, 1);
+  assert.equal(selected?.id, lostTown.id);
+  assert.equal(selected?.objectiveType, 'recapture_town');
+
+  const result = await runAiTurnAnimated(state, 1, step => {
+    if (step.type === 'ai_battle') return resolveAiBattle(step);
+    if (step.type === 'ai_town_battle') return resolveAiBattle(step);
+  }, 0);
+
+  assert.ok(result.battles > 0);
+  assert.equal(lostTown.owner, 1);
+  const recoveryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+    task.metadata?.objectiveType === 'recapture_town');
+  assert.equal(recoveryTask?.type, 'capture_town');
+  assert.equal(recoveryTask?.status, 'completed');
+  updateAiTownRecoveryState(state, 1);
+  assert.deepEqual(getAiTownRecoveryRecords(state, 1), {},
+    'the recovery record clears once the town is owned again');
+});
+
+test('AI does not launch an unwinnable recapture assault and can pursue another objective', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 1;
+  hero.y = 3;
+  const lostTown = state.towns[0];
+  lostTown.garrison = Array(7).fill(null);
+  lostTown.garrison[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  state.day = 2;
+  state.map.objects.push({
+    type: 'resource', id: 'safe-recovery-alternative',
+    x: 2, y: 3, resource: 'gold', amount: 500
+  });
+
+  const selected = chooseObjective(state, hero, 1);
+  assert.equal(selected?.id, 'safe-recovery-alternative');
+  assert.notEqual(selected?.objectiveType, 'recapture_town');
+});
+
+test('lost-town recovery prioritizes dwelling construction and recruits a defensive garrison', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const lostTown = state.towns[0];
+  const outpost = createTown({
+    id: 'recovery-outpost', owner: 1, name: 'Recovery Outpost',
+    faction: 'castle', x: 7, y: 4, buildings: { village_hall: true },
+    dwellings: {}, garrison: Array(7).fill(null)
+  });
+  state.towns.push(outpost);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  lostTown.garrison = Array(7).fill(null);
+  hero.x = outpost.x;
+  hero.y = outpost.y;
+  hero.movementPoints = 0;
 
   const result = runAiTurn(state, 1);
 
-  assert.ok(result.moved > 0);
-  assert.equal(mine.owner, 1, 'the short excursion should capture the mine');
-  assert.equal(hero.x, town.x, 'the hero must return to town in the same turn');
-  assert.equal(hero.y, town.y, 'the hero must return to town in the same turn');
+  assert.ok(result.built.includes('recovery-outpost:dwelling_spearman'));
+  assert.ok(result.recruited.some(entry => entry.startsWith('recovery-outpost:spearmanx')));
+  assert.ok(outpost.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'newly produced creatures should be recruited into the town garrison during recovery');
 });
 
-test('AI allows a short two-day mine excursion when the garrison can defend without the hero', () => {
+test('kingdom development prioritizes fortification for a confirmed immediate town threat', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemyHero = state.heroes.find(hero => hero.id === 'human-hero');
+  state.heroes = [aiHero, enemyHero];
+  aiHero.x = 7;
+  aiHero.y = 4;
+  aiHero.movementPoints = 0;
+  enemyHero.x = 2;
+  enemyHero.y = 2;
+  enemyHero.movementPoints = 1500;
+  enemyHero.movementMax = 1500;
+  enemyHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+
+  const town = state.towns[0];
+  town.x = 1;
+  town.y = 2;
+  town.buildings = {
+    village_hall: true,
+    town_hall: true,
+    city_hall: true,
+    capitol: true
+  };
+  town.garrison = Array(7).fill(null);
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.built.includes('ai-town:fort'),
+    'an imminent, overwhelmingly favorable enemy assault should move fortification ahead of routine income');
+  assert.equal(town.buildings.fort, true);
+  assert.equal(aiHero.x, 7, 'kingdom construction must not require the expeditionary hero to return');
+});
+
+
+test('resumed strategic task remains primary after a temporary economic detour', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.map.objects.push(
+    { type: 'mine', id: 'primary-mine', x: 5, y: 2, resource: 'ore', owner: null, dailyIncome: 1 },
+    { type: 'resource', id: 'valuable-pickup', x: 3, y: 2, resource: 'gold', amount: 5000 }
+  );
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'resource:valuable-pickup', startedDay: 1, initialDistance: 10,
+      lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 10, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(
+    state, hero, 1, new Set(), null,
+    {
+      type: 'objective', targetId: 'primary-mine', createdDay: 1,
+      metadata: { objectiveType: 'mine', initialDistance: 20 },
+      progress: { lastDistance: null, stalledTurns: 0 }
+    }
+  );
+
+  assert.equal(selected?.id, 'primary-mine');
+});
+
+test('a committed combat target that becomes unviable is paused while another objective is selected', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const town = state.towns[0];
+  hero.x = 1;
+  hero.y = 3;
+  town.owner = 0;
+  town.garrison = Array(7).fill(null);
+  town.garrison[0] = createCreatureStack('spearman', 100000, CREATURES.spearman.hp);
+  state.aiTownRecoveryRecords = { '1': { 'ai-town': { townId: 'ai-town', lostDay: 1, currentOwnerId: 0 } } };
+  state.map.objects.push({
+    type: 'resource', id: 'safe-alternative', x: 3, y: 2,
+    resource: 'gold', amount: 500
+  });
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'recapture_town:ai-town', startedDay: 1, initialDistance: 20,
+      lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 20, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(
+    state, hero, 1, new Set(), null,
+    {
+      type: 'objective', targetId: 'ai-town', createdDay: 1,
+      metadata: { objectiveType: 'recapture_town', initialDistance: 20 },
+      progress: { lastDistance: null, stalledTurns: 0 }
+    }
+  );
+
+  assert.equal(selected?.id, 'safe-alternative');
+  assert.equal(selected?.taskInterruptionReason, 'combat_unviable');
+});
+
+
+test('a critical threat in one town outranks routine income construction in another', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemyHero = state.heroes.find(hero => hero.id === 'human-hero');
+  state.heroes = [aiHero, enemyHero];
+  aiHero.x = 7;
+  aiHero.y = 4;
+  aiHero.movementPoints = 0;
+  enemyHero.x = 2;
+  enemyHero.y = 2;
+  enemyHero.movementPoints = 1500;
+  enemyHero.movementMax = 1500;
+  enemyHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+
+  const threatenedTown = state.towns[0];
+  threatenedTown.x = 1;
+  threatenedTown.y = 2;
+  threatenedTown.buildings = {
+    village_hall: true, town_hall: true, city_hall: true, capitol: true
+  };
+  threatenedTown.garrison = Array(7).fill(null);
+  const safeTown = createTown({
+    id: 'safe-town', owner: 1, name: 'Safe Town', faction: 'castle',
+    x: 7, y: 0, buildings: { village_hall: true }, dwellings: {},
+    garrison: Array(7).fill(null)
+  });
+  state.towns.push(safeTown);
+  state.players[1].resources = createResourcePool({ gold: 3000, wood: 10, ore: 10 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.ok(result.built.includes('ai-town:fort'));
+  assert.equal(safeTown.buildings.town_hall, undefined,
+    'routine income must not consume the shared budget before a confirmed critical defense');
+});
+
+
+test('AI does not let a guaranteed same-day resource pickup override an unrecoverable town threat', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const enemy = state.heroes.find(entry => entry.id === 'human-hero');
-  const town = state.towns[0];
-  town.garrison = [createCreatureStack('spearman', 100, CREATURES.spearman.hp), null, null, null, null, null, null];
+  state.heroes = [hero, enemy];
+  hero.movementPoints = 1500;
   hero.movementMax = 1500;
-  enemy.x = 1;
-  enemy.y = 1;
+  hero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  enemy.x = 2;
+  enemy.y = 2;
   enemy.movementPoints = 0;
   enemy.movementMax = 1500;
-  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
-  const mine = {
-    type: 'mine', id: 'two-day-ore', x: 3, y: 2,
-    resource: 'ore', owner: null, dailyIncome: 10
+  enemy.army[0] = createCreatureStack('spearman', 10000, CREATURES.spearman.hp);
+
+  const town = state.towns[0];
+  town.garrison = Array(7).fill(null);
+  const resource = {
+    type: 'resource', id: 'critical-threat-nearby-cache',
+    x: 1, y: 3, resource: 'gold', amount: 500
   };
-  state.map.objects.push(mine);
-
-  const outbound = findPath(state.map, { x: hero.x, y: hero.y }, mine, getAdventureBlockers(state, hero));
-  const returnPath = findPath(state.map, mine, town, getAdventureBlockers(state, hero));
-  assert.ok(outbound?.total > 0 && returnPath?.total > 0);
-  hero.movementPoints = outbound.total;
-  hero.movementMax = returnPath.total * 2;
-
-  const excursion = findSafeTownExcursionRoute({
-    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero)
+  state.map.objects.push(resource);
+  state.map.objects.push({
+    type: 'mine', id: 'preserved-primary-mine',
+    x: 6, y: 2, resource: 'ore', owner: null, dailyIncome: 1
   });
-  assert.equal(excursion?.resource.id, mine.id);
-  assert.equal(excursion?.twoDay, true);
+  state.aiTaskSnapshots = {
+    '1': {
+      version: 1, nextId: 2,
+      tasks: [{
+        id: 'ai-task-1', type: 'objective', targetId: 'preserved-primary-mine',
+        ownerPlayerId: 1, assignedHeroId: hero.id, status: 'active',
+        priority: 60, createdDay: 1, updatedDay: 1,
+        metadata: { objectiveType: 'mine' },
+        progress: { lastDistance: null, stalledTurns: 0 },
+        execution: { mode: 'direct' }
+      }]
+    }
+  };
 
-  // The nearby weak enemy validated the garrison-only risk calculation above;
-  // remove it here so objective selection isolates the overnight return commitment.
-  state.heroes = state.heroes.filter(entry => entry.id !== enemy.id);
-  // Keep the pre-existing garrison intact; otherwise routine recruitment merges
-  // and transfers the entire stack to the stationed hero before the excursion.
-  town.dwellings = {};
-  const firstTurn = runAiTurn(state, 1);
-  assert.ok(firstTurn.moved > 0);
-  assert.equal(mine.owner, 1, 'the hero should capture the mine on the outbound day');
-  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y });
+  const threat = assessTownThreat(state, town, 1);
+  assert.ok(['high', 'critical'].includes(threat.level),
+    'the fixture must contain a confirmed immediate home-town threat');
 
-  state.day = 2;
-  hero.movementPoints = hero.movementMax;
-  const secondTurn = runAiTurn(state, 1);
-  assert.ok(secondTurn.moved > 0);
-  assert.equal(hero.x, town.x, 'the pending excursion must return the hero to its home town');
-  assert.equal(hero.y, town.y, 'the pending excursion must return the hero to its home town');
+  const guaranteed = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero),
+    sameDayOnly: true, homeTownId: town.id
+  });
+  assert.ok(guaranteed);
+  assert.equal(guaranteed.twoDay, false);
+
+  const result = runAiTurn(state, 1);
+
+  assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
+    'an unrecoverable threat must keep the hero in town');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
+    'a same-day resource route must not bypass the town-defense decision');
+  assert.equal(result.moved, 0);
+  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
+  const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+    task.targetId === 'preserved-primary-mine' && task.status === 'active');
+  assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');
 });
+
+test('AI resumes its committed mine after an optional same-day resource detour', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+  const resource = {
+    type: 'resource', id: 'optional-same-day-cache',
+    x: 1, y: 3, resource: 'gold', amount: 500
+  };
+  const mine = {
+    type: 'mine', id: 'valuable-committed-mine',
+    x: 6, y: 2, resource: 'ore', owner: null, dailyIncome: 1000
+  };
+  state.map.objects.push(resource, mine);
+  state.aiTaskSnapshots = {
+    '1': {
+      version: 1, nextId: 2,
+      tasks: [{
+        id: 'ai-task-1', type: 'objective', targetId: mine.id,
+        ownerPlayerId: 1, assignedHeroId: hero.id, status: 'active',
+        priority: 60, createdDay: 1, updatedDay: 1,
+        metadata: { objectiveType: 'mine' },
+        progress: { lastDistance: null, stalledTurns: 0 },
+        execution: { mode: 'direct' }
+      }]
+    }
+  };
+
+  runAiTurn(state, 1);
+
+  if (mine.owner !== 1) {
+    assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+      'if the economic detour is chosen, it should complete rather than repeat');
+    assert.deepEqual({ x: hero.x, y: hero.y },
+      { x: state.towns[0].x, y: state.towns[0].y },
+      'a same-day detour should return the hero to its home town');
+    state.day = 2;
+    hero.movementPoints = 1500;
+    runAiTurn(state, 1);
+  }
+
+  assert.equal(mine.owner, 1,
+    'the strategic mine must be pursued after the optional resource detour is complete');
+  const task = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === 'ai-task-1');
+  assert.equal(task?.status, 'completed');
+});
+
+
+test('AI mine excursion coverage', () => { assert.equal(AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, 50); });

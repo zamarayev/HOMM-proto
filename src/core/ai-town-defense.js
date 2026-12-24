@@ -6,6 +6,287 @@ import { estimateAiCombatRisk } from './ai-combat-risk.js';
 
 const THREAT_RANK = Object.freeze({ safe: 0, watch: 1, high: 2, critical: 3 });
 
+export const AI_TOWN_RECOVERY_MIN_WIN_RATE = 45;
+
+function movementDaysForRouteCost(hero, totalCost) {
+  const movementMax = Number.isFinite(hero?.movementMax) && hero.movementMax > 0
+    ? hero.movementMax : 1500;
+  const movementPoints = Number.isFinite(hero?.movementPoints)
+    ? Math.max(0, hero.movementPoints) : 0;
+  const remainingCost = Math.max(0, Number(totalCost) - movementPoints);
+  return remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
+}
+
+/**
+ * Evaluate whether a stationed hero can leave for its current strategic task,
+ * return before the attack, or retake the town after a temporary loss.
+ *
+ * The recovery estimate simulates the hero against every enemy hero that can
+ * occupy the town before the projected return. A captured town's original
+ * garrison is not assumed to survive. Town income/building value is handled
+ * by strategic scoring, not duplicated in this tactical feasibility check.
+ *
+ * @param {{state:any,town:any,hero:any,playerId:number,taskTarget?:any,taskActionTurns?:number}} input
+ */
+export function assessTownRecoverability({
+  state, town, hero, playerId, taskTarget = null, taskActionTurns = 0,
+  strategicTaskValue = 0, taskProgressRatio = 0
+}) {
+  const threat = assessTownThreat(state, town, playerId);
+  const potentialThreats = threat.threats;
+
+  const blocked = getAdventureBlockers(state, hero);
+  let taskEtaTurns = 0;
+  let returnEtaTurns = 0;
+  let taskRouteAvailable = true;
+  if (taskTarget && Number.isFinite(Number(taskTarget.x)) && Number.isFinite(Number(taskTarget.y))) {
+    const outbound = findPath(state.map, { x: hero.x, y: hero.y }, taskTarget, blocked);
+    const returning = findPath(state.map, taskTarget, town, blocked);
+    if (!outbound || !returning) {
+      taskRouteAvailable = false;
+      taskEtaTurns = Infinity;
+      returnEtaTurns = Infinity;
+    } else {
+      const actionTurns = Math.max(0, Math.floor(Number(taskActionTurns) || 0));
+      const roundTripCost = outbound.total + returning.total;
+      // Arrival interactions (capture, pickup and combat) resolve on tile entry.
+      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total);
+      // The hero does not automatically turn around after completing the task.
+      // Count the post-arrival action as time away, but do not add it on top of
+      // movement days already required by the complete round-trip route.
+      returnEtaTurns = Math.max(
+        movementDaysForRouteCost(hero, roundTripCost),
+        taskEtaTurns + actionTurns
+      );
+    }
+  } else {
+    taskRouteAvailable = false;
+    taskEtaTurns = Infinity;
+    returnEtaTurns = Infinity;
+  }
+
+  if (!potentialThreats.length) {
+    return {
+      decision: 'continue_expedition',
+      reason: 'no_reachable_threat',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyOccupationTurns: 0,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: true
+    };
+  }
+
+  // A Watch-level enemy matters only when its arrival overlaps the projected
+  // absence for this specific expedition. Short trips remain unaffected.
+  const relevantThreats = potentialThreats.filter(item => item.arrivalTurns <= returnEtaTurns);
+  if (!relevantThreats.length) {
+    return {
+      decision: 'continue_expedition',
+      reason: 'return_before_attack',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyArrivalTurns: potentialThreats[0].arrivalTurns,
+      enemyOccupationTurns: 0,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: true
+    };
+  }
+
+  if (!taskTarget) {
+    return {
+      decision: 'hold_defense',
+      reason: 'no_active_strategic_task',
+      threat,
+      taskTargetId: null,
+      taskEtaTurns: 0,
+      returnEtaTurns: Infinity,
+      enemyArrivalTurns: relevantThreats[0].arrivalTurns,
+      enemyOccupationTurns: Infinity,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: false
+    };
+  }
+
+  const firstThreat = relevantThreats[0];
+  // A same-turn tie is not guaranteed: the enemy may resolve its move first.
+  if (!taskRouteAvailable) {
+    return {
+      decision: 'hold_defense',
+      reason: 'task_route_blocked',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyArrivalTurns: firstThreat.arrivalTurns,
+      enemyOccupationTurns: Infinity,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: false
+    };
+  }
+
+  // Estimate casualties from the committed task before evaluating a later
+  // retake. This is conditional on task success and deliberately uses losses
+  // on victories, not the full defeat-loss average.
+  const taskDefenderStages = [];
+  if (Array.isArray(taskTarget?.army) && armyAlive(taskTarget.army)) {
+    taskDefenderStages.push({ army: taskTarget.army, options: {
+      defenderAttack: taskTarget.attack ?? 0,
+      defenderDefense: taskTarget.defense ?? 0
+    } });
+  } else if (Array.isArray(taskTarget?.garrison)) {
+    const stationedEnemies = (state.heroes ?? [])
+      .filter(entry => entry.owner !== playerId
+        && entry.x === taskTarget.x && entry.y === taskTarget.y && armyAlive(entry.army))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    for (const defender of stationedEnemies) {
+      taskDefenderStages.push({ army: defender.army, options: {
+        defenderAttack: defender.attack ?? 0,
+        defenderDefense: defender.defense ?? 0
+      } });
+    }
+    if (armyAlive(taskTarget.garrison)) taskDefenderStages.push({ army: taskTarget.garrison });
+  }
+  let taskWinRate = null;
+  let taskExpectedLossRatio = 0;
+  let projectedHeroArmy = hero.army;
+  if (taskDefenderStages.length && armyAlive(hero?.army)) {
+    const taskRisk = estimateAiCombatRisk(hero.army, taskDefenderStages, {
+      attackerAttack: hero.attack ?? 0,
+      attackerDefense: hero.defense ?? 0,
+      seed: stableSeed(state.day, playerId, town.id, hero.id + ':task')
+    });
+    taskWinRate = taskRisk.winRate;
+    taskExpectedLossRatio = taskRisk.averageWinLossRatio;
+    const survivalRatio = Math.max(0, 1 - taskExpectedLossRatio);
+    projectedHeroArmy = hero.army.map(stack => {
+      if (!stack || stack.count <= 0 || survivalRatio <= 0) return null;
+      return {
+        ...stack,
+        count: Math.max(1, Math.floor(stack.count * survivalRatio))
+      };
+    });
+  }
+
+  // A town objective may be represented by the town object, while the
+  // actual combat target is an enemy hero stationed on that town tile.
+  // Resolve both forms to hero IDs so a defender defeated during the task
+  // is not counted again as a future occupier of our home town.
+  const taskTargetEnemyHeroIds = new Set(
+    (state.heroes ?? [])
+      .filter(entry => entry.owner !== playerId
+        && entry.x === taskTarget.x && entry.y === taskTarget.y
+        && armyAlive(entry.army))
+      .map(entry => String(entry.id))
+  );
+  if ((state.heroes ?? []).some(entry => String(entry.id) === String(taskTarget.id)
+    && entry.owner !== playerId && armyAlive(entry.army))) {
+    taskTargetEnemyHeroIds.add(String(taskTarget.id));
+  }
+
+  // If several enemy heroes can reach the town before our return, the retake
+  // estimate must face all of them in encounter order, not only those already
+  // neutralized by the committed objective.
+  const retakeStages = threat.threats
+    .filter(item => item.arrivalTurns <= returnEtaTurns
+      && !taskTargetEnemyHeroIds.has(String(item.heroId)))
+    .map(item => {
+      const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
+      return attacker ? { army: attacker.army, options: {
+        defenderAttack: attacker.attack ?? 0,
+        defenderDefense: attacker.defense ?? 0
+      } } : null;
+    })
+    .filter(Boolean);
+  let retakeWinRate = null;
+  if (retakeStages.length && armyAlive(projectedHeroArmy)) {
+    const retakeRisk = estimateAiCombatRisk(projectedHeroArmy, retakeStages, {
+      attackerAttack: hero.attack ?? 0,
+      attackerDefense: hero.defense ?? 0,
+      seed: stableSeed(state.day, playerId, town.id, hero.id + ':retake')
+    });
+    retakeWinRate = retakeRisk.winRate;
+  }
+  // A highly valuable, already-progressed expedition can justify accepting
+  // a lower (but still meaningful) retake probability. Low-value detours need
+  // a stronger recovery margin before they can override an imminent defense.
+  const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
+  const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
+  // A meaningful strategic objective can justify a calculated temporary
+  // town loss when the hero still has a credible chance to retake it. Keep
+  // low-value detours conservative, but do not make a nearby enemy an
+  // automatic expedition lock when the strategic score supports the risk.
+  const requiredRetakeWinRate = Math.max(25,
+    (normalizedTaskValue >= 30 ? 25
+      : normalizedTaskValue >= 20 ? 35
+        : AI_TOWN_RECOVERY_MIN_WIN_RATE + 10)
+      - (normalizedProgress >= 0.75 ? 5 : 0)
+  );
+  const canRetake = retakeWinRate != null
+    && retakeWinRate >= requiredRetakeWinRate;
+  const targetsProjectedThreat = taskWinRate != null
+    && taskWinRate >= requiredRetakeWinRate
+    && relevantThreats.some(item => taskTargetEnemyHeroIds.has(String(item.heroId))
+      && taskEtaTurns <= item.arrivalTurns);
+
+  // The permanent garrison must be able to stop every projected attacker,
+  // not merely the strongest one, before it can safely release the hero.
+  const garrisonAttackWinRates = relevantThreats.map(item => {
+    const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
+    if (!attacker) return 100;
+    return estimateAiCombatRisk(attacker.army,
+      armyAlive(town.garrison) ? [{ army: town.garrison }] : [], {
+        attackerAttack: attacker.attack ?? 0,
+        attackerDefense: attacker.defense ?? 0,
+        seed: stableSeed(state.day, playerId, town.id, attacker.id + ':garrison')
+      }).winRate;
+  });
+  const canHoldWithoutHero = armyAlive(town.garrison)
+    && garrisonAttackWinRates.length > 0
+    && garrisonAttackWinRates.every(winRate => winRate < 45);
+  // Defeating one approaching hero is enough only when no other projected
+  // attacker remains, or the permanent garrison can stop all the others.
+  const taskNeutralizesThreat = targetsProjectedThreat
+    && (relevantThreats.length === 1 || canHoldWithoutHero);
+
+  const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
+  const decision = taskNeutralizesThreat || canRetake || canHoldWithoutHero
+    ? 'continue_expedition'
+    : 'hold_defense';
+
+  return {
+    decision,
+    reason: taskNeutralizesThreat ? 'intercepting_attacker'
+      : canRetake ? 'retake_is_viable'
+        : canHoldWithoutHero ? 'garrison_can_hold'
+          : 'loss_not_recoverable',
+    threat,
+    taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+    taskEtaTurns,
+    returnEtaTurns,
+    enemyArrivalTurns: firstThreat.arrivalTurns,
+    enemyOccupationTurns,
+    taskWinRate,
+    taskExpectedLossRatio,
+    retakeWinRate,
+    requiredRetakeWinRate,
+    strategicTaskValue: normalizedTaskValue,
+    taskProgressRatio: normalizedProgress,
+    canRetake,
+    taskNeutralizesThreat,
+    garrisonAttackWinRates,
+    canHoldWithoutHero
+  };
+}
+
 function armyAlive(army) {
   return Array.isArray(army) && army.some(stack => stack && stack.count > 0);
 }

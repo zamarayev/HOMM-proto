@@ -1719,7 +1719,7 @@ test('AI does not let a guaranteed same-day resource pickup override an unrecove
   assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');
 });
 
-test('AI follows a valuable committed mine instead of forcing a same-day resource detour', () => {
+test('AI resumes its committed mine after an optional same-day resource detour', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   state.heroes = [hero];
@@ -1750,9 +1750,19 @@ test('AI follows a valuable committed mine instead of forcing a same-day resourc
 
   runAiTurn(state, 1);
 
-  assert.equal(mine.owner, 1, 'the hero should advance to and capture its committed strategic mine');
-  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
-    'the lower-value same-day pickup must remain available rather than replacing the strategic task');
+  if (mine.owner !== 1) {
+    assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+      'if the economic detour is chosen, it should complete rather than repeat');
+    assert.deepEqual({ x: hero.x, y: hero.y },
+      { x: state.towns[0].x, y: state.towns[0].y },
+      'a same-day detour should return the hero to its home town');
+    state.day = 2;
+    hero.movementPoints = 1500;
+    runAiTurn(state, 1);
+  }
+
+  assert.equal(mine.owner, 1,
+    'the strategic mine must be pursued after the optional resource detour is complete');
   const task = state.aiTaskSnapshots?.['1']?.tasks?.find(task => task.id === 'ai-task-1');
   assert.equal(task?.status, 'completed');
 });

@@ -13,8 +13,8 @@ export const AI_STRATEGIC_REWARDS = Object.freeze({
   capture_town: 1000,
   recapture_town: 1000,
   defeat_hero: 1000,
-  collect_resource_min: 100,
-  collect_resource_max: 300
+  collect_resource_min: 50,
+  collect_resource_max: 200
 });
 
 export const AI_STRATEGIC_PENALTIES = Object.freeze({

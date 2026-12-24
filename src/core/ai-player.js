@@ -203,12 +203,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           String(object.id) === pendingReturn.resourceId && object.type === pendingReturn.resourceType);
         const resourceStillPresent = Boolean(pendingObjective)
           && (pendingReturn.resourceType !== 'mine' || pendingObjective.owner !== playerId);
-        if (pendingReturn) console.log('AI_EXCURSION_DEBUG_RETURN', {
-          heroId: h.id, pendingReturn, hasTown: Boolean(returnTown),
-          resourceType: pendingReturn.resourceType, hasObjective: Boolean(pendingObjective),
-          resourceOwner: pendingObjective?.owner, playerId, resourceStillPresent,
-          hero: { x: h.x, y: h.y, movementPoints: h.movementPoints, movementMax: h.movementMax }
-        });
+
         if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
@@ -267,12 +262,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
-    if (target.objectiveType === 'town_excursion_return') console.log('AI_EXCURSION_DEBUG_PATH', {
-      heroId: h.id, target: { id: target.id, x: target.x, y: target.y },
-      pathTotal: directPath?.total, tileCount: directPath?.tiles?.length,
-      movementPoints: h.movementPoints, movementMax: h.movementMax
-    });
-    if (!directPath?.tiles?.length) continue;
+if (!directPath?.tiles?.length) continue;
     const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
       isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
@@ -295,13 +285,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         || townExcursion.score > objectiveScore)
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
-    console.log('AI_EXCURSION_DEBUG_SELECT', {
-      heroId: h.id, target: { id: target.id, type: target.objectiveType },
-      townExcursion: townExcursion ? { resourceId: townExcursion.resource.id, twoDay: townExcursion.twoDay, score: townExcursion.score } : null,
-      pathIsExcursion: Boolean(townExcursion && path === townExcursion.path),
-      pathTiles: path?.tiles?.length, directPathTiles: directPath?.tiles?.length
-    });
-    if (townExcursion?.twoDay && path === townExcursion.path) {
+if (townExcursion?.twoDay && path === townExcursion.path) {
       getTownExcursionReturns(state).set(String(h.id), {
         townId: String(townExcursion.town.id),
         resourceId: String(townExcursion.resource.id),

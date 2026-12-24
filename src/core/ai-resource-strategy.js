@@ -30,4 +30,45 @@ export function getProjectedResourceStock({ state, playerId, resource, etaDays =
 export function getPlannedResourceRequirements({ state, playerId }) {
   const required = Object.fromEntries(RESOURCE_IDS.map(id => [id, 0]));
   for (const town of state?.towns ?? []) {
- ¶»§q«^
+    if (town.owner !== playerId) continue;
+    const priorities = FACTIONS[town.faction]?.ai?.buildingPriority;
+    if (Array.isArray(priorities)) {
+      const nextId = priorities.find(id => BUILDINGS[id] && !town.buildings?.[id]);
+      for (const [resource, amount] of Object.entries(BUILDINGS[nextId]?.cost ?? {})) {
+        required[resource] = (required[resource] ?? 0) + Math.max(0, Number(amount) || 0);
+      }
+    }
+    for (const [creatureId, availableRaw] of Object.entries(town.dwellings ?? {})) {
+      const creature = CREATURES[creatureId];
+      if (!creature) continue;
+      const available = Math.max(0, Number(availableRaw) || 0);
+      for (const [resource, perUnit] of Object.entries(creature.cost ?? {})) {
+        required[resource] = (required[resource] ?? 0)
+          + Math.max(0, Number(perUnit) || 0) * available;
+      }
+    }
+  }
+  return required;
+}
+
+/**
+ * Value a resource pickup by useful quantity and projected scarcity.
+ * Base tiers: small 50, useful 100, large/rare 200; scarcity can at most double
+ * the base value. This is an objective score, not a player-facing reward.
+ * @param {{state:any,playerId:number,candidate:any,etaDays?:number}} input
+ */
+export function getResourcePickupValue({ state, playerId, candidate, etaDays = 0 }) {
+  const amount = Math.max(0, Number(candidate?.amount) || 0);
+  if (!amount || !RESOURCE_IDS.includes(candidate?.resource)) return 0;
+  const base = amount >= 10 ? 200 : amount >= 4 ? 100 : 50;
+  const resource = candidate.resource;
+  const required = getPlannedResourceRequirements({ state, playerId })[resource] ?? 0;
+  const projectedStock = getProjectedResourceStock({ state, playerId, resource, etaDays });
+  const deficit = Math.max(0, required - projectedStock);
+  const usefulQuantity = Math.min(amount, deficit);
+  const usefulFraction = amount > 0 ? clamp(usefulQuantity / amount, 0, 1) : 0;
+  const scarcity = required > 0 ? clamp(deficit / required, 0, 1) : 0;
+  // Weight the scarcity premium by the share of the pickup that is actually
+  // useful; any surplus remains valued at the base tier.
+  return Math.round(base * (1 + scarcity * usefulFraction));
+}

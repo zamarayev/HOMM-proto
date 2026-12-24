@@ -316,7 +316,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               const existingTask = taskPlan.getTask(h.id);
               if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
                 excluded.delete(String(existingTask.targetId));
-              return chooseObjective(state, h, playerId, excluded, heroRoles.get(String(h.id)));
+              return chooseObjective(state, h, playerId, excluded, heroRoles.get(String(h.id)), taskPlan.getTask(h.id));
             })();
         }
         if (!target) {
@@ -952,7 +952,7 @@ function getObjectiveCombatStages(state, candidate, playerId) {
   return [];
 }
 
-export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set(), heroRoles = null) {
+export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set(), heroRoles = null, activeTask = null) {
   const candidates = [];
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
@@ -981,7 +981,12 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const commitments = getObjectiveCommitments(state);
   const heroKey = hero?.id == null ? null : String(hero.id);
   const commitment = heroKey == null ? null : commitments?.get(heroKey);
-  const committedKey = typeof commitment === 'string' ? commitment : commitment?.key ?? null;
+  const storedCommittedKey = typeof commitment === 'string' ? commitment : commitment?.key ?? null;
+  const activeTaskType = activeTask?.metadata?.objectiveType
+    ?? (activeTask?.type === 'capture_town' ? 'recapture_town' : null);
+  const committedKey = activeTaskType && activeTask?.targetId != null
+    ? activeTaskType + ':' + String(activeTask.targetId)
+    : storedCommittedKey;
   let committed = null;
   let best = null;
 

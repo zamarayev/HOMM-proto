@@ -930,8 +930,18 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
       const count = maxRecruitCount(town, budget, creatureId);
       if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
       const score = scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count);
-      const minimumGain = threat.level === 'critical' ? 0 : AI_GARRISON_MIN_DEFENSE_GAIN;
-      if (!score || score.gain <= minimumGain) continue;
+      if (!score) continue;
+      if (threat.level === 'critical' && score.gain <= 0) {
+        // Even when the current combat simulation shows no marginal win-rate
+        // change, a confirmed Critical threat must still spend on affordable
+        // defensive strength rather than leave the resource pool idle.
+        score.efficiency = scoreKingdomRecruitment({
+          creature: CREATURES[creatureId], count, context: null,
+          townId: town.id, destination: 'garrison', army: town.garrison
+        });
+      } else if (score.gain <= AI_GARRISON_MIN_DEFENSE_GAIN) {
+        continue;
+      }
       const candidate = { creatureId, count, ...score };
       if (!best || candidate.efficiency > best.efficiency
         || (candidate.efficiency === best.efficiency && candidate.creatureId.localeCompare(best.creatureId) < 0)) {

@@ -185,7 +185,9 @@ strategic planner or erase a still-valid task.
 - The shared allocator recalculates legal, affordable actions after every purchase and compares
   construction against hero/garrison recruitment using weighted real costs and strategic utility.
   Building utility includes incremental daily income, dwelling production capacity, and urgency
-  adjustments for recovery or confirmed threats; future unit strength is not counted a second time.
+  adjustments for recovery or confirmed threats. Any High/Critical kingdom threat suppresses
+  routine income upgrades across all towns until immediate defense needs are addressed; future
+  unit strength is not counted a second time.
 - Ordinary recruitment retains a 20% resource buffer. Threat-specific defensive recruitment remains
   a separate combat-simulation decision and keeps its stronger next-building reserve.
 - `ai-task-arbitration.js` compares confirmed defense benefit against task progress and switching

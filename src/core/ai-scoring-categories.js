@@ -36,11 +36,16 @@ export const AI_ROLE_CATEGORY_MULTIPLIERS = Object.freeze({
 
 const CATEGORY_BY_ACTION = Object.freeze({
   collect_resource: 'economy',
+  resource: 'economy',
+  mine: 'economy',
   capture_mine: 'economy',
   capture_object: 'economy',
   capture_town: 'expansion',
+  town: 'expansion',
   recapture_town: 'expansion',
   defeat_hero: 'combat',
+  hero: 'combat',
+  monster: 'combat',
   attack_hero: 'combat',
   defeat_monster: 'combat',
   clear_blocker: 'combat',

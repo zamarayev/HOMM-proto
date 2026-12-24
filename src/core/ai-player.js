@@ -960,6 +960,12 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     const switched = !committed || selected.commitmentKey !== committed.commitmentKey;
     commitments?.set(heroKey, {
       key: selected.commitmentKey,
+      startedDay: switched ? Number(state.day ?? 1) : commitment?.startedDay ?? Number(state.day ?? 1),
+      initialDistance: switched
+        ? selected.distance
+        : Number.isFinite(Number(commitment?.initialDistance))
+          ? Number(commitment.initialDistance)
+          : selected.distance,
       lastDay: Number(state.day ?? 1),
       lastX: hero.x,
       lastY: hero.y,

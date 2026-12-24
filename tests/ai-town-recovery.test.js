@@ -38,4 +38,22 @@ test('recovery record clears when the AI regains the town', () => {
   const state = { day: 1, towns: [{ id: 'capital', owner: 1 }] };
   updateAiTownRecoveryState(state, 1);
   state.day = 2;
-  state.towns[0]¶»§q«^
+  state.towns[0].owner = 0;
+  updateAiTownRecoveryState(state, 1);
+  state.day = 4;
+  state.towns[0].owner = 1;
+  assert.deepEqual(updateAiTownRecoveryState(state, 1), {});
+  assert.deepEqual(getAiTownRecoveryRecords(state, 1), {});
+});
+
+test('recovery building order prioritizes available native dwellings and their prerequisites', () => {
+  const priorities = FACTIONS.castle.ai.buildingPriority;
+  const town = { faction: 'castle', buildings: { village_hall: true } };
+  const ordered = getAiTownRecoveryBuildingPriority(town, priorities);
+  assert.equal(ordered[0], 'dwelling_spearman');
+
+  town.buildings.dwelling_spearman = true;
+  const next = getAiTownRecoveryBuildingPriority(town, priorities);
+  assert.equal(next[0], 'dwelling_archer',
+    'the next available native dwelling is prioritized before its higher-tier unlocks');
+});

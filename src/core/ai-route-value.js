@@ -4,6 +4,8 @@ import { findPath } from './pathfinding.js';
 import { tileIndex } from '../data/types.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { scoreStrategicObjective } from './ai-strategy.js';
+import { getResourcePickupValue } from './ai-resource-strategy.js';
+import { evaluateStrategicPlan } from './ai-strategic-scoring.js';
 import { assessTownThreat } from './ai-town-defense.js';
 
 export const AI_ROUTE_VALUE_MAX_DETOUR = ROAD_COST * 2;
@@ -55,7 +57,31 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     const total = legs.reduce((sum, leg) => sum + leg.total, 0);
     const extraCost = Math.max(0, total - directPath.total);
     if (extraCost > AI_ROUTE_VALUE_MAX_DETOUR) return;
-    const bonus = value - (extraCost / ROAD_COST) * DETOUR_PENALTY_PER_ROAD;
+    let sequenceDistance = 0;
+    const actions = intermediates.map((object, index) => {
+      sequenceDistance += legs[index].total;
+      return object.type === 'resource'
+        ? {
+          type: 'collect_resource',
+          normalizedValue: Math.max(0, Math.min(1,
+            (getResourcePickupValue({
+              state, playerId, candidate: object, etaDays: sequenceDistance / 1500
+            }) - 50) / 150))
+        }
+        : { type: 'capture_mine', resource: object.resource };
+    });
+    // Compare the whole detour sequence, not isolated pickups. The primary
+    // target remains unchanged; this bounded plan only values the temporary
+    // economic actions and their extra travel time.
+    const sequencePlan = evaluateStrategicPlan({
+      actions,
+      travelDays: extraCost / 1500,
+      timeCostPerDay: DETOUR_PENALTY_PER_ROAD * 1500 / ROAD_COST
+    });
+    const sequenceEfficiency = sequencePlan.oneOffReward > 0
+      ? Math.max(0, Math.min(1, sequencePlan.score / sequencePlan.oneOffReward))
+      : 0;
+    const bonus = value * sequenceEfficiency;
     if (bonus < AI_ROUTE_VALUE_MIN_BONUS) return;
 
     const tiles = legs.flatMap(leg => leg.tiles);
@@ -86,9 +112,9 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     }
   };
 
-  const rewardValue = intermediate => scoreStrategicObjective({
-    state, candidate: intermediate, playerId, pathCost: 0
-  });
+  const rewardValue = (intermediate, pathCost) => scoreStrategicObjective({
+    state, candidate: intermediate, playerId, pathCost
+  }) + Math.max(0, pathCost) / ROAD_COST;
 
   // Preserve the original one-reward option as a candidate in the same ranking.
   let sequencePairsEvaluated = 0;
@@ -103,7 +129,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     }
     const onward = findPath(state.map, firstObject, target, blockedAfterFirst);
     if (onward?.tiles?.length) {
-      consider([firstObject], [first, onward], rewardValue(firstObject));
+      consider([firstObject], [first, onward], rewardValue(firstObject, first.total));
     }
 
     // A second distinct reward may be visited before the unchanged final objective.
@@ -129,7 +155,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
       consider(
         [firstObject, secondObject],
         [first, second, finalLeg],
-        rewardValue(firstObject) + rewardValue(secondObject)
+        rewardValue(firstObject, first.total) + rewardValue(secondObject, first.total + second.total)
       );
     }
   }
@@ -148,13 +174,14 @@ export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
  * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
-export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
 
   const homes = (state.towns ?? [])
-    .filter(town => town.owner === playerId)
+    .filter(town => town.owner === playerId
+      && (homeTownId == null || String(town.id) === String(homeTownId)))
     .map(town => ({ town, homePath: findPath(state.map, { x: hero.x, y: hero.y }, town, blocked) }))
     .filter(entry => entry.homePath && entry.homePath.total <= AI_TOWN_EXCURSION_MAX_HOME_DISTANCE)
     .sort((a, b) => a.homePath.total - b.homePath.total || String(a.town.id).localeCompare(String(b.town.id)));
@@ -168,8 +195,10 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
       const da = Math.abs(a.x - hero.x) + Math.abs(a.y - hero.y);
       const db = Math.abs(b.x - hero.x) + Math.abs(b.y - hero.y);
       return da - db || String(a.id).localeCompare(String(b.id));
-    })
-    .slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
+    });
+  const eligibleResources = sameDayOnly
+    ? resources
+    : resources.slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
 
   let best = null;
   for (const { town } of homes) {
@@ -179,7 +208,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
     const townThreat = hasSmallGarrison ? assessTownThreat(state, town, playerId) : null;
     const townCanHoldWithoutHero = Boolean(townThreat)
       && !townThreat.threats.some(item => item.arrivalTurns <= 1 && item.attackWinRate >= 30);
-    for (const resource of resources) {
+    for (const resource of eligibleResources) {
       if (resource.x === town.x && resource.y === town.y) continue;
       const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
       if (!outbound?.tiles?.length || outbound.total > hero.movementPoints) continue;
@@ -188,7 +217,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
       const sameDay = outbound.total + returnPath.total <= hero.movementPoints;
       const twoDay = !sameDay && hasSmallGarrison && townCanHoldWithoutHero
         && returnPath.total <= movementMax * AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO;
-      if (!sameDay && !twoDay) continue;
+      if (!sameDay && (sameDayOnly || !twoDay)) continue;
 
       // scoreStrategicObjective already accounts for the complete round-trip
       // distance. Do not apply a second route-length penalty here: it would
@@ -197,7 +226,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked }) {
       const score = scoreStrategicObjective({
         state, candidate: resource, playerId, pathCost: outbound.total + returnPath.total
       });
-      if (score < AI_ROUTE_VALUE_MIN_BONUS) continue;
+      if (!sameDayOnly && score < AI_ROUTE_VALUE_MIN_BONUS) continue;
       const candidate = {
         path: sameDay
           ? { tiles: [...outbound.tiles, ...returnPath.tiles], total: outbound.total + returnPath.total }

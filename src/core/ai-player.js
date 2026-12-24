@@ -295,7 +295,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         || townExcursion.score > objectiveScore)
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
-    if (Number(state.day ?? 1) >= 2) console.log('AI_EXCURSION_DEBUG_SELECT', {
+    console.log('AI_EXCURSION_DEBUG_SELECT', {
       heroId: h.id, target: { id: target.id, type: target.objectiveType },
       townExcursion: townExcursion ? { resourceId: townExcursion.resource.id, twoDay: townExcursion.twoDay, score: townExcursion.score } : null,
       pathIsExcursion: Boolean(townExcursion && path === townExcursion.path),

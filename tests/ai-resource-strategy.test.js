@@ -42,3 +42,13 @@ test('resource value never exceeds twice its base tier and ignores irrelevant su
   });
   assert.equal(value, 200);
 });
+
+
+test('only the useful share of a surplus pickup receives the scarcity premium', () => {
+  const state = fixture();
+  state.players[0].resources.wood = 0;
+  const pickup = { resource: 'wood', amount: 100 };
+  const value = getResourcePickupValue({ state, playerId: 1, candidate: pickup, etaDays: 0 });
+  assert.equal(value, 210,
+    'five useful wood should receive the scarcity premium while the surplus stays at base value');
+});

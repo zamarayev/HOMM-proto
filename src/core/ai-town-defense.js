@@ -21,10 +21,10 @@ function movementDaysForRouteCost(hero, totalCost) {
  * Evaluate whether a stationed hero can leave for its current strategic task,
  * return before the attack, or retake the town after a temporary loss.
  *
- * The recovery estimate deliberately simulates the hero against the incoming
- * enemy hero alone: a captured town's original garrison is not assumed to
- * survive the capture. Town income/building value is handled by strategic
- * scoring, not duplicated in this tactical feasibility check.
+ * The recovery estimate simulates the hero against every enemy hero that can
+ * occupy the town before the projected return. A captured town's original
+ * garrison is not assumed to survive. Town income/building value is handled
+ * by strategic scoring, not duplicated in this tactical feasibility check.
  *
  * @param {{state:any,town:any,hero:any,playerId:number,taskTarget?:any,taskActionTurns?:number}} input
  */
@@ -186,17 +186,21 @@ export function assessTownRecoverability({
   const canRetake = retakeWinRate != null
     && retakeWinRate >= requiredRetakeWinRate;
 
-  // Check whether the town's permanent garrison can hold without this hero.
-  const garrisonRisk = enemy
-    ? estimateAiCombatRisk(enemy.army, armyAlive(town.garrison) ? [{ army: town.garrison }] : [], {
-      attackerAttack: enemy.attack ?? 0,
-      attackerDefense: enemy.defense ?? 0,
-      seed: stableSeed(state.day, playerId, town.id, enemy.id + ':garrison')
-    })
-    : { winRate: 0 };
-  const canHoldWithoutHero = Boolean(enemy)
-    && armyAlive(town.garrison)
-    && garrisonRisk.winRate < 45;
+  // The permanent garrison must be able to stop every imminent attacker,
+  // not merely the strongest one, before it can safely release the hero.
+  const garrisonAttackWinRates = imminent.map(item => {
+    const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
+    if (!attacker) return 100;
+    return estimateAiCombatRisk(attacker.army,
+      armyAlive(town.garrison) ? [{ army: town.garrison }] : [], {
+        attackerAttack: attacker.attack ?? 0,
+        attackerDefense: attacker.defense ?? 0,
+        seed: stableSeed(state.day, playerId, town.id, attacker.id + ':garrison')
+      }).winRate;
+  });
+  const canHoldWithoutHero = armyAlive(town.garrison)
+    && garrisonAttackWinRates.length > 0
+    && garrisonAttackWinRates.every(winRate => winRate < 45);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
   const decision = returnsBeforeAttack || canRetake || canHoldWithoutHero
@@ -222,7 +226,7 @@ export function assessTownRecoverability({
     strategicTaskValue: normalizedTaskValue,
     taskProgressRatio: normalizedProgress,
     canRetake,
-    garrisonAttackWinRate: garrisonRisk.winRate,
+    garrisonAttackWinRates,
     canHoldWithoutHero
   };
 }

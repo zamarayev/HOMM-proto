@@ -915,6 +915,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         targetType,
         isIndependent: candidate.isIndependent === true,
         isStrategic: candidate.isStrategic === true,
+        strategicBenefit: candidate.strategicBenefit ?? 0,
         winRate: combatRisk.winRate,
         averageLossRatio: combatRisk.averageLossRatio
       });

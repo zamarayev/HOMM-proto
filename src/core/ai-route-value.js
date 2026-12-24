@@ -86,8 +86,8 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     }
   };
 
-  const rewardValue = intermediate => scoreStrategicObjective({
-    state, candidate: intermediate, playerId, pathCost: 0
+  const rewardValue = (intermediate, pathCost) => scoreStrategicObjective({
+    state, candidate: intermediate, playerId, pathCost
   });
 
   // Preserve the original one-reward option as a candidate in the same ranking.
@@ -103,7 +103,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     }
     const onward = findPath(state.map, firstObject, target, blockedAfterFirst);
     if (onward?.tiles?.length) {
-      consider([firstObject], [first, onward], rewardValue(firstObject));
+      consider([firstObject], [first, onward], rewardValue(firstObject, first.total));
     }
 
     // A second distinct reward may be visited before the unchanged final objective.
@@ -129,7 +129,7 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
       consider(
         [firstObject, secondObject],
         [first, second, finalLeg],
-        rewardValue(firstObject) + rewardValue(secondObject)
+        rewardValue(firstObject, first.total) + rewardValue(secondObject, first.total + second.total)
       );
     }
   }

@@ -3,6 +3,7 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
+import { getResourcePickupValue } from './ai-resource-strategy.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -62,14 +63,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   let value = 0;
 
   if (candidate.objectiveType === 'resource' || candidate.type === 'resource') {
-    const amount = Math.max(0, Number(candidate.amount) || 0);
-    const resource = candidate.resource;
-    const deficit = demand[resource] ?? 0;
-    const stock = player?.resources?.[resource] ?? 0;
-    const target = deficit + stock;
-    const urgency = target > 0 ? deficit / target : 0;
-    const quantity = target > 0 ? Math.min(amount / target, 1) : Math.min(amount / 10, 1);
-    value = 10 + urgency * 20 + quantity * 10;
+    value = getResourcePickupValue({ state, playerId, candidate });
   } else if (candidate.objectiveType === 'mine' || candidate.type === 'mine') {
     const resource = candidate.resource;
     const deficit = demand[resource] ?? 0;

@@ -1,14 +1,20 @@
 // @ts-check
-// Progress-aware objective commitment policy. It preserves stable routes while
-// allowing a hero to reconsider a target after repeated turns without progress.
+// Strategic commitment policy: preserve a useful expedition when new,
+// merely marginally better opportunities appear, while allowing replanning
+// when the route stalls or the committed objective becomes invalid.
 
 export const AI_OBJECTIVE_REPLAN_STALL_LIMIT = 2;
 export const AI_OBJECTIVE_REPLAN_MARGIN_STEP = 4;
+export const AI_OBJECTIVE_REPLAN_PROGRESS_BONUS = 8;
 
 /**
  * Evaluate whether a better objective should replace the hero's commitment.
- * Progress resets the stall counter; repeated no-progress turns gradually
- * reduce the switching margin, but never below zero.
+ *
+ * The switching margin grows with progress already made toward the committed
+ * objective. This is a bounded commitment cost, not a sunk-cost trap:
+ * repeated lack of route progress progressively removes the whole margin.
+ * Invalid/missing commitments are handled by the caller by omitting the
+ * committed candidate, which permits immediate replanning.
  *
  * @param {{commitment:any,hero:any,day:number,currentDistance?:number,bestScore:number,committedScore:number,switchMargin?:number}} input
  */
@@ -21,8 +27,9 @@ export function evaluateObjectiveReplanning({
   committedScore,
   switchMargin = 8
 }) {
+  const baseMargin = Math.max(0, Number(switchMargin) || 0);
   if (!commitment || !Number.isFinite(Number(commitment.lastDay))) {
-    return { stalledTurns: 0, effectiveMargin: Math.max(0, switchMargin), shouldSwitch: true };
+    return { stalledTurns: 0, effectiveMargin: baseMargin, shouldSwitch: true };
   }
 
   const currentDay = Number.isFinite(Number(day)) ? Number(day) : Number(commitment.lastDay);
@@ -45,10 +52,22 @@ export function evaluateObjectiveReplanning({
       : 0;
   }
 
-  const margin = Math.max(0, Number(switchMargin) - stalledTurns * AI_OBJECTIVE_REPLAN_MARGIN_STEP);
+  const initialDistance = Number(commitment.initialDistance);
+  const remainingDistance = Number(currentDistance);
+  const hasProgressHistory = Number.isFinite(initialDistance) && initialDistance > 0
+    && Number.isFinite(remainingDistance);
+  const progressRatio = hasProgressHistory
+    ? Math.max(0, Math.min(1, (initialDistance - remainingDistance) / initialDistance))
+    : 0;
+  const progressBonus = progressRatio * AI_OBJECTIVE_REPLAN_PROGRESS_BONUS;
+
+  // Stalling gradually releases both the baseline hysteresis and the
+  // progress-based commitment bonus. After the stall limit there is no lock.
+  const persistence = 1 - stalledTurns / AI_OBJECTIVE_REPLAN_STALL_LIMIT;
+  const effectiveMargin = Math.max(0, (baseMargin + progressBonus) * persistence);
   const shouldSwitch = Number.isFinite(bestScore) && Number.isFinite(committedScore)
-    ? bestScore > committedScore + margin
+    ? bestScore > committedScore + effectiveMargin
     : false;
 
-  return { stalledTurns, effectiveMargin: margin, shouldSwitch };
+  return { stalledTurns, effectiveMargin, shouldSwitch };
 }

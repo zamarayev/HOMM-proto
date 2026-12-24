@@ -92,7 +92,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   } else if (candidate.objectiveType === 'hero') {
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = 20;
+    value = 24;
   }
 
   let combatPenalty = 0;

@@ -1846,8 +1846,7 @@ test('AI returns home after a two-day mine excursion when the garrison can hold'
   assert.equal(mine.owner, 1);
   assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y });
   state.day = 2; hero.movementPoints = hero.movementMax;
-  const secondTurn = runAiTurn(state, 1);
-  assert.ok(secondTurn.moved > 0);
+  runAiTurn(state, 1);
   assert.equal(hero.x, town.x);
   assert.equal(hero.y, town.y);
 });

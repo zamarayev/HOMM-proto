@@ -118,7 +118,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         && task.status === 'active'
         && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
     const shouldRecruitGarrison = recoveringLostTown
-      || (!stationedHero && heroOnStrategicExpedition);
+      || (!stationedHero && heroOnStrategicExpedition)
+      || (stationedHero && hasNearThreat);
     if (!defensivePurchase && shouldRecruitGarrison) {
       recruitmentPlans.push({
         key: 'garrison:' + String(town.id), town, hero: null, destination: 'garrison'

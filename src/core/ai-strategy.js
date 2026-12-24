@@ -81,7 +81,10 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const income = townDailyGold(candidate);
     const townReward = candidate.isStrategic
       ? AI_COMBAT_BASE_REWARDS.strategicTown : AI_COMBAT_BASE_REWARDS.town;
-    value = townReward / 25 + Math.min(income / 1000, 4) * 3;
+    // Keep the long-standing objective-ranking scale distinct from raw reward
+    // points. A 1500-point town is strategically important, but must not make
+    // every town outrank urgent economic objectives by an order of magnitude.
+    value = townReward / (1000 / 30) + Math.min(income / 1000, 4) * 3;
     if (candidate.objectiveType === 'recapture_town') {
       const dwellingCount = Object.keys(BUILDINGS).filter(id =>
         BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;
@@ -96,9 +99,12 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     const reward = independent
       ? AI_COMBAT_BASE_REWARDS.independentHero
       : AI_COMBAT_BASE_REWARDS.enemyHero;
-    value = reward / 25 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
+    // Hero victory has a 1000-point strategic reward, but its objective
+    // selection baseline remains deliberately bounded. Otherwise even a
+    // distant weak human hero eclipses nearby resources and neutral blockers.
+    value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = AI_COMBAT_BASE_REWARDS.monster / 25;
+    value = 12;
   }
 
   // Every combat objective is discounted by its actual simulated win chance.

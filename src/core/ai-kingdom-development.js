@@ -57,6 +57,15 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
       creature.attack + creature.defense + creature.minDmg + creature.maxDmg + creature.speed
     ) / 12)
     : 0;
+  const currentGoldIncome = town?.buildings?.capitol ? 4000
+    : town?.buildings?.city_hall ? 2000
+      : town?.buildings?.town_hall ? 1000 : 500;
+  // Value the incremental daily income over a short payback horizon, but do not
+  // let economy upgrades crowd out urgent defense or lost-town recovery.
+  const incomeBonus = isIncome && !context.hasRecovery
+    && threat !== 'high' && threat !== 'critical'
+    ? Math.max(0, Number(building.goldIncome) - currentGoldIncome) * 1.5
+    : 0;
   let multiplier = 1;
 
   if (threat === 'critical') {
@@ -81,7 +90,7 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
   // With several towns, maintain a baseline military production pipeline even
   // when no single town is currently under attack.
   if (isDwelling && context.ownTownCount > 1 && multiplier === 1) multiplier = 1.1;
-  return Math.round(baseline * multiplier + productionBonus);
+  return Math.round(baseline * multiplier + productionBonus + incomeBonus);
 }
 
 /** Map a building to the strategic domain it primarily supports. */
@@ -105,12 +114,19 @@ export function rankKingdomBuildingCandidates({ towns, prioritiesByTown, buildin
     priorities.forEach((id, priorityIndex) => {
       const building = buildings?.[id];
       if (!building || town.buildings?.[id]) return;
+      const threat = context?.threats?.[String(town.id)] ?? 'safe';
+      const isFortification = building.id === 'fort' || building.id === 'citadel';
+      const isDwelling = Boolean(building.creatureId);
+      const allocationMultiplier = threat === 'critical' && isFortification ? 2
+        : threat === 'high' && isFortification ? 1.5
+          : context?.hasRecovery && isDwelling ? 1.5 : 1;
       candidates.push({
         town,
         buildingId: id,
         building,
         priorityIndex,
         category: getKingdomBuildingCategory(building),
+        allocationMultiplier,
         score: scoreKingdomDevelopmentBuilding({ town, building, priorityIndex, context })
       });
     });
@@ -195,7 +211,7 @@ export function rankKingdomDevelopmentActions({
       ...candidate,
       kind: 'building',
       weightedCost,
-      utility: strategicValue * 1000 / Math.max(1, weightedCost)
+      utility: strategicValue * Math.max(0, Number(candidate.allocationMultiplier) || 1) * 1000 / Math.max(1, weightedCost)
     });
   }
 

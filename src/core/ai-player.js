@@ -138,6 +138,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   // purchase so affordability, prerequisites and remaining creature stock stay current.
   const builtTownIds = new Set();
   const completedRecruitmentPlans = new Set();
+  const heroRecruitmentAttemptedHeroIds = new Set();
   while (true) {
     const availableBuildings = buildingCandidates
       .filter(candidate => !builtTownIds.has(String(candidate.town.id))
@@ -154,6 +155,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const creature = CREATURES[creatureId];
         if (!creature || creature.faction !== plan.town.faction
           || (plan.town.dwellings[creatureId] ?? 0) <= 0) continue;
+        if (!Array.isArray(plan.town.garrison) || plan.town.garrison.length !== 7) {
+          plan.town.garrison = Array.isArray(plan.town.garrison)
+            ? [...plan.town.garrison.slice(0, 7), ...Array(Math.max(0, 7 - plan.town.garrison.length)).fill(null)]
+            : Array(7).fill(null);
+        }
         const count = maxRecruitCount(plan.town, budget, creatureId);
         if (count <= 0 || !canRecruit(plan.town, null, budget, creatureId, count).ok) continue;
         const score = scoreKingdomRecruitment({
@@ -187,11 +193,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const result = recruitCreature(action.town, null, player, action.creatureId, action.count);
     completedRecruitmentPlans.add(action.key);
     if (!result.ok) continue;
-    if (action.destination === 'hero' && action.hero && result.slot !== undefined) {
-      transferArmyStack(
-        action.town.garrison, action.hero.army,
-        result.slot, action.town.garrison[result.slot]?.count ?? 0
-      );
+    if (action.destination === 'hero' && action.hero) {
+      heroRecruitmentAttemptedHeroIds.add(String(action.hero.id));
+      if (result.slot !== undefined) {
+        transferArmyStack(
+          action.town.garrison, action.hero.army,
+          result.slot, action.town.garrison[result.slot]?.count ?? 0
+        );
+      }
     }
     summary.recruited.push(action.town.id + ':' + action.creatureId + 'x' + action.count);
   }

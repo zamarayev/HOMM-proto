@@ -66,7 +66,9 @@ export function getResourcePickupValue({ state, playerId, candidate, etaDays = 0
   const projectedStock = getProjectedResourceStock({ state, playerId, resource, etaDays });
   const deficit = Math.max(0, required - projectedStock);
   const usefulQuantity = Math.min(amount, deficit);
-  const necessity = required > 0 ? clamp(usefulQuantity / required, 0, 1) : 0;
-  const relevance = deficit > 0 ? 1 : 0;
-  return Math.round(base * (1 + necessity * relevance));
+  const usefulFraction = amount > 0 ? clamp(usefulQuantity / amount, 0, 1) : 0;
+  const scarcity = required > 0 ? clamp(deficit / required, 0, 1) : 0;
+  // Weight the scarcity premium by the share of the pickup that is actually
+  // useful; any surplus remains valued at the base tier.
+  return Math.round(base * (1 + scarcity * usefulFraction));
 }

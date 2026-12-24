@@ -3,7 +3,8 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
-import { getResourcePickupValue } from './ai-resource-strategy.js';
+import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
+import { evaluateStrategicPlan, getStrategicActionReward } from './ai-strategic-scoring.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -67,10 +68,12 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     }) / 10; // Keep resource urgency comparable to the existing objective-score scale.
   } else if (candidate.objectiveType === 'mine' || candidate.type === 'mine') {
     const resource = candidate.resource;
-    const deficit = demand[resource] ?? 0;
-    const stock = player?.resources?.[resource] ?? 0;
-    const target = deficit + stock;
-    const urgency = target > 0 ? deficit / target : 0;
+    const required = getPlannedResourceRequirements({ state, playerId })[resource] ?? 0;
+    const projectedStock = getProjectedResourceStock({
+      state, playerId, resource, etaDays: Math.max(0, Number(pathCost) || 0) / 1500
+    });
+    const deficit = Math.max(0, required - projectedStock);
+    const urgency = required > 0 ? deficit / required : 0;
     const income = Math.max(0, Number(candidate.dailyIncome) || 0);
     value = 20 + urgency * 20 + Math.min(Math.log2(1 + income) * 2, 8);
   } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
@@ -98,5 +101,39 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     else if (combatRisk.winRate < 70) combatPenalty = 12;
     combatPenalty += Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10;
   }
-  return value - distanceCost - combatPenalty;
+
+  // Expected-value evaluation is now part of live objective ranking. Preserve
+  // each objective's established score scale, but discount its value by the
+  // plan evaluator's probability-adjusted reward rather than treating combat
+  // rewards as guaranteed.
+  const action = candidate.objectiveType === 'resource' || candidate.type === 'resource'
+    ? {
+      type: 'collect_resource',
+      normalizedValue: Math.max(0, Math.min(1,
+        (getResourcePickupValue({ state, playerId, candidate }) - 50) / 150))
+    }
+    : candidate.objectiveType === 'mine' || candidate.type === 'mine'
+      ? { type: 'capture_mine', resource: candidate.resource }
+      : candidate.objectiveType === 'recapture_town'
+        ? { type: 'recapture_town' }
+        : candidate.objectiveType === 'town'
+          ? { type: 'capture_town' }
+          : candidate.objectiveType === 'hero'
+            ? { type: 'defeat_hero' }
+            : candidate.objectiveType === 'monster' || candidate.type === 'monster'
+              ? { type: 'capture_object' }
+              : null;
+  const expectedValueFactor = action
+    ? (() => {
+      const reward = getStrategicActionReward(action);
+      if (reward <= 0) return 1;
+      const expected = evaluateStrategicPlan({
+        actions: [action],
+        successProbability: combatRisk ? combatRisk.winRate / 100 : 1
+      });
+      return Math.max(0, Math.min(1, expected.expectedReward / reward));
+    })()
+    : 1;
+
+  return value * expectedValueFactor - distanceCost - combatPenalty;
 }

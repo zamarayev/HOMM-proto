@@ -449,3 +449,30 @@ test('the garrison is not considered safe when it cannot stop every imminent att
   assert.equal(result.canHoldWithoutHero, false);
   assert.equal(result.decision, 'hold_defense');
 });
+
+
+test('intercepting one attacker does not ignore a second imminent force the garrison cannot stop', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'double-threat-home', owner: 1, name: 'Double threat home', x: 4, y: 1 });
+  town.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const defender = hero('interceptor', 1, 4, 1, 100);
+  defender.movementPoints = 1500;
+  defender.attack = 10;
+  defender.defense = 10;
+  const targetEnemy = hero('target-enemy', 0, 3, 1, 30);
+  targetEnemy.movementPoints = 0;
+  targetEnemy.movementMax = 2000;
+  const secondEnemy = hero('second-enemy', 0, 2, 1, 500);
+  secondEnemy.movementPoints = 0;
+  secondEnemy.movementMax = 2000;
+  const state = { day: 19, map, towns: [town], heroes: [defender, targetEnemy, secondEnemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1,
+    taskTarget: targetEnemy, taskActionTurns: 1, strategicTaskValue: 35
+  });
+
+  assert.equal(result.taskNeutralizesThreat, false);
+  assert.equal(result.canHoldWithoutHero, false);
+  assert.equal(result.decision, 'hold_defense');
+});

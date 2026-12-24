@@ -273,7 +273,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const guaranteedTownExcursion = stationedTown
       ? findSafeTownExcursionRoute({
         state, hero: h, playerId, blocked: getAdventureBlockers(state, h),
-        sameDayOnly: true
+        sameDayOnly: true, homeTownId: stationedTown.id
       })
       : null;
     const mustCompleteGuaranteedExcursion = Boolean(

@@ -170,16 +170,21 @@ interrupting a hero already stationed in a town, the evaluator estimates:
 6. Whether the permanent town garrison can hold without the hero.
 
 The recovery simulation does not assume the original garrison survives a town capture.
-A return-before-attack, viable retake (45%+ simulated win rate), or independently
-adequate garrison allows the expedition to continue. Otherwise, the town remains the
-hero's immediate priority and the strategic task is preserved for later resumption.
+A return-before-attack, viable retake, or independently adequate garrison allows the
+expedition to continue. The required retake probability is value-aware: 55% for a low-value
+detour, 45% for a normal objective, and 30% for a very high-value objective; a task that
+is at least 75% complete can reduce the threshold by another 5 points (never below 30%).
+Otherwise, the town remains the hero's immediate priority and the strategic task is
+preserved for later resumption.
 The estimate is deterministic and read-only; it does not change ownership, move units,
 or cancel a task.
 
-The current retake estimate models the enemy heroes that can reach the town before the
-projected return. It is a tactical feasibility gate, not a full multi-day campaign
-simulation: future enemy recruitment, task-combat casualties not yet reflected in the
-hero's army, and changing alliances remain follow-up refinements.
+The current retake estimate models all enemy heroes that can reach the town before the
+projected return, and discounts the hero's force by expected casualties from the planned
+objective combat. An enemy hero selected as the objective is not counted a second time
+as a future town occupier. This is a tactical feasibility gate, not a full multi-day
+campaign simulation: future enemy recruitment, changes in enemy movement/position, and
+changing alliances remain follow-up refinements.
 
 ## Implementation sequence
 

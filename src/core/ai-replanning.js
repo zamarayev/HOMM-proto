@@ -4,7 +4,6 @@
 // when the route stalls or the committed objective becomes invalid.
 
 export const AI_OBJECTIVE_REPLAN_STALL_LIMIT = 2;
-export const AI_OBJECTIVE_REPLAN_MARGIN_STEP = 4;
 export const AI_OBJECTIVE_REPLAN_PROGRESS_BONUS = 8;
 
 /**

@@ -343,3 +343,54 @@ test('an imminent threat without an active strategic task keeps the hero availab
   assert.equal(result.decision, 'hold_defense');
   assert.equal(result.reason, 'no_active_strategic_task');
 });
+
+
+test('high-value, progressed expeditions accept the established high-value retake risk band', () => {
+  const map = createTileMap(10, 3, 0);
+  const town = createTown({ id: 'valuable-home', owner: 1, name: 'Valuable home', x: 2, y: 1 });
+  const defender = hero('committed-hero', 1, 2, 1, 100);
+  defender.attack = 10;
+  defender.defense = 10;
+  defender.movementPoints = 0;
+  const enemy = hero('town-taker', 0, 0, 1, 30);
+  enemy.attack = 20;
+  enemy.defense = 0;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 2000;
+  const taskTarget = { id: 'valuable-objective', x: 9, y: 1 };
+  const state = { day: 15, map, towns: [town], heroes: [defender, enemy] };
+
+  const ordinary = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+  const committed = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget,
+    strategicTaskValue: 35, taskProgressRatio: 0.8
+  });
+
+  assert.equal(ordinary.requiredRetakeWinRate, 55);
+  assert.equal(committed.requiredRetakeWinRate, 30);
+  assert.equal(committed.strategicTaskValue, 35);
+  assert.equal(committed.taskProgressRatio, 0.8);
+});
+
+test('blocked task return route is not treated as a recoverable expedition', () => {
+  const map = createTileMap(5, 1, 0);
+  const town = createTown({ id: 'blocked-home', owner: 1, name: 'Blocked home', x: 4, y: 0 });
+  const blocker = createTown({ id: 'route-blocker', owner: 1, name: 'Route blocker', x: 2, y: 0 });
+  const defender = hero('blocked-hero', 1, 0, 0, 20);
+  defender.movementPoints = 0;
+  const enemy = hero('nearby-enemy', 0, 3, 0, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1000;
+  const taskTarget = { id: 'nearby-objective', x: 1, y: 0 };
+  const state = { day: 16, map, towns: [town, blocker], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget
+  });
+
+  assert.equal(result.decision, 'hold_defense');
+  assert.equal(result.reason, 'task_route_blocked');
+  assert.equal(result.canRetake, false);
+});

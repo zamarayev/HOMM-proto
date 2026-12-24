@@ -2,6 +2,7 @@
 // Kingdom-wide development priorities. This module evaluates town actions
 // against shared strategic goals; it never spends resources or mutates game state.
 import { AI_STRATEGIC_CATEGORIES } from './ai-scoring-categories.js';
+import { CREATURES } from '../data/creatures.js';
 
 /**
  * Derive current kingdom goals from already-computed strategic facts.
@@ -48,6 +49,14 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
   const isDwelling = Boolean(building.creatureId);
   const isFortification = building.id === 'fort' || building.id === 'citadel';
   const isIncome = Number(building.goldIncome) > 0;
+  const creature = building.creatureId ? CREATURES[building.creatureId] : null;
+  // A dwelling is an immediate unlock and a recurring weekly production source.
+  // Count production capacity once; future recruit strength is not added again.
+  const productionBonus = creature
+    ? Math.min(24, creature.growth * (
+      creature.attack + creature.defense + creature.minDmg + creature.maxDmg + creature.speed
+    ) / 12)
+    : 0;
   let multiplier = 1;
 
   if (threat === 'critical') {
@@ -72,7 +81,7 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
   // With several towns, maintain a baseline military production pipeline even
   // when no single town is currently under attack.
   if (isDwelling && context.ownTownCount > 1 && multiplier === 1) multiplier = 1.1;
-  return Math.round(baseline * multiplier);
+  return Math.round(baseline * multiplier + productionBonus);
 }
 
 /** Map a building to the strategic domain it primarily supports. */
@@ -99,6 +108,7 @@ export function rankKingdomBuildingCandidates({ towns, prioritiesByTown, buildin
       candidates.push({
         town,
         buildingId: id,
+        building,
         priorityIndex,
         category: getKingdomBuildingCategory(building),
         score: scoreKingdomDevelopmentBuilding({ town, building, priorityIndex, context })
@@ -155,4 +165,57 @@ export function scoreKingdomRecruitment({
     multiplier = destination === 'hero' ? 1.25 : 1.1;
   }
   return Math.round((strength * count / Math.max(1, weightedCost)) * multiplier * 1000);
+}
+
+
+const DEFAULT_RESOURCE_WEIGHTS = Object.freeze({
+  gold: 1, wood: 250, ore: 250, mercury: 500, crystal: 500, gems: 500
+});
+
+/**
+ * Compare construction and recruitment against the same kingdom resource pool.
+ * Recruitment scores are already strength-per-weighted-cost values; construction
+ * scores are converted to the same efficiency scale using their real building cost.
+ * @param {{buildingCandidates?:any[],recruitmentCandidates?:any[],resourceWeights?:Record<string,number>}} input
+ */
+export function rankKingdomDevelopmentActions({
+  buildingCandidates = [],
+  recruitmentCandidates = [],
+  resourceWeights = {}
+} = {}) {
+  const weights = { ...DEFAULT_RESOURCE_WEIGHTS, ...resourceWeights };
+  const actions = [];
+
+  for (const candidate of buildingCandidates) {
+    const weightedCost = Object.entries(candidate.building?.cost ?? {})
+      .reduce((sum, [resource, amount]) => sum
+        + Math.max(0, Number(amount) || 0) * Math.max(0, Number(weights[resource]) || 0), 0);
+    const strategicValue = Math.max(0, Number(candidate.score) || 0);
+    actions.push({
+      ...candidate,
+      kind: 'building',
+      weightedCost,
+      utility: strategicValue * 1000 / Math.max(1, weightedCost)
+    });
+  }
+
+  for (const candidate of recruitmentCandidates) {
+    actions.push({
+      ...candidate,
+      kind: 'recruitment',
+      weightedCost: Object.entries(candidate.creature?.cost ?? {})
+        .reduce((sum, [resource, amount]) => sum
+          + Math.max(0, Number(amount) || 0) * Math.max(0, Number(weights[resource]) || 0)
+            * Math.max(0, Number(candidate.count) || 0), 0),
+      utility: Math.max(0, Number(candidate.score) || 0)
+    });
+  }
+
+  return actions.sort((a, b) =>
+    b.utility - a.utility
+    || (a.kind === b.kind ? 0 : a.kind === 'building' ? -1 : 1)
+    || (a.priorityIndex ?? Number.MAX_SAFE_INTEGER) - (b.priorityIndex ?? Number.MAX_SAFE_INTEGER)
+    || String(a.town?.id ?? '').localeCompare(String(b.town?.id ?? ''))
+    || String(a.buildingId ?? a.creatureId ?? '').localeCompare(String(b.buildingId ?? b.creatureId ?? ''))
+  );
 }

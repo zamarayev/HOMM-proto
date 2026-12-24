@@ -20,7 +20,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
-import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates, scoreKingdomRecruitment } from './ai-kingdom-development.js';
+import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -93,32 +93,22 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const buildingCandidates = rankKingdomBuildingCandidates({
     towns: ownTowns, prioritiesByTown, buildings: BUILDINGS, context: developmentContext
   });
-  const builtTownIds = new Set();
-  for (const candidate of buildingCandidates) {
-    const town = candidate.town;
-    if (builtTownIds.has(String(town.id)) || town.builtToday) continue;
-    // The resource pool is shared across all towns. Recheck affordability and
-    // prerequisites immediately before spending, after earlier buildings.
-    if (!canBuild(town, player.resources, candidate.buildingId).ok) continue;
-    const result = buildStructure(town, player, candidate.buildingId);
-    if (result.ok) {
-      builtTownIds.add(String(town.id));
-      summary.built.push(town.id + ':' + candidate.buildingId);
-    }
-  }
 
-  const recruitedTownIds = new Set();
-  // Reinforce a town's own garrison before ordinary hero-stationed recruitment.
-  // Watch-level threats are included when an enemy can arrive within one turn:
-  // the stationed hero must remain on guard, and purchases should stay in town.
+  // Immediate defensive recruitment keeps its combat-simulation gate. Ordinary
+  // development purchases are deferred to the shared allocator below.
+  const recruitmentPlans = [];
+  const persistedTasks = getAiTaskSnapshot(state, playerId)?.tasks ?? [];
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    const threat = assessTownThreat(state, town, playerId);
+    const threat = townThreats[String(town.id)];
     const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
-    const recruited = hasImmediateThreat
+    const defensivePurchase = hasImmediateThreat
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
       : null;
+    if (defensivePurchase) {
+      summary.recruited.push(town.id + ':' + defensivePurchase.creatureId + 'x' + defensivePurchase.count);
+    }
+
     const stationedHero = ownHeroes.some(hero => hero.x === town.x && hero.y === town.y);
-    const persistedTasks = getAiTaskSnapshot(state, playerId)?.tasks ?? [];
     const heroOnStrategicExpedition = ownHeroes.some(hero =>
       (hero.x !== town.x || hero.y !== town.y)
       && persistedTasks.some(task => String(task.assignedHeroId) === String(hero.id)
@@ -126,26 +116,84 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
     const shouldRecruitGarrison = recoveringLostTown
       || (!stationedHero && heroOnStrategicExpedition);
-    const garrisonRecruitment = !recruited && shouldRecruitGarrison
-      ? recruitTownGarrison(town, player, developmentContext)
-      : null;
-    const purchase = recruited ?? garrisonRecruitment;
-    if (purchase) {
-      recruitedTownIds.add(town.id);
-      summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
+    if (!defensivePurchase && shouldRecruitGarrison) {
+      recruitmentPlans.push({
+        key: 'garrison:' + String(town.id), town, hero: null, destination: 'garrison'
+      });
     }
   }
 
-  const heroRecruitmentAttemptedTownIds = new Set();
-  const heroRecruitmentAttemptedHeroIds = new Set();
-  for (const h of ownHeroes) {
-    const town = ownTowns.find(t => t.x === h.x && t.y === h.y);
-    if (!town || heroRecruitmentAttemptedTownIds.has(town.id)) continue;
-    heroRecruitmentAttemptedTownIds.add(town.id);
-    heroRecruitmentAttemptedHeroIds.add(String(h.id));
-    const before = summary.recruited.length;
-    recruitAtTown(town, h, player, summary, developmentContext);
-    if (summary.recruited.length > before) recruitedTownIds.add(town.id);
+  const plannedHeroTowns = new Set();
+  for (const hero of ownHeroes) {
+    const town = ownTowns.find(entry => entry.x === hero.x && entry.y === hero.y);
+    if (!town || plannedHeroTowns.has(String(town.id))) continue;
+    plannedHeroTowns.add(String(town.id));
+    recruitmentPlans.push({
+      key: 'hero:' + String(town.id), town, hero, destination: 'hero'
+    });
+  }
+
+  // One shared pool decides whether the next useful action is construction,
+  // hero recruitment or garrison recruitment. Rebuild candidates after every
+  // purchase so affordability, prerequisites and remaining creature stock stay current.
+  const builtTownIds = new Set();
+  const completedRecruitmentPlans = new Set();
+  while (true) {
+    const availableBuildings = buildingCandidates
+      .filter(candidate => !builtTownIds.has(String(candidate.town.id))
+        && !candidate.town.builtToday
+        && canBuild(candidate.town, player.resources, candidate.buildingId).ok);
+    const availableRecruitments = [];
+    for (const plan of recruitmentPlans) {
+      if (completedRecruitmentPlans.has(plan.key)) continue;
+      const budget = Object.fromEntries(RESOURCE_IDS.map(resource => [
+        resource, Math.floor(Math.max(0, Number(player.resources?.[resource]) || 0) * 0.8)
+      ]));
+      let bestRecruitment = null;
+      for (const creatureId of Object.keys(plan.town.dwellings ?? {}).sort()) {
+        const creature = CREATURES[creatureId];
+        if (!creature || creature.faction !== plan.town.faction
+          || (plan.town.dwellings[creatureId] ?? 0) <= 0) continue;
+        const count = maxRecruitCount(plan.town, budget, creatureId);
+        if (count <= 0 || !canRecruit(plan.town, null, budget, creatureId, count).ok) continue;
+        const score = scoreKingdomRecruitment({
+          creature, count, context: developmentContext,
+          townId: plan.town.id, destination: plan.destination
+        });
+        const candidate = { ...plan, creatureId, creature, count, score };
+        if (!bestRecruitment || candidate.score > bestRecruitment.score
+          || (candidate.score === bestRecruitment.score
+            && candidate.creatureId.localeCompare(bestRecruitment.creatureId) < 0)) {
+          bestRecruitment = candidate;
+        }
+      }
+      if (bestRecruitment) availableRecruitments.push(bestRecruitment);
+    }
+
+    const actions = rankKingdomDevelopmentActions({
+      buildingCandidates: availableBuildings,
+      recruitmentCandidates: availableRecruitments
+    });
+    const action = actions[0];
+    if (!action) break;
+
+    if (action.kind === 'building') {
+      const result = buildStructure(action.town, player, action.buildingId);
+      builtTownIds.add(String(action.town.id));
+      if (result.ok) summary.built.push(action.town.id + ':' + action.buildingId);
+      continue;
+    }
+
+    const result = recruitCreature(action.town, null, player, action.creatureId, action.count);
+    completedRecruitmentPlans.add(action.key);
+    if (!result.ok) continue;
+    if (action.destination === 'hero' && action.hero && result.slot !== undefined) {
+      transferArmyStack(
+        action.town.garrison, action.hero.army,
+        result.slot, action.town.garrison[result.slot]?.count ?? 0
+      );
+    }
+    summary.recruited.push(action.town.id + ':' + action.creatureId + 'x' + action.count);
   }
 
   const taskPlan = createAiGlobalTaskPlan(ownHeroes, { state, playerId, day: Number(state.day ?? 1), snapshot: getAiTaskSnapshot(state, playerId) });

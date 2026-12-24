@@ -131,3 +131,46 @@ test('recovery recruitment supports both garrison and hero force preparation', (
   assert.ok(heroScore > 0);
   assert.ok(garrisonScore > 0);
 });
+
+
+test('shared action ranking compares construction and recruitment by normalized utility', async () => {
+  const { rankKingdomDevelopmentActions } = await import('../src/core/ai-kingdom-development.js');
+  const town = { id: 'capital' };
+  const ranked = rankKingdomDevelopmentActions({
+    buildingCandidates: [
+      { town, buildingId: 'town_hall', building: { cost: { gold: 2500 } }, score: 100, priorityIndex: 0 },
+      { town, buildingId: 'fort', building: { cost: { gold: 2000, wood: 10, ore: 10 } }, score: 180, priorityIndex: 1 }
+    ],
+    recruitmentCandidates: [
+      { town, creatureId: 'spearman', creature: { cost: { gold: 60 } }, count: 10, score: 28 }
+    ]
+  });
+  assert.equal(ranked[0].buildingId, 'town_hall');
+  assert.equal(ranked[1].creatureId, 'spearman');
+  assert.equal(ranked[2].buildingId, 'fort');
+});
+
+test('shared action ranking prices rare resources and uses deterministic tie-breaking', async () => {
+  const { rankKingdomDevelopmentActions } = await import('../src/core/ai-kingdom-development.js');
+  const ranked = rankKingdomDevelopmentActions({
+    buildingCandidates: [
+      { town: { id: 'b' }, buildingId: 'rare', building: { cost: { crystal: 1 } }, score: 1, priorityIndex: 0 },
+      { town: { id: 'a' }, buildingId: 'common', building: { cost: { gold: 2000 } }, score: 1, priorityIndex: 0 }
+    ]
+  });
+  assert.equal(ranked[0].buildingId, 'rare');
+  assert.equal(ranked[1].buildingId, 'common');
+});
+
+test('shared action ranking keeps recruitment competitive when its strategic efficiency is higher', async () => {
+  const { rankKingdomDevelopmentActions } = await import('../src/core/ai-kingdom-development.js');
+  const ranked = rankKingdomDevelopmentActions({
+    buildingCandidates: [
+      { town: { id: 'capital' }, buildingId: 'marketplace', building: { cost: { gold: 500, wood: 5 } }, score: 50 }
+    ],
+    recruitmentCandidates: [
+      { town: { id: 'capital' }, creatureId: 'archer', creature: { cost: { gold: 100 } }, count: 5, score: 120 }
+    ]
+  });
+  assert.equal(ranked[0].kind, 'recruitment');
+});

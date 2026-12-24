@@ -11,7 +11,7 @@ import { RESOURCE_IDS } from '../data/types.js';
 import { assessTownThreat, chooseTownDefenseAssignment, chooseTownDefenseFallback } from './ai-town-defense.js';
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
-import { evaluateCombatEngagement } from './ai-combat-evaluation.js';
+import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
@@ -26,7 +26,7 @@ export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
-export const AI_TOWN_ASSAULT_MIN_WIN_RATE = 60;
+export const AI_TOWN_ASSAULT_MIN_WIN_RATE = AI_COMBAT_MIN_WIN_RATE;
 export const AI_TOWN_ASSAULT_MAX_LOSS_RATIO = 0.55;
 
 function getObjectiveCommitments(state) {

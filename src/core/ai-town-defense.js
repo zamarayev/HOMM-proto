@@ -176,13 +176,28 @@ export function assessTownRecoverability({
     });
   }
 
+  // A town objective may be represented by the town object, while the
+  // actual combat target is an enemy hero stationed on that town tile.
+  // Resolve both forms to hero IDs so a defender defeated during the task
+  // is not counted again as a future occupier of our home town.
+  const taskTargetEnemyHeroIds = new Set(
+    (state.heroes ?? [])
+      .filter(entry => entry.owner !== playerId
+        && entry.x === taskTarget.x && entry.y === taskTarget.y
+        && armyAlive(entry.army))
+      .map(entry => String(entry.id))
+  );
+  if ((state.heroes ?? []).some(entry => String(entry.id) === String(taskTarget.id)
+    && entry.owner !== playerId && armyAlive(entry.army))) {
+    taskTargetEnemyHeroIds.add(String(taskTarget.id));
+  }
+
   // If several enemy heroes can reach the town before our return, the retake
-  // estimate must face all of them in encounter order, not only the first.
-  // A hero selected as the expedition's own target is assumed defeated by
-  // that task and must not be counted again as a future town occupier.
+  // estimate must face all of them in encounter order, not only those already
+  // neutralized by the committed objective.
   const retakeStages = threat.threats
     .filter(item => item.arrivalTurns <= returnEtaTurns
-      && String(item.heroId) !== String(taskTarget?.id))
+      && !taskTargetEnemyHeroIds.has(String(item.heroId)))
     .map(item => {
       const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
       return attacker ? { army: attacker.army, options: {
@@ -219,7 +234,7 @@ export function assessTownRecoverability({
     && retakeWinRate >= requiredRetakeWinRate;
   const targetsProjectedThreat = taskWinRate != null
     && taskWinRate >= requiredRetakeWinRate
-    && relevantThreats.some(item => String(item.heroId) === String(taskTarget?.id)
+    && relevantThreats.some(item => taskTargetEnemyHeroIds.has(String(item.heroId))
       && taskEtaTurns <= item.arrivalTurns);
 
   // The permanent garrison must be able to stop every projected attacker,

@@ -57,13 +57,19 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
     const total = legs.reduce((sum, leg) => sum + leg.total, 0);
     const extraCost = Math.max(0, total - directPath.total);
     if (extraCost > AI_ROUTE_VALUE_MAX_DETOUR) return;
-    const actions = intermediates.map(object => object.type === 'resource'
-      ? {
-        type: 'collect_resource',
-        normalizedValue: Math.max(0, Math.min(1,
-          (getResourcePickupValue({ state, playerId, candidate: object }) - 50) / 150))
-      }
-      : { type: 'capture_mine', resource: object.resource });
+    let sequenceDistance = 0;
+    const actions = intermediates.map((object, index) => {
+      sequenceDistance += legs[index].total;
+      return object.type === 'resource'
+        ? {
+          type: 'collect_resource',
+          normalizedValue: Math.max(0, Math.min(1,
+            (getResourcePickupValue({
+              state, playerId, candidate: object, etaDays: sequenceDistance / 1500
+            }) - 50) / 150))
+        }
+        : { type: 'capture_mine', resource: object.resource };
+    });
     // Compare the whole detour sequence, not isolated pickups. The primary
     // target remains unchanged; this bounded plan only values the temporary
     // economic actions and their extra travel time.

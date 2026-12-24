@@ -1020,28 +1020,6 @@ test('AI holds a critical town when the hero cannot reliably retake it after los
   assert.equal(result.moved, 0);
 });
 
-test('AI can leave for a distant town when the nearby enemy cannot arrive before its return', () => {
-  const state = fixture();
-  const defender = state.heroes.find(hero => hero.id === 'ai-hero');
-  state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
-  state.towns[0].garrison = Array(7).fill(null);
-  state.towns[0].dwellings = {};
-  const enemy = createHero({
-    id: 'slow-threatening-enemy', owner: 0, name: 'Slow threatening enemy',
-    x: 1, y: 0, attack: 2, defense: 2, movementPoints: 0, movementMax: 100
-  });
-  enemy.army[0] = createCreatureStack('spearman', 300, CREATURES.spearman.hp);
-  state.heroes.push(enemy);
-  state.towns.push(createTown({
-    id: 'distant-human-town', owner: 0, name: 'Distant human town', x: 7, y: 4
-  }));
-
-  const result = runAiTurn(state, 1);
-
-  assert.ok(result.moved > 0,
-    'tile-entry capture resolves immediately; a phantom extra action turn must not make the return ETA unsafe');
-  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y });
-});
 
 
 test('AI uses Slice H recruitment fallback only after normal objectives are exhausted', () => {

@@ -235,3 +235,25 @@ test('AI refuses an overnight resource excursion when the town has no garrison',
 
   assert.equal(route, null);
 });
+
+
+test('same-day-only excursion mode excludes every overnight route', async () => {
+  const { state, hero } = fixture([
+    { id: 'overnight-only-cache', type: 'resource', resource: 'wood', amount: 50, x: 4, y: 2 }
+  ]);
+  const home = { id: 'home-town', owner: 1, x: 0, y: 2, garrison: Array(7).fill(null) };
+  home.garrison[0] = { creatureId: 'spearman', count: 20, topHp: 10 };
+  state.towns.push(home);
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 1000;
+  hero.movementPoints = 500;
+  const { findSafeTownExcursionRoute } = await import('../src/core/ai-route-value.js');
+  const route = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero),
+    sameDayOnly: true, homeTownId: home.id
+  });
+
+  assert.equal(route, null,
+    'a guaranteed-return override must never accept a two-day excursion');
+});

@@ -45,6 +45,10 @@ export function estimateAiCombatRisk(attackerArmy, defenderStages, options = {})
 
   let wins = 0;
   let totalLossRatio = 0;
+  let totalWinLossRatio = 0;
+  let winSamples = 0;
+  let totalDefeatLossRatio = 0;
+  let defeatSamples = 0;
   const stages = (defenderStages ?? []).filter(stage => armyHp(stage.army) > 0);
 
   for (let sample = 0; sample < runs; sample++) {
@@ -67,13 +71,23 @@ export function estimateAiCombatRisk(attackerArmy, defenderStages, options = {})
       }
     }
 
-    if (won) wins++;
-    totalLossRatio += Math.min(1, Math.max(0, (initialHp - armyHp(survivors)) / initialHp));
+    const sampleLossRatio = Math.min(1, Math.max(0, (initialHp - armyHp(survivors)) / initialHp));
+    if (won) {
+      wins++;
+      winSamples++;
+      totalWinLossRatio += sampleLossRatio;
+    } else {
+      defeatSamples++;
+      totalDefeatLossRatio += sampleLossRatio;
+    }
+    totalLossRatio += sampleLossRatio;
   }
 
   return {
     runs,
     winRate: Math.round((wins / runs) * 100),
-    averageLossRatio: totalLossRatio / runs
+    averageLossRatio: totalLossRatio / runs,
+    averageWinLossRatio: winSamples ? totalWinLossRatio / winSamples : 0,
+    averageDefeatLossRatio: defeatSamples ? totalDefeatLossRatio / defeatSamples : 0
   };
 }

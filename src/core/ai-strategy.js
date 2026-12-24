@@ -4,7 +4,7 @@ import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
 import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
-import { evaluateCombatEngagement } from './ai-combat-evaluation.js';
+import { AI_COMBAT_BASE_REWARDS, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -79,7 +79,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
     || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);
-    value = 30 + Math.min(income / 1000, 4) * 3;
+    value = AI_COMBAT_BASE_REWARDS.town / 25 + Math.min(income / 1000, 4) * 3;
     if (candidate.objectiveType === 'recapture_town') {
       const dwellingCount = Object.keys(BUILDINGS).filter(id =>
         BUILDINGS[id].creatureId && candidate.buildings?.[id]).length;
@@ -90,9 +90,13 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
       value += 15 + Math.min(6, dwellingCount * 1.5);
     }
   } else if (candidate.objectiveType === 'hero') {
-    value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
+    const independent = candidate.isIndependent === true || candidate.owner === null;
+    const reward = independent
+      ? AI_COMBAT_BASE_REWARDS.independentHero
+      : AI_COMBAT_BASE_REWARDS.enemyHero;
+    value = reward / 25 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = 24;
+    value = AI_COMBAT_BASE_REWARDS.monster / 25;
   }
 
   // Every combat objective is discounted by its actual simulated win chance.
@@ -107,7 +111,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
   const combatEvaluation = combatRisk && combatType
     ? evaluateCombatEngagement({
       targetType: combatType,
-      isIndependent: candidate.isIndependent === true,
+      isIndependent: candidate.isIndependent === true || candidate.owner === null,
       isStrategic: candidate.isStrategic === true,
       winRate: combatRisk.winRate,
       averageLossRatio: combatRisk.averageLossRatio

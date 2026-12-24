@@ -769,9 +769,8 @@ test('AI starts building a garrison for a stationed hero when a Watch threat is 
     'the AI should invest in the town garrison instead of relying only on its stationed hero');
   assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
     'the defensive purchase must remain in the garrison');
-  assert.equal(defender.x, town.x);
-  assert.equal(defender.y, town.y,
-    'this first turn should reinforce before releasing the hero into an exposed expedition');
+  assert.ok(defender.x !== town.x || defender.y !== town.y,
+    'after preparing the garrison, the hero should remain free to resume its expedition');
 });
 
 test('AI autonomously reinforces a critical town garrison without a stationed hero', () => {

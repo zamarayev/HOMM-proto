@@ -30,10 +30,10 @@ test('combat reward baselines distinguish neutral and enemy targets', () => {
 test('60 percent is the normal comfort zone, not an absolute gate', () => {
   assert.equal(evaluateCombatEngagement({
     targetType: 'monster', winRate: 59
-  }).allowed, true);
+  }).allowed, false, 'a merely possible victory is not enough without strategic justification');
   assert.equal(evaluateCombatEngagement({
-    targetType: 'monster', winRate: 45
-  }).reason, 'risky_but_viable');
+    targetType: 'monster', winRate: 45, strategicBenefit: 130
+  }).reason, 'risky_but_justified');
   assert.equal(evaluateCombatEngagement({
     targetType: 'town', winRate: 60
   }).allowed, true);
@@ -44,7 +44,7 @@ test('30-44 percent requires an explicitly strategic target', () => {
     targetType: 'monster', winRate: 35
   }).allowed, false);
   const adventure = evaluateCombatEngagement({
-    targetType: 'town', isStrategic: true, winRate: 35
+    targetType: 'town', isStrategic: true, strategicBenefit: 800, winRate: 35
   });
   assert.equal(adventure.allowed, true);
   assert.equal(adventure.reason, 'strategic_adventure');

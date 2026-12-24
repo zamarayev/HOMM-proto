@@ -54,6 +54,8 @@ export function setAiObjectiveCommitment(state, heroId, commitment) {
     || Array.isArray(state.aiObjectiveCommitments)) state.aiObjectiveCommitments = {};
   state.aiObjectiveCommitments[String(heroId)] = {
     key: commitment.key,
+    startedDay: Number.isFinite(commitment.startedDay) ? commitment.startedDay : commitment.lastDay,
+    initialDistance: Number.isFinite(commitment.initialDistance) ? commitment.initialDistance : null,
     lastDay: commitment.lastDay,
     lastX: Number.isFinite(commitment.lastX) ? commitment.lastX : null,
     lastY: Number.isFinite(commitment.lastY) ? commitment.lastY : null,

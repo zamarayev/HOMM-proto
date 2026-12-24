@@ -273,19 +273,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const stationedThreat = stationedTown
       ? assessTownThreat(state, stationedTown, playerId)
       : null;
-    // A guaranteed same-day resource round trip has hard priority over even
-    // a Critical town threat. Overnight excursions do not qualify.
+    // A same-day resource route is only an optional economic detour. It
+    // must not override a committed strategic objective or the town-defense
+    // recoverability decision.
     const guaranteedTownExcursion = stationedTown
       ? findSafeTownExcursionRoute({
         state, hero: h, playerId, blocked: getAdventureBlockers(state, h),
         sameDayOnly: true, homeTownId: stationedTown.id
       })
       : null;
-    const mustCompleteGuaranteedExcursion = Boolean(
-      guaranteedTownExcursion
-      && stationedThreat
-      && stationedThreat.level !== 'safe'
-    );
     // A threat label alone must not cancel a strategic expedition. Estimate
     // the complete task route, return timing, and the hero's ability to retake
     // the town if the enemy captures it first.
@@ -331,9 +327,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
     if (stationedThreat && stationedThreat.level !== 'safe'
-      && !mustCompleteGuaranteedExcursion && !expeditionRecoverable) continue;
+      && !expeditionRecoverable) continue;
 
-    let defenseAssignment = mustCompleteGuaranteedExcursion ? null : chooseTownDefenseAssignment(
+    let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
     );
     const interruptedTask = taskPlan.getTask(h.id);
@@ -492,8 +488,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townExcursion && (mustCompleteGuaranteedExcursion
-        || target.objectiveType === 'resource' || townExcursion.score > objectiveScore)
+      : townExcursion && townExcursion.score > objectiveScore
         ? townExcursion.path
         : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {

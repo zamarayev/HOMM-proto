@@ -36,4 +36,28 @@ test('AI combat risk carries surviving HP through sequential defenders', () => {
   ];
   const result = estimateAiCombatRisk(attackers, stages, { seed: 77 });
   assert.equal(result.runs, 20);
-  assert.e¶»§q«^
+  assert.equal(result.winRate, 100);
+  assert.ok(result.averageLossRatio >= 0);
+  assert.ok(result.averageLossRatio < 0.1);
+});
+
+test('AI objective score discounts all combat targets by simulated win probability', () => {
+  const base = {
+    state: { players: [] },
+    candidate: { id: 'enemy', owner: 2, objectiveType: 'hero' },
+    playerId: 1,
+    pathCost: 0
+  };
+  const safe = scoreStrategicObjective({
+    ...base, combatRisk: { winRate: 70, averageLossRatio: 0 }
+  });
+  const uncertain = scoreStrategicObjective({
+    ...base, combatRisk: { winRate: 50, averageLossRatio: 0 }
+  });
+  const dangerous = scoreStrategicObjective({
+    ...base, combatRisk: { winRate: 45, averageLossRatio: 0 }
+  });
+  assert.equal(safe, 5.6);
+  assert.equal(uncertain, 4);
+  assert.equal(dangerous, 3.6);
+});

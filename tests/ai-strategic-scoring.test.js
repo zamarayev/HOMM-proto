@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCreatureStack } from '../src/data/types.js';
 import {
   AI_STRATEGIC_REWARDS,
   AI_STRATEGIC_PENALTIES,
   evaluateStrategicPlan,
   getStrategicActionReward,
+  getHeroLossPenalty,
   getStrategicTownLossPenalty,
   searchStrategicPlans
 } from '../src/core/ai-strategic-scoring.js';
@@ -27,6 +29,36 @@ test('ordinary town loss is penalized only when another owned castle remains', (
   assert.equal(getStrategicTownLossPenalty(2), -1500);
   assert.equal(getStrategicTownLossPenalty(0), 0);
   assert.equal(AI_STRATEGIC_PENALTIES.lose_non_final_town, -1500);
+});
+
+test('hero loss penalty scales with the hero and army that would be lost', () => {
+  const weakHero = { army: [createCreatureStack('spearman', 5, 10)] };
+  const ordinaryHero = { army: [createCreatureStack('spearman', 100, 10)], level: 5 };
+  const strongHero = { army: [createCreatureStack('spearman', 300, 10)], level: 10 };
+
+  const weakPenalty = getHeroLossPenalty(weakHero);
+  const ordinaryPenalty = getHeroLossPenalty(ordinaryHero);
+  const strongPenalty = getHeroLossPenalty(strongHero);
+
+  assert.ok(weakPenalty >= 500 && weakPenalty <= 800);
+  assert.ok(ordinaryPenalty >= 900 && ordinaryPenalty <= 1300);
+  assert.ok(strongPenalty > 1500);
+  assert.ok(weakPenalty < ordinaryPenalty && ordinaryPenalty < strongPenalty);
+});
+
+test('plan evaluation subtracts expected hero loss separately from ordinary army losses', () => {
+  const result = evaluateStrategicPlan({
+    actions: [{ type: 'defeat_hero' }],
+    successProbability: 0.6,
+    heroLossProbability: 0.4,
+    heroLossPenalty: 1500,
+    expectedArmyLossRatio: 0.1,
+    armyValue: 500
+  });
+  assert.equal(result.expectedReward, 600);
+  assert.equal(result.heroLossCost, 600);
+  assert.equal(result.armyLossCost, 50);
+  assert.equal(result.score, -50);
 });
 
 test('plan comparison can prefer two mines before recapturing a town', () => {

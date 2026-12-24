@@ -50,7 +50,9 @@ export function assessTownRecoverability({
       const actionTurns = Math.max(0, Math.floor(Number(taskActionTurns) || 0));
       const roundTripCost = outbound.total + returning.total;
       taskEtaTurns = movementDaysForRouteCost(hero, outbound.total) + actionTurns;
-      returnEtaTurns = movementDaysForRouteCost(hero, roundTripCost) + actionTurns;
+      // A strategic expedition does not automatically turn around after completing its target.
+      // Even when the geometric round trip fits current movement, the hero remains away until a later turn.
+      returnEtaTurns = Math.max(1, movementDaysForRouteCost(hero, roundTripCost) + actionTurns);
     }
   } else {
     taskRouteAvailable = false;

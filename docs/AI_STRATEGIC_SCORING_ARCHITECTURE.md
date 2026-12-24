@@ -147,9 +147,9 @@ Immediate, confirmed force-majeure threats can override it; speculative threats 
    immediately before each build; preserve the one-build-per-town-per-day rule.
 5. [x] Weight ordinary recruitment toward the active kingdom goal and retain a modest resource
    reserve; keep threat-specific garrison recruitment tied to simulated defensive gain.
-6. [ ] Replace the current build-before-recruit ordering with a unified action budget that
-   compares construction and recruitment opportunities across the kingdom.
-7. [ ] Add scenario tests for multiple specialized heroes, multi-town budget competition,
+6. [x] Replace the build-before-recruit ordering with a shared action allocator that compares
+   construction, hero recruitment, and ordinary garrison recruitment across the kingdom.
+7. [ ] Add broader scenario tests for multiple specialized heroes, multi-town budget competition,
    simultaneous threat and recovery goals, and multi-day development sequences.
 
 ## Current implementation notes
@@ -160,10 +160,14 @@ Immediate, confirmed force-majeure threats can override it; speculative threats 
   fortifications and creature dwellings; recovery elevates military production across the
   remaining owned towns, not only the lost town tile.
 - Kingdom development executes before hero movement and does not require a hero to be home.
-- Recruitment keeps the existing legality and garrison-capacity checks. Ordinary recruitment
-  retains 20% of each resource as a modest buffer; garrison recruitment retains the stronger
-  next-building reserve. The current fixed build-before-recruit order is an interim policy,
-  not the final shared-budget allocator.
+- The shared allocator recalculates legal, affordable actions after every purchase and compares
+  construction against hero/garrison recruitment using weighted real costs and strategic utility.
+  Building utility includes incremental daily income, dwelling production capacity, and urgency
+  adjustments for recovery or confirmed threats; future unit strength is not counted a second time.
+- Ordinary recruitment retains a 20% resource buffer. Threat-specific defensive recruitment remains
+  a separate combat-simulation decision and keeps its stronger next-building reserve.
+- The allocator is turn-local. Multi-day resource forecasting, recurring-income lookahead, and
+  longer development sequences remain separate follow-up work.
 
 ## Non-regression requirements
 

@@ -1574,3 +1574,55 @@ test('a critical threat in one town outranks routine income construction in anot
   assert.equal(safeTown.buildings.town_hall, undefined,
     'routine income must not consume the shared budget before a confirmed critical defense');
 });
+
+
+test('AI completes a guaranteed same-day resource round trip despite a High or Critical home-town threat', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const enemy = state.heroes.find(entry => entry.id === 'human-hero');
+  state.heroes = [hero, enemy];
+  hero.movementPoints = 1500;
+  hero.movementMax = 1500;
+  hero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  enemy.x = 2;
+  enemy.y = 2;
+  enemy.movementPoints = 0;
+  enemy.movementMax = 1500;
+  enemy.army[0] = createCreatureStack('spearman', 10000, CREATURES.spearman.hp);
+
+  const town = state.towns[0];
+  town.garrison = Array(7).fill(null);
+  const resource = {
+    type: 'resource', id: 'critical-threat-nearby-cache',
+    x: 1, y: 3, resource: 'gold', amount: 500
+  };
+  state.map.objects.push(resource);
+  state.map.objects.push({
+    type: 'mine', id: 'preserved-primary-mine',
+    x: 6, y: 2, resource: 'ore', owner: null, dailyIncome: 1
+  });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.ok(['high', 'critical'].includes(threat.level),
+    'the fixture must contain a confirmed immediate home-town threat');
+
+  const guaranteed = findSafeTownExcursionRoute({
+    state, hero, playerId: 1, blocked: getAdventureBlockers(state, hero),
+    sameDayOnly: true, homeTownId: town.id
+  });
+  assert.ok(guaranteed);
+  assert.equal(guaranteed.twoDay, false);
+
+  runAiTurn(state, 1);
+
+  assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
+    'the hero must return to the same town before the turn ends');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+    'the resource must be collected during the guaranteed round trip');
+  assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined,
+    'a same-day excursion must not create an overnight return record');
+  const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+    task.targetId === 'preserved-primary-mine' && task.status === 'active');
+  assert.ok(primaryTask,
+    'the primary strategic objective must remain active through the temporary excursion');
+});

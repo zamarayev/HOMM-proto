@@ -156,6 +156,31 @@ strategic planner or erase a still-valid task.
 - Completed or genuinely unavailable targets are reconciled as terminal tasks. A
   speculative threat or ordinary change in opportunity value is not force majeure.
 
+### Town loss recoverability before interrupting an expedition
+
+A High/Critical label is a threat signal, not an automatic recall order. Before
+interrupting a hero already stationed in a town, the evaluator estimates:
+
+1. The current strategic target route and action time.
+2. The complete route from the hero through that target and back to its home town.
+3. The earliest credible enemy arrival.
+4. Whether the hero can return before the attack.
+5. If the enemy arrives first, whether the hero can defeat the enemy force(s) that
+   could occupy the town before the hero returns.
+6. Whether the permanent town garrison can hold without the hero.
+
+The recovery simulation does not assume the original garrison survives a town capture.
+A return-before-attack, viable retake (45%+ simulated win rate), or independently
+adequate garrison allows the expedition to continue. Otherwise, the town remains the
+hero's immediate priority and the strategic task is preserved for later resumption.
+The estimate is deterministic and read-only; it does not change ownership, move units,
+or cancel a task.
+
+The current retake estimate models the enemy heroes that can reach the town before the
+projected return. It is a tactical feasibility gate, not a full multi-day campaign
+simulation: future enemy recruitment, task-combat casualties not yet reflected in the
+hero's army, and changing alliances remain follow-up refinements.
+
 ## Implementation sequence
 
 1. [x] Add category definitions and role-to-category weighting as a pure, deterministic layer.

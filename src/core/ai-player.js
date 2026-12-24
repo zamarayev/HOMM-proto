@@ -20,7 +20,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
-import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
+import { createKingdomDevelopmentContext, getRecruitmentCompositionMultiplier, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
@@ -102,12 +102,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = townThreats[String(town.id)];
     const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
-    const defensivePurchase = hasImmediateThreat
+    const defensivePurchases = hasImmediateThreat
       ? recruitDefensiveGarrison(town, player, state, playerId, threat)
-      : null;
-    if (defensivePurchase) {
+      : [];
+    for (const defensivePurchase of defensivePurchases) {
       summary.recruited.push(town.id + ':' + defensivePurchase.creatureId + 'x' + defensivePurchase.count);
     }
+    const defensivePurchase = defensivePurchases.length > 0;
 
     const stationedHero = ownHeroes.some(hero => hero.x === town.x && hero.y === town.y);
     const heroOnStrategicExpedition = ownHeroes.some(hero =>
@@ -165,7 +166,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         if (count <= 0 || !canRecruit(plan.town, null, player.resources, creatureId, count).ok) continue;
         const score = scoreKingdomRecruitment({
           creature, count, context: developmentContext,
-          townId: plan.town.id, destination: plan.destination
+          townId: plan.town.id, destination: plan.destination,
+          army: plan.hero?.army ?? plan.town.garrison
         });
         const candidate = { ...plan, creatureId, creature, count, score };
         if (!bestRecruitment || candidate.score > bestRecruitment.score
@@ -772,7 +774,7 @@ function recruitAtTown(town, hero, player, summary, developmentContext = null) {
         count,
         score: scoreKingdomRecruitment({
           creature: CREATURES[creatureId], count, context: developmentContext,
-          townId: town.id, destination: 'hero'
+          townId: town.id, destination: 'hero', army: hero?.army ?? town.garrison
         })
       };
     })
@@ -819,9 +821,7 @@ function getGarrisonRecruitmentBudget(town, resources, level) {
       Math.floor(balance * AI_GARRISON_NORMAL_RESERVE_RATIO),
       buildingReserve
     );
-    const retained = level === 'critical'
-      ? Math.floor(normalReserve * (1 - AI_GARRISON_CRITICAL_RESERVE_RELEASE_RATIO))
-      : normalReserve;
+    const retained = level === 'critical' ? 0 : normalReserve;
     budget[resourceId] = Math.max(0, balance - retained);
   }
   return budget;
@@ -886,7 +886,10 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
     const weight = resource === 'gold' ? 1 : resource === 'wood' || resource === 'ore' ? 250 : 500;
     return sum + weight * amount * count;
   }, 0);
-  return { gain, efficiency: gain / Math.max(1, unitCost) };
+  const compositionMultiplier = getRecruitmentCompositionMultiplier({
+    creature, count, army: town.garrison
+  });
+  return { gain, efficiency: gain / Math.max(1, unitCost) * compositionMultiplier };
 }
 
 function recruitTownGarrison(town, player, developmentContext = null) {
@@ -901,7 +904,7 @@ function recruitTownGarrison(town, player, developmentContext = null) {
     if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
     const score = scoreKingdomRecruitment({
       creature, count, context: developmentContext,
-      townId: town.id, destination: 'garrison'
+      townId: town.id, destination: 'garrison', army: town.garrison
     });
     const candidate = { creatureId, count, efficiency: score };
     if (!best || candidate.efficiency > best.efficiency
@@ -913,27 +916,35 @@ function recruitTownGarrison(town, player, developmentContext = null) {
 }
 
 function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
-  const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
-  const candidates = Object.keys(town.dwellings ?? {})
-    .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
-    .sort();
-  let best = null;
+  const purchases = [];
+  // A confirmed Critical threat releases every resource reserve. Re-evaluate
+  // after each purchase because the shared pool and defensive composition change.
+  while (true) {
+    const budget = getGarrisonRecruitmentBudget(town, player.resources, threat.level);
+    const candidates = Object.keys(town.dwellings ?? {})
+      .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
+      .sort();
+    let best = null;
 
-  for (const creatureId of candidates) {
-    const count = maxRecruitCount(town, budget, creatureId);
-    if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
-    const score = scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count);
-    if (!score || score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) continue;
-    const candidate = { creatureId, count, ...score };
-    if (!best || candidate.efficiency > best.efficiency
-      || (candidate.efficiency === best.efficiency && candidate.creatureId.localeCompare(best.creatureId) < 0)) {
-      best = candidate;
+    for (const creatureId of candidates) {
+      const count = maxRecruitCount(town, budget, creatureId);
+      if (count <= 0 || !canRecruit(town, null, budget, creatureId, count).ok) continue;
+      const score = scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, count);
+      const minimumGain = threat.level === 'critical' ? 0 : AI_GARRISON_MIN_DEFENSE_GAIN;
+      if (!score || score.gain <= minimumGain) continue;
+      const candidate = { creatureId, count, ...score };
+      if (!best || candidate.efficiency > best.efficiency
+        || (candidate.efficiency === best.efficiency && candidate.creatureId.localeCompare(best.creatureId) < 0)) {
+        best = candidate;
+      }
     }
-  }
 
-  if (!best) return null;
-  const result = recruitCreature(town, null, player, best.creatureId, best.count);
-  return result.ok ? result : null;
+    if (!best) break;
+    const result = recruitCreature(town, null, player, best.creatureId, best.count);
+    if (!result.ok) break;
+    purchases.push({ ...result, creatureId: best.creatureId, count: best.count });
+  }
+  return purchases;
 }
 
 function stableCombatSeed(day, playerId, heroId, targetId) {

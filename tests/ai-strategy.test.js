@@ -123,7 +123,10 @@ test('hero target value accounts for the expected loss of the attacking hero and
   const candidate = { id: 'enemy-target', owner: 0, objectiveType: 'hero' };
   const weakHero = createHero({ id: 'weak-ai', owner: 1, name: 'Weak AI' });
   weakHero.army[0] = createCreatureStack('spearman', 5, CREATURES.spearman.hp);
-  const strongHero = createHero({ id: 'strong-ai', owner: 1, name: 'Strong AI', level: 10 });
+  const strongHero = createHero({
+    id: 'strong-ai', owner: 1, name: 'Strong AI',
+    attack: 10, defense: 10, power: 10, knowledge: 10
+  });
   strongHero.army[0] = createCreatureStack('spearman', 300, CREATURES.spearman.hp);
   const combatRisk = { winRate: 60, averageLossRatio: 0, averageWinLossRatio: 0 };
 

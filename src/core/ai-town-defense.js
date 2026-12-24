@@ -90,7 +90,6 @@ export function assessTownRecoverability({
 
   const firstThreat = imminent[0];
   const returnsBeforeAttack = returnEtaTurns <= firstThreat.arrivalTurns;
-  const enemy = (state.heroes ?? []).find(entry => String(entry.id) === firstThreat.heroId);
   if (!taskRouteAvailable) {
     return {
       decision: 'hold_defense',

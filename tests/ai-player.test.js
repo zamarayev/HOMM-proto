@@ -781,7 +781,9 @@ test('AI autonomously reinforces a critical town garrison without a stationed he
   town.builtToday = true;
   town.dwellings = { spearman: 10 };
   state.heroes = [];
-  const enemy = createHero({ id: 'near-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  // This opponent acts after the AI, so its remaining movement is available this round.
+  state.players.push({ id: 2, isAI: false, resources: createResourcePool({ gold: 100 }) });
+  const enemy = createHero({ id: 'near-enemy', owner: 2, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });
@@ -848,7 +850,9 @@ test('Critical threat may release only the configured half of the strategic rese
   town.buildings = { village_hall: true, town_hall: true };
   town.dwellings = { spearman: 10 };
   state.heroes = [];
-  const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
+  // This opponent acts after the AI, so the threat is genuinely immediate.
+  state.players.push({ id: 2, isAI: false, resources: createResourcePool({ gold: 100 }) });
+  const enemy = createHero({ id: 'critical-enemy', owner: 2, name: 'Enemy', x: 2, y: 2, attack: 0, defense: 0 });
   enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   state.heroes.push(enemy);
   state.players[1].resources = createResourcePool({ gold: 1000, wood: 10, ore: 10 });

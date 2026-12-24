@@ -161,7 +161,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
             : Array(7).fill(null);
         }
         const count = maxRecruitCount(plan.town, budget, creatureId);
-        if (count <= 0 || !canRecruit(plan.town, null, budget, creatureId, count).ok) continue;
+        if (count <= 0 || !canRecruit(plan.town, null, player.resources, creatureId, count).ok) continue;
         const score = scoreKingdomRecruitment({
           creature, count, context: developmentContext,
           townId: plan.town.id, destination: plan.destination

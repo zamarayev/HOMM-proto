@@ -117,8 +117,8 @@ export function rankKingdomBuildingCandidates({ towns, prioritiesByTown, buildin
       const threat = context?.threats?.[String(town.id)] ?? 'safe';
       const isFortification = building.id === 'fort' || building.id === 'citadel';
       const isDwelling = Boolean(building.creatureId);
-      const allocationMultiplier = threat === 'critical' && isFortification ? 2
-        : threat === 'high' && isFortification ? 1.5
+      const allocationMultiplier = threat === 'critical' && isFortification ? 5
+        : threat === 'high' && isFortification ? 2.5
           : context?.hasRecovery && isDwelling ? 1.5 : 1;
       candidates.push({
         town,

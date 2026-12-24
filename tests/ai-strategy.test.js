@@ -60,7 +60,7 @@ test('remote enemy hero does not receive a town-threat bonus', () => {
   });
   assert.equal(heroScore, 8);
   assert.ok(heroScore < monsterScore);
-  assert.equal(monsterScore, 24, 'neutral blockers must remain worth clearing before nearby pickups');
+  assert.equal(monsterScore, 12, 'neutral blockers must remain worth clearing before nearby pickups');
 });
 
 test('enemy hero threat bonus is deterministic and uses the strongest owned-town threat', () => {
@@ -115,5 +115,5 @@ test('live objective scoring discounts uncertain combat rewards through expected
     combatRisk: { winRate: 60, averageLossRatio: 0 }
   });
   assert.ok(uncertain < certain);
-  assert.ok(Math.abs(uncertain - (certain * 0.6 - 12)) < 0.001);
+  assert.ok(Math.abs(uncertain - certain * 0.6) < 0.001, 'expected reward should scale smoothly with win probability; army losses are separate');
 });

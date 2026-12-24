@@ -60,6 +60,7 @@ test('remote enemy hero does not receive a town-threat bonus', () => {
   });
   assert.equal(heroScore, 8);
   assert.ok(heroScore < monsterScore);
+  assert.equal(monsterScore, 24, 'neutral blockers must remain worth clearing before nearby pickups');
 });
 
 test('enemy hero threat bonus is deterministic and uses the strongest owned-town threat', () => {

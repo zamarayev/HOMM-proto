@@ -258,6 +258,27 @@ test('a stationed hero may complete a short task and return before an imminent a
   assert.ok(result.enemyArrivalTurns >= 1);
 });
 
+test('a strategic expedition cannot assume an automatic same-day return after reaching its target', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'home-stay-away', owner: 1, name: 'Home', x: 1, y: 1 });
+  const defender = hero('expedition-hero', 1, 1, 1, 20);
+  defender.movementPoints = 1500;
+  defender.movementMax = 1500;
+  const enemy = hero('next-day-enemy', 0, 3, 1, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 200;
+  const taskTarget = { id: 'nearby-town-or-mine', x: 2, y: 1 };
+  const state = { day: 10, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 0
+  });
+
+  assert.equal(result.returnEtaTurns, 1,
+    'a strategic task ends at its target; a same-day return is only valid for an explicit return excursion');
+  assert.equal(result.enemyArrivalTurns, 1);
+});
+
 test('a hero may finish a longer objective and retake a temporarily lost town', () => {
   const map = createTileMap(10, 3, 0);
   const town = createTown({ id: 'recoverable-home', owner: 1, name: 'Recoverable home', x: 2, y: 1 });

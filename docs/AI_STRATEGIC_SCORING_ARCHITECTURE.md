@@ -188,8 +188,14 @@ strategic planner or erase a still-valid task.
   adjustments for recovery or confirmed threats. Any High/Critical kingdom threat suppresses
   routine income upgrades across all towns until immediate defense needs are addressed; future
   unit strength is not counted a second time.
-- Ordinary recruitment retains a 20% resource buffer. Threat-specific defensive recruitment remains
-  a separate combat-simulation decision and keeps its stronger next-building reserve.
+- Ordinary recruitment retains a 20% resource buffer. Creature composition starts with only two
+  combat categories derived from the existing `ranged` capability flag: ranged attackers (including
+  bows, thrown weapons and slings) and melee attackers. The target is 1:1 by combat strength, not
+  creature count; composition is a bounded preference and cannot override affordability or unit value.
+- Under a confirmed Critical town threat, defensive recruitment releases all resource reserves and
+  repeatedly recruits affordable troops while legal dwelling stock and army capacity remain. The
+  combat simulator remains the primary value signal; when it reports no marginal defensive gain,
+  a strength-per-cost fallback still permits defensive reinforcement rather than idling resources.
 - `ai-task-arbitration.js` compares confirmed defense benefit against task progress and switching
   cost. Route blockage and changed combat viability pause a still-valid task; target completion
   and genuine unavailability remain terminal reconciliation outcomes.

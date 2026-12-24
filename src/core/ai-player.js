@@ -939,7 +939,7 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
           creature: CREATURES[creatureId], count, context: null,
           townId: town.id, destination: 'garrison', army: town.garrison
         });
-      } else if (score.gain <= AI_GARRISON_MIN_DEFENSE_GAIN) {
+      } else if (threat.level !== 'critical' && score.gain <= AI_GARRISON_MIN_DEFENSE_GAIN) {
         continue;
       }
       const candidate = { creatureId, count, ...score };

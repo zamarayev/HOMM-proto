@@ -21,6 +21,7 @@ import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionRetur
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
 import { createKingdomDevelopmentContext, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
+import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
@@ -271,13 +272,30 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       if (stationedThreat.level === 'high' || stationedThreat.level === 'critical') continue;
     }
 
-    const defenseAssignment = chooseTownDefenseAssignment(
+    let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
     );
+    const interruptedTask = taskPlan.getTask(h.id);
+    if (defenseAssignment && interruptedTask) {
+      const commitment = state.aiObjectiveCommitments?.[String(h.id)];
+      const initialDistance = Number(commitment?.initialDistance);
+      const currentDistance = Number(commitment?.lastDistance);
+      const progressRatio = Number.isFinite(initialDistance) && initialDistance > 0
+        && Number.isFinite(currentDistance)
+        ? Math.max(0, Math.min(1, (initialDistance - currentDistance) / initialDistance))
+        : 0;
+      const arbitration = evaluateTaskInterruption({
+        taskStatus: interruptedTask.status,
+        reason: 'defense',
+        threatLevel: defenseAssignment.threatLevel,
+        benefit: defenseAssignment.improvement,
+        progressRatio
+      });
+      if (arbitration.action !== 'pause') defenseAssignment = null;
+    }
     let target;
     if (defenseAssignment) {
       assignedDefenseTownId = String(defenseAssignment.town.id);
-      const interruptedTask = taskPlan.getTask(h.id);
       if (interruptedTask && !['defend_town', 'town_defense_fallback', 'recruitment_fallback'].includes(interruptedTask.type)) {
         // Urgent defense temporarily takes control of the hero, but must not
         // destroy the strategic objective that can be resumed afterwards.
@@ -352,6 +370,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         }
     }
     if (!target) continue;
+    if (target.taskInterruptionReason) {
+      const currentTask = taskPlan.getTask(h.id);
+      const arbitration = evaluateTaskInterruption({
+        taskStatus: currentTask?.status,
+        reason: target.taskInterruptionReason
+      });
+      if (arbitration.action === 'pause') taskPlan.pause(h.id);
+    }
     const selectedRole = ['town_defense', 'town_defense_fallback'].includes(target.objectiveType)
       ? AI_HERO_ROLES.DEFENDER
       : target.objectiveType === 'regroup'
@@ -379,7 +405,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) {
-      taskPlan.invalidate(h.id);
+      const currentTask = taskPlan.getTask(h.id);
+      const arbitration = evaluateTaskInterruption({
+        taskStatus: currentTask?.status,
+        reason: 'route_blocked'
+      });
+      if (arbitration.action === 'pause') taskPlan.pause(h.id);
+      else taskPlan.invalidate(h.id);
       continue;
     }
     const valuedRoute = findValuableIntermediateRoute({

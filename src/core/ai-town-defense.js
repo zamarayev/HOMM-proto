@@ -33,21 +33,7 @@ export function assessTownRecoverability({
   strategicTaskValue = 0, taskProgressRatio = 0
 }) {
   const threat = assessTownThreat(state, town, playerId);
-  const imminent = threat.threats.filter(item => item.arrivalTurns <= 1);
-  if (!imminent.length) {
-    return {
-      decision: 'continue_expedition',
-      reason: 'no_imminent_attack',
-      threat,
-      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
-      taskEtaTurns: 0,
-      returnEtaTurns: 0,
-      enemyOccupationTurns: 0,
-      retakeWinRate: null,
-      canRetake: false,
-      canHoldWithoutHero: true
-    };
-  }
+  const potentialThreats = threat.threats;
 
   const blocked = getAdventureBlockers(state, hero);
   let taskEtaTurns = 0;
@@ -72,6 +58,40 @@ export function assessTownRecoverability({
     returnEtaTurns = Infinity;
   }
 
+  if (!potentialThreats.length) {
+    return {
+      decision: 'continue_expedition',
+      reason: 'no_reachable_threat',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyOccupationTurns: 0,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: true
+    };
+  }
+
+  // A Watch-level enemy matters only when its arrival overlaps the projected
+  // absence for this specific expedition. Short trips remain unaffected.
+  const relevantThreats = potentialThreats.filter(item => item.arrivalTurns <= returnEtaTurns);
+  if (!relevantThreats.length) {
+    return {
+      decision: 'continue_expedition',
+      reason: 'return_before_attack',
+      threat,
+      taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
+      taskEtaTurns,
+      returnEtaTurns,
+      enemyArrivalTurns: potentialThreats[0].arrivalTurns,
+      enemyOccupationTurns: 0,
+      retakeWinRate: null,
+      canRetake: false,
+      canHoldWithoutHero: true
+    };
+  }
+
   if (!taskTarget) {
     return {
       decision: 'hold_defense',
@@ -80,7 +100,7 @@ export function assessTownRecoverability({
       taskTargetId: null,
       taskEtaTurns: 0,
       returnEtaTurns: Infinity,
-      enemyArrivalTurns: imminent[0].arrivalTurns,
+      enemyArrivalTurns: relevantThreats[0].arrivalTurns,
       enemyOccupationTurns: Infinity,
       retakeWinRate: null,
       canRetake: false,
@@ -88,7 +108,7 @@ export function assessTownRecoverability({
     };
   }
 
-  const firstThreat = imminent[0];
+  const firstThreat = relevantThreats[0];
   // A same-turn tie is not guaranteed: the enemy may resolve its move first.
   const returnsBeforeAttack = returnEtaTurns < firstThreat.arrivalTurns;
   if (!taskRouteAvailable) {
@@ -189,12 +209,12 @@ export function assessTownRecoverability({
     && retakeWinRate >= requiredRetakeWinRate;
   const targetsImminentThreat = taskWinRate != null
     && taskWinRate >= requiredRetakeWinRate
-    && imminent.some(item => String(item.heroId) === String(taskTarget?.id)
+    && relevantThreats.some(item => String(item.heroId) === String(taskTarget?.id)
       && taskEtaTurns <= item.arrivalTurns);
 
   // The permanent garrison must be able to stop every imminent attacker,
   // not merely the strongest one, before it can safely release the hero.
-  const garrisonAttackWinRates = imminent.map(item => {
+  const garrisonAttackWinRates = relevantThreats.map(item => {
     const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
     if (!attacker) return 100;
     return estimateAiCombatRisk(attacker.army,
@@ -210,7 +230,7 @@ export function assessTownRecoverability({
   // Defeating one approaching hero is enough only when no other imminent
   // attacker remains, or the permanent garrison can stop all the others.
   const taskNeutralizesThreat = targetsImminentThreat
-    && (imminent.length === 1 || canHoldWithoutHero);
+    && (relevantThreats.length === 1 || canHoldWithoutHero);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
   const decision = returnsBeforeAttack || taskNeutralizesThreat || canRetake || canHoldWithoutHero

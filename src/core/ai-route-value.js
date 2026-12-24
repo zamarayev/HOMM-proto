@@ -195,8 +195,10 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
       const da = Math.abs(a.x - hero.x) + Math.abs(a.y - hero.y);
       const db = Math.abs(b.x - hero.x) + Math.abs(b.y - hero.y);
       return da - db || String(a.id).localeCompare(String(b.id));
-    })
-    .slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
+    });
+  const eligibleResources = sameDayOnly
+    ? resources
+    : resources.slice(0, AI_ROUTE_VALUE_MAX_CANDIDATES);
 
   let best = null;
   for (const { town } of homes) {
@@ -206,7 +208,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
     const townThreat = hasSmallGarrison ? assessTownThreat(state, town, playerId) : null;
     const townCanHoldWithoutHero = Boolean(townThreat)
       && !townThreat.threats.some(item => item.arrivalTurns <= 1 && item.attackWinRate >= 30);
-    for (const resource of resources) {
+    for (const resource of eligibleResources) {
       if (resource.x === town.x && resource.y === town.y) continue;
       const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);
       if (!outbound?.tiles?.length || outbound.total > hero.movementPoints) continue;
@@ -224,7 +226,7 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
       const score = scoreStrategicObjective({
         state, candidate: resource, playerId, pathCost: outbound.total + returnPath.total
       });
-      if (score < AI_ROUTE_VALUE_MIN_BONUS) continue;
+      if (!sameDayOnly && score < AI_ROUTE_VALUE_MIN_BONUS) continue;
       const candidate = {
         path: sameDay
           ? { tiles: [...outbound.tiles, ...returnPath.tiles], total: outbound.total + returnPath.total }

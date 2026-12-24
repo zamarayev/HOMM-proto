@@ -598,3 +598,34 @@ test('expected casualties from the active combat objective reduce the force used
   assert.ok(withCombatLosses.taskExpectedLossRatio > 0);
   assert.ok(withCombatLosses.retakeWinRate <= withoutCombatModel.retakeWinRate);
 });
+
+test('a town objective resolves its stationed enemy hero as the intercepted threat', () => {
+  const map = createTileMap(8, 3, 0);
+  const home = createTown({ id: 'intercept-home-town', owner: 1, name: 'Home', x: 4, y: 1 });
+  const targetTown = createTown({ id: 'enemy-town-objective', owner: 0, name: 'Enemy town', x: 3, y: 1 });
+  const defender = hero('town-interceptor', 1, 4, 1, 100);
+  defender.movementPoints = 1500;
+  defender.attack = 10;
+  defender.defense = 10;
+  const stationedEnemy = hero('town-stationed-enemy', 0, 3, 1, 120);
+  stationedEnemy.movementPoints = 0;
+  stationedEnemy.movementMax = 2000;
+  const state = {
+    day: 21, map, towns: [home, targetTown],
+    heroes: [defender, stationedEnemy]
+  };
+
+  const result = assessTownRecoverability({
+    state, town: home, hero: defender, playerId: 1,
+    taskTarget: targetTown, taskActionTurns: 1, strategicTaskValue: 35
+  });
+
+  assert.equal(result.enemyArrivalTurns, 1);
+  assert.ok(result.taskWinRate >= result.requiredRetakeWinRate);
+  assert.equal(result.taskNeutralizesThreat, true,
+    'capturing the enemy town includes defeating the hero stationed on it');
+  assert.equal(result.retakeWinRate, null,
+    'the defeated town defender must not be counted again as a future attacker');
+  assert.equal(result.decision, 'continue_expedition');
+  assert.equal(result.reason, 'intercepting_attacker');
+});

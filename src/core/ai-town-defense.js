@@ -49,10 +49,15 @@ export function assessTownRecoverability({
     } else {
       const actionTurns = Math.max(0, Math.floor(Number(taskActionTurns) || 0));
       const roundTripCost = outbound.total + returning.total;
-      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total) + actionTurns;
-      // A strategic expedition does not automatically turn around after completing its target.
-      // Even when the geometric round trip fits current movement, the hero remains away until a later turn.
-      returnEtaTurns = Math.max(1, movementDaysForRouteCost(hero, roundTripCost) + actionTurns);
+      // Arrival interactions (capture, pickup and combat) resolve on tile entry.
+      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total);
+      // The hero does not automatically turn around after completing the task.
+      // Count the post-arrival action as time away, but do not add it on top of
+      // movement days already required by the complete round-trip route.
+      returnEtaTurns = Math.max(
+        movementDaysForRouteCost(hero, roundTripCost),
+        taskEtaTurns + actionTurns
+      );
     }
   } else {
     taskRouteAvailable = false;

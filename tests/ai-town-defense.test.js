@@ -575,3 +575,24 @@ test('expected casualties from the active combat objective reduce the force used
   assert.ok(withCombatLosses.taskExpectedLossRatio > 0);
   assert.ok(withCombatLosses.retakeWinRate <= withoutCombatModel.retakeWinRate);
 });
+
+
+test('an opponent that already acted cannot use leftover movement for a same-turn town attack', () => {
+  const map = createTileMap(5, 3, 0);
+  const town = createTown({ id: 'turn-order-town', owner: 1, name: 'Turn order town', x: 3, y: 1 });
+  const enemy = hero('already-acted-enemy', 0, 1, 1, 100);
+  enemy.movementPoints = enemy.movementMax;
+  const state = {
+    day: 4,
+    currentPlayer: 1,
+    players: [{ id: 0, isAI: false }, { id: 1, isAI: true }],
+    map,
+    towns: [town],
+    heroes: [enemy]
+  };
+
+  const result = assessTownThreat(state, town, 1);
+
+  assert.equal(result.threats[0].arrivalTurns, 1);
+  assert.equal(result.level, 'high');
+});

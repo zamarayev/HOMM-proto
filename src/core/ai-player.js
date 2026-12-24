@@ -299,8 +299,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
       ?? strategicTaskTarget?.objectiveType
       ?? strategicTaskTarget?.type;
-    // Captures, pickups and battles resolve immediately when the hero enters the target tile.
-    const taskActionTurns = 0;
+    // Target interactions resolve on tile entry, but the hero remains at the objective afterward.
+    // This post-arrival time affects return ETA, not the time needed to reach the target.
+    const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
+      || strategicTask?.type === 'capture_town' ? 1 : 0;
     const taskPath = strategicTaskTarget
       ? findPath(state.map, { x: h.x, y: h.y }, strategicTaskTarget, getAdventureBlockers(state, h))
       : null;

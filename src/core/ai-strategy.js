@@ -5,6 +5,7 @@ import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
 import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
 import { AI_COMBAT_BASE_REWARDS, evaluateCombatEngagement } from './ai-combat-evaluation.js';
+import { getHeroLossPenalty } from './ai-strategic-scoring.js';
 
 const HERO_THREAT_BONUS = Object.freeze({ high: 1, critical: 1 });
 
@@ -55,9 +56,11 @@ export function getAiResourceDemand(state, playerId) {
 /**
  * Deterministic strategic objective score. Enemy heroes gain a bounded bonus
  * only when the shared town-threat model identifies them as credible threats.
- * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number}|null,heroThreatBonus?:number}} input
+ * @param {{state:any,candidate:any,playerId:number,pathCost:number,combatRisk?:{winRate:number,averageLossRatio:number,averageWinLossRatio?:number}|null,heroThreatBonus?:number,attackingHero?:any}} input
  */
-export function scoreStrategicObjective({ state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0 }) {
+export function scoreStrategicObjective({
+  state, candidate, playerId, pathCost, combatRisk = null, heroThreatBonus = 0, attackingHero = null
+}) {
   const distanceCost = Math.max(0, pathCost) / ROAD_COST;
   let value = 0;
 
@@ -95,10 +98,6 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
       value += 15 + Math.min(6, dwellingCount * 1.5);
     }
   } else if (candidate.objectiveType === 'hero') {
-    const independent = candidate.isIndependent === true || candidate.owner === null;
-    const reward = independent
-      ? AI_COMBAT_BASE_REWARDS.independentHero
-      : AI_COMBAT_BASE_REWARDS.enemyHero;
     // Hero victory has a 1000-point strategic reward, but its objective
     // selection baseline remains deliberately bounded. Otherwise even a
     // distant weak human hero eclipses nearby resources and neutral blockers.
@@ -107,11 +106,10 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     value = 24;
   }
 
-  // Every combat objective is discounted by its actual simulated win chance.
-  // Army losses remain a separate cost; probability is not penalized twice.
-  const combatPenalty = combatRisk
-    ? Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10
-    : 0;
+  // Combat rewards are discounted by the simulated win probability.
+  // For hero-vs-hero combat, losses on victories are priced separately from
+  // the full hero+army asset lost when the attacker is defeated. This avoids
+  // charging the same defeated army twice.
   const combatType = candidate.objectiveType === 'monster' || candidate.type === 'monster'
     ? 'monster'
     : candidate.objectiveType === 'hero' ? 'hero'
@@ -126,7 +124,20 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
       averageLossRatio: combatRisk.averageLossRatio
     })
     : null;
-  const expectedValueFactor = combatEvaluation?.winProbability ?? 1;
+  const winProbability = combatEvaluation?.winProbability ?? 1;
+  const averageWinLossRatio = Number.isFinite(combatRisk?.averageWinLossRatio)
+    ? Math.max(0, Math.min(1, combatRisk.averageWinLossRatio))
+    : Math.max(0, Math.min(1, combatRisk?.averageLossRatio ?? 0));
+  const armyLossPenalty = combatRisk
+    ? (combatType === 'hero' && attackingHero
+      ? winProbability * averageWinLossRatio * 10
+      : Math.max(0, Math.min(1, combatRisk.averageLossRatio)) * 10)
+    : 0;
+  // The existing objective scale maps the +1000 hero reward to 8 score units.
+  // Apply the same conversion to the dynamic -500..-2000 hero/army loss value.
+  const expectedHeroLossPenalty = combatType === 'hero' && combatRisk && attackingHero
+    ? (1 - winProbability) * getHeroLossPenalty(attackingHero) / 125
+    : 0;
 
-  return value * expectedValueFactor - distanceCost - combatPenalty;
+  return value * winProbability - distanceCost - armyLossPenalty - expectedHeroLossPenalty;
 }

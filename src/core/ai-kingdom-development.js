@@ -1,0 +1,127 @@
+// @ts-check
+// Kingdom-wide development priorities. This module evaluates town actions
+// against shared strategic goals; it never spends resources or mutates game state.
+import { AI_STRATEGIC_CATEGORIES } from './ai-scoring-categories.js';
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+/**
+ * Derive current kingdom goals from already-computed strategic facts.
+ * Threat and recovery data are supplied by the turn planner to keep this module
+ * deterministic and independent of pathfinding/combat simulation.
+ */
+export function createKingdomDevelopmentContext({
+  recoveryTownIds = [],
+  townThreats = {},
+  expeditionActive = false,
+  ownTownCount = 0,
+  ownHeroCount = 0
+} = {}) {
+  const recoveringTownIds = new Set([...recoveryTownIds].map(String));
+  const threats = Object.fromEntries(Object.entries(townThreats).map(([id, threat]) => [
+    String(id),
+    ['watch', 'high', 'critical'].includes(threat?.level) ? threat.level : 'safe'
+  ]));
+  const hasCriticalThreat = Object.values(threats).some(level => level === 'critical');
+  const hasHighThreat = Object.values(threats).some(level => level === 'high');
+  return Object.freeze({
+    recoveringTownIds,
+    threats: Object.freeze(threats),
+    expeditionActive: Boolean(expeditionActive),
+    ownTownCount: Math.max(0, Number(ownTownCount) || 0),
+    ownHeroCount: Math.max(0, Number(ownHeroCount) || 0),
+    hasCriticalThreat,
+    hasHighThreat,
+    hasRecovery: recoveringTownIds.size > 0
+  });
+}
+
+/**
+ * Score one legal construction candidate. The faction priority remains its
+ * baseline ordering; strategic goals can move military support ahead of economy.
+ * @param {{town:any,building:any,priorityIndex:number,context:ReturnType<typeof createKingdomDevelopmentContext>}} input
+ */
+export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex, context }) {
+  if (!building || !context || !Number.isFinite(priorityIndex)) return 0;
+  const baseline = Math.max(30, 100 - Math.max(0, priorityIndex) * 5);
+  const townId = String(town?.id ?? '');
+  const threat = context.threats[townId] ?? 'safe';
+  const recovering = context.recoveringTownIds.has(townId);
+  const isDwelling = Boolean(building.creatureId);
+  const isFortification = building.id === 'fort' || building.id === 'citadel';
+  const isIncome = Number(building.goldIncome) > 0;
+  let multiplier = 1;
+
+  if (threat === 'critical') {
+    if (isFortification) multiplier = 2.1;
+    else if (isDwelling) multiplier = 1.7;
+    else if (isIncome) multiplier = 0.65;
+  } else if (threat === 'high') {
+    if (isFortification) multiplier = 1.9;
+    else if (isDwelling) multiplier = 1.55;
+    else if (isIncome) multiplier = 0.8;
+  } else if (recovering) {
+    if (isDwelling) multiplier = 1.9;
+    else if (isFortification) multiplier = 1.35;
+    else if (isIncome) multiplier = 0.85;
+  } else if (context.expeditionActive) {
+    if (isDwelling) multiplier = 1.25;
+    else if (isIncome) multiplier = 1.05;
+  } else if (isIncome) {
+    multiplier = 1.2;
+  }
+
+  // With several towns, maintain a baseline military production pipeline even
+  // when no single town is currently under attack.
+  if (isDwelling && context.ownTownCount > 1 && multiplier === 1) multiplier = 1.1;
+  return Math.round(baseline * multiplier);
+}
+
+/** Map a building to the strategic domain it primarily supports. */
+export function getKingdomBuildingCategory(building) {
+  if (building?.creatureId) return AI_STRATEGIC_CATEGORIES.RECRUITMENT;
+  if (building?.id === 'fort' || building?.id === 'citadel') return AI_STRATEGIC_CATEGORIES.DEFENSE;
+  if (Number(building?.goldIncome) > 0) return AI_STRATEGIC_CATEGORIES.ECONOMY;
+  return AI_STRATEGIC_CATEGORIES.DEVELOPMENT;
+}
+
+/**
+ * Build a deterministic, affordable candidate list across all owned towns.
+ * Affordability/legality must still be rechecked by canBuild/buildStructure
+ * immediately before execution because earlier actions share and spend the pool.
+ */
+export function rankKingdomBuildingCandidates({ towns, prioritiesByTown, buildings, context }) {
+  const candidates = [];
+  for (const town of towns ?? []) {
+    if (!town || town.builtToday) continue;
+    const priorities = prioritiesByTown?.[String(town.id)] ?? [];
+    priorities.forEach((id, priorityIndex) => {
+      const building = buildings?.[id];
+      if (!building || town.buildings?.[id]) return;
+      candidates.push({
+        town,
+        buildingId: id,
+        priorityIndex,
+        category: getKingdomBuildingCategory(building),
+        score: scoreKingdomDevelopmentBuilding({ town, building, priorityIndex, context })
+      });
+    });
+  }
+  return candidates.sort((a, b) =>
+    b.score - a.score
+    || a.priorityIndex - b.priorityIndex
+    || String(a.town.id).localeCompare(String(b.town.id))
+    || a.buildingId.localeCompare(b.buildingId)
+  );
+}
+
+/** Return the bounded urgency factor for kingdom development needs. */
+export function getKingdomGoalUrgency(context, townId) {
+  if (!context) return 1;
+  const threat = context.threats[String(townId)] ?? 'safe';
+  if (threat === 'critical') return 2;
+  if (threat === 'high') return 1.7;
+  if (context.recoveringTownIds.has(String(townId))) return 1.6;
+  if (context.expeditionActive) return 1.2;
+  return 1;
+}

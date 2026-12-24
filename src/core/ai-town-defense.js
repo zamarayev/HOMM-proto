@@ -107,10 +107,56 @@ export function assessTownRecoverability({
     };
   }
 
+  // Estimate casualties from the committed task before evaluating a later
+  // retake. This is conditional on task success and deliberately uses losses
+  // on victories, not the full defeat-loss average.
+  const taskDefenderStages = [];
+  if (Array.isArray(taskTarget?.army) && armyAlive(taskTarget.army)) {
+    taskDefenderStages.push({ army: taskTarget.army, options: {
+      defenderAttack: taskTarget.attack ?? 0,
+      defenderDefense: taskTarget.defense ?? 0
+    } });
+  } else if (Array.isArray(taskTarget?.garrison)) {
+    const stationedEnemies = (state.heroes ?? [])
+      .filter(entry => entry.owner !== playerId
+        && entry.x === taskTarget.x && entry.y === taskTarget.y && armyAlive(entry.army))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    for (const defender of stationedEnemies) {
+      taskDefenderStages.push({ army: defender.army, options: {
+        defenderAttack: defender.attack ?? 0,
+        defenderDefense: defender.defense ?? 0
+      } });
+    }
+    if (armyAlive(taskTarget.garrison)) taskDefenderStages.push({ army: taskTarget.garrison });
+  }
+  let taskWinRate = null;
+  let taskExpectedLossRatio = 0;
+  let projectedHeroArmy = hero.army;
+  if (taskDefenderStages.length && armyAlive(hero?.army)) {
+    const taskRisk = estimateAiCombatRisk(hero.army, taskDefenderStages, {
+      attackerAttack: hero.attack ?? 0,
+      attackerDefense: hero.defense ?? 0,
+      seed: stableSeed(state.day, playerId, town.id, hero.id + ':task')
+    });
+    taskWinRate = taskRisk.winRate;
+    taskExpectedLossRatio = taskRisk.averageWinLossRatio;
+    const survivalRatio = Math.max(0, 1 - taskExpectedLossRatio);
+    projectedHeroArmy = hero.army.map(stack => {
+      if (!stack || stack.count <= 0 || survivalRatio <= 0) return null;
+      return {
+        ...stack,
+        count: Math.max(1, Math.floor(stack.count * survivalRatio))
+      };
+    });
+  }
+
   // If several enemy heroes can reach the town before our return, the retake
   // estimate must face all of them in encounter order, not only the first.
+  // A hero selected as the expedition's own target is assumed defeated by
+  // that task and must not be counted again as a future town occupier.
   const retakeStages = threat.threats
-    .filter(item => item.arrivalTurns <= returnEtaTurns)
+    .filter(item => item.arrivalTurns <= returnEtaTurns
+      && String(item.heroId) !== String(taskTarget?.id))
     .map(item => {
       const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
       return attacker ? { army: attacker.army, options: {
@@ -120,8 +166,8 @@ export function assessTownRecoverability({
     })
     .filter(Boolean);
   let retakeWinRate = null;
-  if (retakeStages.length && armyAlive(hero?.army)) {
-    const retakeRisk = estimateAiCombatRisk(hero.army, retakeStages, {
+  if (retakeStages.length && armyAlive(projectedHeroArmy)) {
+    const retakeRisk = estimateAiCombatRisk(projectedHeroArmy, retakeStages, {
       attackerAttack: hero.attack ?? 0,
       attackerDefense: hero.defense ?? 0,
       seed: stableSeed(state.day, playerId, town.id, hero.id + ':retake')
@@ -169,6 +215,8 @@ export function assessTownRecoverability({
     returnEtaTurns,
     enemyArrivalTurns: firstThreat.arrivalTurns,
     enemyOccupationTurns,
+    taskWinRate,
+    taskExpectedLossRatio,
     retakeWinRate,
     requiredRetakeWinRate,
     strategicTaskValue: normalizedTaskValue,

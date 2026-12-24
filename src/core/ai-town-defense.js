@@ -184,6 +184,10 @@ export function assessTownRecoverability({
   );
   const canRetake = retakeWinRate != null
     && retakeWinRate >= requiredRetakeWinRate;
+  const taskNeutralizesThreat = taskWinRate != null
+    && taskWinRate >= requiredRetakeWinRate
+    && imminent.some(item => String(item.heroId) === String(taskTarget?.id)
+      && taskEtaTurns <= item.arrivalTurns);
 
   // The permanent garrison must be able to stop every imminent attacker,
   // not merely the strongest one, before it can safely release the hero.
@@ -202,16 +206,17 @@ export function assessTownRecoverability({
     && garrisonAttackWinRates.every(winRate => winRate < 45);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
-  const decision = returnsBeforeAttack || canRetake || canHoldWithoutHero
+  const decision = returnsBeforeAttack || taskNeutralizesThreat || canRetake || canHoldWithoutHero
     ? 'continue_expedition'
     : 'hold_defense';
 
   return {
     decision,
     reason: returnsBeforeAttack ? 'return_before_attack'
-      : canRetake ? 'retake_is_viable'
-        : canHoldWithoutHero ? 'garrison_can_hold'
-          : 'loss_not_recoverable',
+      : taskNeutralizesThreat ? 'intercepting_attacker'
+        : canRetake ? 'retake_is_viable'
+          : canHoldWithoutHero ? 'garrison_can_hold'
+            : 'loss_not_recoverable',
     threat,
     taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
     taskEtaTurns,
@@ -225,6 +230,7 @@ export function assessTownRecoverability({
     strategicTaskValue: normalizedTaskValue,
     taskProgressRatio: normalizedProgress,
     canRetake,
+    taskNeutralizesThreat,
     garrisonAttackWinRates,
     canHoldWithoutHero
   };

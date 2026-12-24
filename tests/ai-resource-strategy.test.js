@@ -22,7 +22,7 @@ test('projected stock includes only already-owned resource mines and scales by a
 test('near-term requirements use actual next building and recruit costs', () => {
   const required = getPlannedResourceRequirements({ state: fixture(), playerId: 1 });
   assert.equal(required.wood, 5 + 0);
-  assert.equal(required.gold, 5 * 60);
+  assert.equal(required.gold, 5000 + 5 * 60);
 });
 
 test('pickup value rises when it closes an actionable resource deficit', () => {

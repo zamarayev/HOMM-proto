@@ -265,6 +265,7 @@ test('a hero may finish a longer objective and retake a temporarily lost town', 
   defender.attack = 10;
   defender.defense = 10;
   defender.movementPoints = 0;
+  defender.movementMax = 500;
   const enemy = hero('town-taker', 0, 0, 1, 30);
   enemy.attack = 20;
   enemy.defense = 0;
@@ -290,6 +291,7 @@ test('a hero holds position when it cannot return in time or retake the town', (
   const town = createTown({ id: 'last-hope', owner: 1, name: 'Last hope', x: 2, y: 1 });
   const defender = hero('weak-returner', 1, 2, 1, 1);
   defender.movementPoints = 0;
+  defender.movementMax = 500;
   const enemy = hero('overwhelming-enemy', 0, 0, 1, 500);
   enemy.movementPoints = 0;
   enemy.movementMax = 2000;
@@ -313,6 +315,7 @@ test('a strong permanent garrison lets the hero continue even if it cannot retur
   town.garrison[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
   const defender = hero('free-hero', 1, 2, 1, 1);
   defender.movementPoints = 0;
+  defender.movementMax = 500;
   const enemy = hero('incoming-enemy', 0, 0, 1, 50);
   enemy.movementPoints = 0;
   enemy.movementMax = 2000;
@@ -352,6 +355,7 @@ test('high-value, progressed expeditions accept the established high-value retak
   defender.attack = 10;
   defender.defense = 10;
   defender.movementPoints = 0;
+  defender.movementMax = 500;
   const enemy = hero('town-taker', 0, 0, 1, 30);
   enemy.attack = 20;
   enemy.defense = 0;

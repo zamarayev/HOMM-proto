@@ -139,17 +139,31 @@ Immediate, confirmed force-majeure threats can override it; speculative threats 
 
 ## Implementation sequence
 
-1. Add category definitions and role-to-category weighting as a pure, deterministic layer.
-2. Connect role weighting to hero objective scoring without changing risk or travel penalties.
-3. Extract resource need into an explicit, testable component while preserving partial pickup
-   usefulness and the existing maximum 2x need premium.
-4. Introduce a kingdom-development evaluator for construction and recruitment, driven by
-   global strategic goals rather than hard-coded always-build/always-recruit behavior.
-5. Add a shared resource budget/commitment model that coordinates hero opportunities and
-   town spending without blocking independent parallel execution.
-6. Add scenario tests for one hero with combined roles, multiple specialized heroes,
-   expedition plus concurrent building/recruitment, threatened town defense, town recovery,
-   and competition for scarce resources.
+1. [x] Add category definitions and role-to-category weighting as a pure, deterministic layer.
+2. [x] Connect role weighting to hero objective scoring without changing risk or travel penalties.
+3. [x] Add a kingdom-development evaluator that scores construction and recruitment against
+   active expedition, recovery, and town-threat goals.
+4. [x] Rank construction opportunities across owned towns, rechecking shared affordability
+   immediately before each build; preserve the one-build-per-town-per-day rule.
+5. [x] Weight ordinary recruitment toward the active kingdom goal and retain a modest resource
+   reserve; keep threat-specific garrison recruitment tied to simulated defensive gain.
+6. [ ] Replace the current build-before-recruit ordering with a unified action budget that
+   compares construction and recruitment opportunities across the kingdom.
+7. [ ] Add scenario tests for multiple specialized heroes, multi-town budget competition,
+   simultaneous threat and recovery goals, and multi-day development sequences.
+
+## Current implementation notes
+
+- `ai-kingdom-development.js` derives a turn-local kingdom context from lost-town recovery,
+  per-town threat assessments, active expeditions, and owned force/town counts.
+- Construction keeps faction priority as its baseline, but critical/high threats can elevate
+  fortifications and creature dwellings; recovery elevates military production across the
+  remaining owned towns, not only the lost town tile.
+- Kingdom development executes before hero movement and does not require a hero to be home.
+- Recruitment keeps the existing legality and garrison-capacity checks. Ordinary recruitment
+  retains 20% of each resource as a modest buffer; garrison recruitment retains the stronger
+  next-building reserve. The current fixed build-before-recruit order is an interim policy,
+  not the final shared-budget allocator.
 
 ## Non-regression requirements
 

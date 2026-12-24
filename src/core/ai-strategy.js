@@ -104,7 +104,7 @@ export function scoreStrategicObjective({ state, candidate, playerId, pathCost, 
     // distant weak human hero eclipses nearby resources and neutral blockers.
     value = 8 + Math.max(0, Math.min(26, Number(heroThreatBonus) || 0));
   } else if (candidate.objectiveType === 'monster' || candidate.type === 'monster') {
-    value = 12;
+    value = 24;
   }
 
   // Every combat objective is discounted by its actual simulated win chance.

@@ -57,4 +57,40 @@ const CATEGORY_BY_ACTION = Object.freeze({
   recruit: 'recruitment',
   defend_town: 'defense',
   reinforce_town: 'defense',
-  fortify_town: 'de¶»§q«^
+  fortify_town: 'defense'
+});
+
+/** Resolve an action's primary scoring category. Unknown actions stay unclassified. */
+export function getStrategicActionCategory(action) {
+  if (typeof action === 'string') return CATEGORY_BY_ACTION[action] ?? null;
+  if (!action || typeof action !== 'object') return null;
+  return CATEGORY_BY_ACTION[action.type] ?? null;
+}
+
+/**
+ * Return the strongest applicable role preference for one category.
+ * Multiple roles combine by maximum, never by multiplication.
+ * @param {Set<string>|string[]|string|null|undefined} roles
+ * @param {string} category
+ */
+export function getHeroRoleCategoryMultiplier(roles, category) {
+  const roleList = typeof roles === 'string'
+    ? [roles]
+    : roles instanceof Set || Array.isArray(roles) ? [...roles] : [];
+  return roleList.reduce((maximum, role) => {
+    const multiplier = AI_ROLE_CATEGORY_MULTIPLIERS[role]?.[category];
+    return Number.isFinite(multiplier) ? Math.max(maximum, multiplier) : maximum;
+  }, 1);
+}
+
+/**
+ * A bounded urgency multiplier for a concrete, actionable resource need.
+ * It starts at 1 and reaches 2 only while the full projected deficit remains.
+ */
+export function getStrategicNeedMultiplier(required, projectedStock) {
+  const requirement = Math.max(0, Number(required) || 0);
+  const stock = Math.max(0, Number(projectedStock) || 0);
+  if (requirement === 0) return 1;
+  const shortageRatio = Math.max(0, Math.min(1, (requirement - stock) / requirement));
+  return 1 + shortageRatio;
+}

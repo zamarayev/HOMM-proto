@@ -44,7 +44,7 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
   const baseline = Math.max(30, 100 - Math.max(0, priorityIndex) * 5);
   const townId = String(town?.id ?? '');
   const threat = context.threats[townId] ?? 'safe';
-  const recovering = context.recoveringTownIds.has(townId);
+  const recovering = context.hasRecovery;
   const isDwelling = Boolean(building.creatureId);
   const isFortification = building.id === 'fort' || building.id === 'citadel';
   const isIncome = Number(building.goldIncome) > 0;
@@ -145,7 +145,7 @@ export function scoreKingdomRecruitment({
   let multiplier = 1;
   const id = String(townId);
   const threat = context?.threats[id] ?? 'safe';
-  const recovering = context?.recoveringTownIds.has(id) ?? false;
+  const recovering = context?.hasRecovery ?? false;
 
   if (destination === 'garrison' && (threat === 'critical' || threat === 'high')) {
     multiplier = threat === 'critical' ? 2 : 1.6;

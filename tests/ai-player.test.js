@@ -1040,7 +1040,7 @@ test('AI uses Slice H recruitment fallback only after normal objectives are exha
 });
 
 
-test('AI prioritizes a reachable undefended human town over a nearby economic objective', () => {
+test('AI prioritizes an immediately capturable mine over an undefended town approach', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
@@ -1051,9 +1051,10 @@ test('AI prioritizes a reachable undefended human town over a nearby economic ob
     type: 'mine', id: 'tempting-mine', x: 2, y: 2,
     resource: 'gold', owner: null, dailyIncome: 8
   });
-  assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'empty-human-town');
-  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['empty-human-town'])).id, 'tempting-mine',
-    'a second available hero must be able to select a different strategic objective');
+  assert.equal(chooseObjective(state, state.heroes[0], 1).id, 'tempting-mine',
+    'a mine that can be captured this turn should beat a town that requires an approach turn');
+  assert.equal(chooseObjective(state, state.heroes[0], 1, new Set(['tempting-mine'])).id, 'empty-human-town',
+    'the town remains a valid fallback when the mine is already assigned to another hero');
 });
 
 test('empty town scoring does not receive an undefended-town priority bonus', async () => {

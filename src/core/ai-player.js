@@ -28,6 +28,9 @@ import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
 export const AI_REACHABLE_MINE_PRIORITY_BONUS = 24;
 export const AI_UNREACHABLE_TOWN_PRIORITY_PENALTY = 8;
+// Losing every town is an existential strategic emergency: viable recapture
+// targets must outrank routine mines and stale expedition commitments.
+export const AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS = 120;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
@@ -1167,12 +1170,15 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     }
   }
   const recoveryRecords = getAiTownRecoveryRecords(state, playerId);
+  const hasOwnedTown = (state.towns ?? []).some(town => town.owner === playerId);
   for (const town of state.towns ?? []) {
     if (town.owner !== playerId) {
       const recoveryRecord = recoveryRecords[String(town.id)];
       candidates.push({
         ...town,
-        objectiveType: recoveryRecord ? 'recapture_town' : 'town'
+        // If the AI has no town at all, any viable enemy town is a recovery
+        // objective even when an ownership snapshot was absent after load.
+        objectiveType: recoveryRecord || !hasOwnedTown ? 'recapture_town' : 'town'
       });
     }
   }
@@ -1245,6 +1251,9 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     // reward a viable strike against that enemy's exposed town. This is a
     // strategic alternative to reflexively recalling the hero home.
     score += getStrategicCounterattackBonus(state, playerId, candidate, combatRisk);
+    if (!hasOwnedTown && candidate.objectiveType === 'recapture_town') {
+      score += AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS;
+    }
     // Prefer a mine that can be captured this turn over a distant town approach.
     // A town remains a valid strategic target, but travel-only progress toward
     // an assault that cannot begin this turn should not eclipse an immediate

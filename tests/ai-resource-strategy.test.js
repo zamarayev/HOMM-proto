@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from '../src/core/ai-resource-strategy.js';
 import { createResourcePool, createTown, createTileMap } from '../src/data/types.js';
+import { CREATURES } from '../src/data/creatures.js';
 
 function fixture() {
   const map = createTileMap(5, 5, 0);
@@ -12,6 +13,13 @@ function fixture() {
     towns: [createTown({ id: 'town', owner: 1, faction: 'castle', buildings: { town_hall: true }, dwellings: { spearman: 5 } })]
   };
 }
+
+test('all currently implemented creatures require only gold for recruitment', () => {
+  for (const creature of Object.values(CREATURES)) {
+    assert.deepEqual(Object.keys(creature.cost), ['gold'],
+      `${creature.id} should not require rare resources until advanced creature tiers are implemented`);
+  }
+});
 
 test('projected stock includes only already-owned resource mines and scales by arrival days', () => {
   const state = fixture();

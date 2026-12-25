@@ -22,8 +22,9 @@ export function getProjectedResourceStock({ state, playerId, resource, etaDays =
 }
 
 /**
- * Aggregate only actionable near-term expenditure: each town's next faction-
- * priority building and creatures currently available for recruitment.
+ * Aggregate actionable near-term expenditure for each town's next faction-
+ * priority building. Current creature recruitment is gold-only and is handled
+ * by the recruitment planner, not by rare-resource scarcity.
  * @param {{state:any,playerId:number}} input
  */
 export function getPlannedResourceRequirements({ state, playerId }) {

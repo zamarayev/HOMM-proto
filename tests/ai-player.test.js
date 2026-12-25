@@ -1884,6 +1884,44 @@ test('town surveillance requires three consecutive days within four cells', () =
   assert.equal(observation(), 0, 'leaving the surveillance radius resets the streak');
 });
 
+test('persistent nearby enemy heroes become favorable counter-pressure targets without overriding combat risk', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.x = town.x + 2;
+  enemy.y = town.y;
+  enemy.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+
+  updateAiTownSurveillance(state, 1);
+  state.day = 2;
+  updateAiTownSurveillance(state, 1);
+  state.day = 3;
+  updateAiTownSurveillance(state, 1);
+
+  const candidate = { id: enemy.id, owner: enemy.owner, objectiveType: 'hero' };
+  assert.equal(getStrategicCounterattackBonus(state, 1, candidate), 0,
+    'a hero strike needs an explicit combat forecast');
+  assert.equal(getStrategicCounterattackBonus(state, 1, candidate, {
+    winRate: 59, averageLossRatio: 0
+  }), 0, 'a merely plausible or unfavorable fight receives no counter-pressure bonus');
+  const favorableBonus = getStrategicCounterattackBonus(state, 1, candidate, {
+    winRate: 70, averageLossRatio: 0
+  });
+  const costlyBonus = getStrategicCounterattackBonus(state, 1, candidate, {
+    winRate: 70, averageLossRatio: 0.5
+  });
+  assert.equal(favorableBonus, 14);
+  assert.ok(costlyBonus < favorableBonus,
+    'expected army losses reduce the incentive to pursue the enemy hero');
+
+  enemy.x = town.x + 5;
+  state.day = 4;
+  updateAiTownSurveillance(state, 1);
+  assert.equal(getStrategicCounterattackBonus(state, 1, candidate, {
+    winRate: 70, averageLossRatio: 0
+  }), 0, 'leaving the surveillance radius removes the counter-pressure incentive');
+});
+
 test('after losing a town, AI values an accessible enemy town as a counterattack', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

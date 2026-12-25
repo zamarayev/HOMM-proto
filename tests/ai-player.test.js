@@ -13,6 +13,7 @@ import { setTownExcursionReturn } from '../src/core/ai-task-persistence.js';
 import { createAiGlobalTaskPlan } from '../src/core/ai-global-task-planner.js';
 import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute } from '../src/core/ai-route-value.js';
 import { updateAiTownRecoveryState, getAiTownRecoveryRecords } from '../src/core/ai-town-recovery.js';
+import { chooseForcedTownAssaultTarget } from '../src/core/ai-force-concentration.js';
 
 function resolveAiBattle(step) {
   const outcome = runToEnd(step.battle);

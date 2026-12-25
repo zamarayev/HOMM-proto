@@ -1277,13 +1277,20 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       const isEmpty = !hasGarrison && !hasHeroGuard;
       if (isEmpty && path.total <= movementMax) {
         const withinHalfDay = path.total <= movementMax * AI_EMPTY_TOWN_RUSH_DAILY_RATIO;
+        const canCaptureThisTurn = path.total <= Math.max(0, Number(hero.movementPoints) || 0);
+        // A half-day opportunity is a hard rush only when the hero can actually
+        // reach and capture it this turn. If today's movement is already spent,
+        // retain a modest preference and re-evaluate after movement refreshes.
         score += withinHalfDay
-          ? AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS
+          ? (canCaptureThisTurn
+            ? AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS
+            : AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS / 2)
           : AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS;
         const evaluatedTown = { ...candidate, distance: path.total, score, commitmentKey: key };
-        if (withinHalfDay && (!nearbyEmptyTown || score > nearbyEmptyTown.score
-          || (score === nearbyEmptyTown.score
-            && String(candidate.id).localeCompare(String(nearbyEmptyTown.id)) < 0))) {
+        if (withinHalfDay && canCaptureThisTurn
+          && (!nearbyEmptyTown || score > nearbyEmptyTown.score
+            || (score === nearbyEmptyTown.score
+              && String(candidate.id).localeCompare(String(nearbyEmptyTown.id)) < 0))) {
           nearbyEmptyTown = evaluatedTown;
         }
       }

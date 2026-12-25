@@ -3,7 +3,7 @@
 **Audit timestamp:** 2026-12-25 22:55:20 Europe/Kyiv (UTC+02:00)  
 **Repository:** https://github.com/zamarayev/HOMM-proto  
 **Audit type:** source, GitHub, CI, Vercel, architecture, gameplay, AI, persistence, PWA and documentation review  
-**Audit branch:** docs/project-context-transfer-2026-12-25 is not used; this checkpoint is added to the existing PR #117 branch, docs/project-context-transfer-2026-12-2026-12.  
+**Audit branch:** this checkpoint is added to the existing PR #117 branch, docs/project-context-transfer-2026-12.  
 **PR:** https://github.com/zamarayev/HOMM-proto/pull/117
 
 > This is a dated evidence snapshot, not a live status endpoint. Re-check mutable GitHub and Vercel facts before the next release action.

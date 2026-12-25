@@ -1282,9 +1282,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         // reach and capture it this turn. If today's movement is already spent,
         // retain a modest preference and re-evaluate after movement refreshes.
         score += withinHalfDay
-          ? (canCaptureThisTurn
-            ? AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS
-            : AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS / 2)
+          ? (canCaptureThisTurn ? AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS : 0)
           : AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS;
         const evaluatedTown = { ...candidate, distance: path.total, score, commitmentKey: key };
         if (withinHalfDay && canCaptureThisTurn

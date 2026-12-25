@@ -49,8 +49,15 @@ export function assessTownRecoverability({
     } else {
       const actionTurns = Math.max(0, Math.floor(Number(taskActionTurns) || 0));
       const roundTripCost = outbound.total + returning.total;
-      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total) + actionTurns;
-      returnEtaTurns = movementDaysForRouteCost(hero, roundTripCost) + actionTurns;
+      // Arrival interactions (capture, pickup and combat) resolve on tile entry.
+      taskEtaTurns = movementDaysForRouteCost(hero, outbound.total);
+      // The hero does not automatically turn around after completing the task.
+      // Count the post-arrival action as time away, but do not add it on top of
+      // movement days already required by the complete round-trip route.
+      returnEtaTurns = Math.max(
+        movementDaysForRouteCost(hero, roundTripCost),
+        taskEtaTurns + actionTurns
+      );
     }
   } else {
     taskRouteAvailable = false;
@@ -110,7 +117,6 @@ export function assessTownRecoverability({
 
   const firstThreat = relevantThreats[0];
   // A same-turn tie is not guaranteed: the enemy may resolve its move first.
-  const returnsBeforeAttack = returnEtaTurns < firstThreat.arrivalTurns;
   if (!taskRouteAvailable) {
     return {
       decision: 'hold_defense',
@@ -209,12 +215,15 @@ export function assessTownRecoverability({
     });
     retakeWinRate = retakeRisk.winRate;
   }
+  // A highly valuable, already-progressed expedition can justify accepting
+  // a lower (but still meaningful) retake probability. Low-value detours need
+  // a stronger recovery margin before they can override an imminent defense.
+  const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
+  const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
   // A meaningful strategic objective can justify a calculated temporary
   // town loss when the hero still has a credible chance to retake it. Keep
   // low-value detours conservative, but do not make a nearby enemy an
   // automatic expedition lock when the strategic score supports the risk.
-  const normalizedTaskValue = Math.max(0, Number(strategicTaskValue) || 0);
-  const normalizedProgress = Math.max(0, Math.min(1, Number(taskProgressRatio) || 0));
   const requiredRetakeWinRate = Math.max(25,
     (normalizedTaskValue >= 30 ? 25
       : normalizedTaskValue >= 20 ? 35
@@ -223,12 +232,12 @@ export function assessTownRecoverability({
   );
   const canRetake = retakeWinRate != null
     && retakeWinRate >= requiredRetakeWinRate;
-  const targetsImminentThreat = taskWinRate != null
+  const targetsProjectedThreat = taskWinRate != null
     && taskWinRate >= requiredRetakeWinRate
     && relevantThreats.some(item => taskTargetEnemyHeroIds.has(String(item.heroId))
       && taskEtaTurns <= item.arrivalTurns);
 
-  // The permanent garrison must be able to stop every imminent attacker,
+  // The permanent garrison must be able to stop every projected attacker,
   // not merely the strongest one, before it can safely release the hero.
   const garrisonAttackWinRates = relevantThreats.map(item => {
     const attacker = (state.heroes ?? []).find(entry => String(entry.id) === item.heroId);
@@ -243,23 +252,22 @@ export function assessTownRecoverability({
   const canHoldWithoutHero = armyAlive(town.garrison)
     && garrisonAttackWinRates.length > 0
     && garrisonAttackWinRates.every(winRate => winRate < 45);
-  // Defeating one approaching hero is enough only when no other imminent
+  // Defeating one approaching hero is enough only when no other projected
   // attacker remains, or the permanent garrison can stop all the others.
-  const taskNeutralizesThreat = targetsImminentThreat
+  const taskNeutralizesThreat = targetsProjectedThreat
     && (relevantThreats.length === 1 || canHoldWithoutHero);
 
   const enemyOccupationTurns = Math.max(0, returnEtaTurns - firstThreat.arrivalTurns);
-  const decision = returnsBeforeAttack || taskNeutralizesThreat || canRetake || canHoldWithoutHero
+  const decision = taskNeutralizesThreat || canRetake || canHoldWithoutHero
     ? 'continue_expedition'
     : 'hold_defense';
 
   return {
     decision,
-    reason: returnsBeforeAttack ? 'return_before_attack'
-      : taskNeutralizesThreat ? 'intercepting_attacker'
-        : canRetake ? 'retake_is_viable'
-          : canHoldWithoutHero ? 'garrison_can_hold'
-            : 'loss_not_recoverable',
+    reason: taskNeutralizesThreat ? 'intercepting_attacker'
+      : canRetake ? 'retake_is_viable'
+        : canHoldWithoutHero ? 'garrison_can_hold'
+          : 'loss_not_recoverable',
     threat,
     taskTargetId: taskTarget?.id == null ? null : String(taskTarget.id),
     taskEtaTurns,
@@ -293,11 +301,11 @@ function stableSeed(day, ownerId, townId, heroId) {
   return hash | 0;
 }
 
-function getTownDefenseStages(state, town, ownerId) {
+function getTownDefenseStages(state, town, ownerId, { excludeStationedHero = false } = {}) {
   const stages = [];
   // Live encounter order is hostile heroes on the town tile first, then garrison.
   const stationedHero = (state.heroes ?? [])
-    .filter(hero => hero.owner === ownerId && hero.x === town.x && hero.y === town.y && armyAlive(hero.army))
+    .filter(hero => !excludeStationedHero && hero.owner === ownerId && hero.x === town.x && hero.y === town.y && armyAlive(hero.army))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
   if (stationedHero) {
     stages.push({
@@ -330,8 +338,8 @@ function getTownDefenseStages(state, town, ownerId) {
  *   strongestAttackWinRate:number
  * }}
  */
-export function assessTownThreat(state, town, ownerId) {
-  const defense = getTownDefenseStages(state, town, ownerId);
+export function assessTownThreat(state, town, ownerId, options = {}) {
+  const defense = getTownDefenseStages(state, town, ownerId, options);
   const threats = [];
 
   const enemies = (state.heroes ?? [])
@@ -353,19 +361,7 @@ export function assessTownThreat(state, town, ownerId) {
     const movementPoints = Number.isFinite(enemy.movementPoints)
       ? Math.max(0, enemy.movementPoints)
       : 0;
-    // During the AI's turn, opponents earlier in turn order have already
-    // acted. Their unused movement is not available again until the next day,
-    // so never classify them as a same-turn attacker just because they kept
-    // their full movement points.
-    const activePlayerIndex = Number.isInteger(state.currentPlayer)
-      && state.currentPlayer >= 0 && state.currentPlayer < (state.players ?? []).length
-      ? state.currentPlayer : -1;
-    const enemyPlayerIndex = (state.players ?? []).findIndex((player, index) =>
-      (player.id ?? index) === enemy.owner);
-    const enemyAlreadyActed = activePlayerIndex >= 0 && enemyPlayerIndex >= 0
-      && enemyPlayerIndex < activePlayerIndex;
-    const availableMovementPoints = enemyAlreadyActed ? 0 : movementPoints;
-    const remainingCost = Math.max(0, path.total - availableMovementPoints);
+    const remainingCost = Math.max(0, path.total - movementPoints);
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
     const risk = defense.stages.length
       ? estimateAiCombatRisk(enemy.army, defense.stages, {
@@ -377,6 +373,7 @@ export function assessTownThreat(state, town, ownerId) {
 
     threats.push({
       heroId: enemy.id,
+      isOnTownTile: enemy.x === town.x && enemy.y === town.y,
       routeCost: path.total,
       arrivalTurns,
       attackWinRate: risk.winRate,
@@ -450,9 +447,11 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
     // Do not pull an offensive hero away for a distant forecast. A town-defense
     // assignment is actionable only when the enemy can arrive this turn or next.
-    const relevantThreats = threat.threats.filter(item =>
-      item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns
-    );
+    // A nearby hero is not enough to recall an expeditionary AI hero.
+    // Only an enemy that has actually entered the town tile creates an
+    // immediate tactical reinforcement assignment; loitering is tracked
+    // separately and answered through strategic counter-pressure.
+    const relevantThreats = threat.threats.filter(item => item.isOnTownTile);
     if (!relevantThreats.length) continue;
 
     const currentDefense = getTownDefenseStages(state, town, ownerId);
@@ -535,7 +534,7 @@ export function chooseTownDefenseFallback(state, hero, ownerId, assignedTownIds 
       : 1500;
     const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
-    if (!threat.threats.some(item => item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns)) continue;
+    if (!threat.threats.some(item => item.isOnTownTile)) continue;
 
     candidates.push({ town, arrivalTurns, threatLevel: threat.level });
   }

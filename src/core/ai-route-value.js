@@ -166,15 +166,16 @@ export function findValuableIntermediateRoute({ state, hero, target, playerId, b
 
 export const AI_TOWN_EXCURSION_MAX_HOME_DISTANCE = ROAD_COST * 2;
 export const AI_TOWN_EXCURSION_RETURN_MAX_DAILY_RATIO = 0.5;
+export const AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE = 50;
 
 /**
- * Find a valuable resource pickup near an owned town. A hero may return the
+ * Find a valuable resource or mine pickup near an owned town. A hero may return the
  * same day, or stay out overnight when a real garrison remains and the return
  * journey costs no more than half a full movement day.
  * @param {{state:any,hero:any,playerId:number,blocked:Set<number>}} input
  * @returns {{path:any,resource:any,town:any,score:number,twoDay:boolean,returnPath:any}|null}
  */
-export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null }) {
+export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sameDayOnly = false, homeTownId = null, excludeObjectId = null }) {
   if (!state?.map || !hero || !Number.isFinite(hero.movementPoints) || hero.movementPoints <= 0) return null;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
@@ -188,9 +189,15 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
   if (!homes.length) return null;
 
   const resources = (state.map.objects ?? [])
-    .filter(object => object.type === 'resource'
-      && Number.isFinite(Number(object.amount)) && Number(object.amount) > 0
-      && !(object.x === hero.x && object.y === hero.y))
+    .filter(object => {
+      const isResource = object.type === 'resource'
+        && Number.isFinite(Number(object.amount)) && Number(object.amount) > 0;
+      const isCapturableMine = object.type === 'mine' && object.owner !== playerId
+        && Number.isFinite(Number(object.dailyIncome)) && Number(object.dailyIncome) > 0;
+      return (isResource || isCapturableMine)
+        && (excludeObjectId == null || String(object.id) !== String(excludeObjectId))
+        && !(object.x === hero.x && object.y === hero.y);
+    })
     .sort((a, b) => {
       const da = Math.abs(a.x - hero.x) + Math.abs(a.y - hero.y);
       const db = Math.abs(b.x - hero.x) + Math.abs(b.y - hero.y);
@@ -205,9 +212,12 @@ export function findSafeTownExcursionRoute({ state, hero, playerId, blocked, sam
     // A two-day excursion must leave at least one living stack behind.
     const hasSmallGarrison = Array.isArray(town.garrison)
       && town.garrison.some(stack => stack && stack.count > 0);
-    const townThreat = hasSmallGarrison ? assessTownThreat(state, town, playerId) : null;
+    const townThreat = hasSmallGarrison
+      ? assessTownThreat(state, town, playerId, { excludeStationedHero: true })
+      : null;
     const townCanHoldWithoutHero = Boolean(townThreat)
-      && !townThreat.threats.some(item => item.arrivalTurns <= 1 && item.attackWinRate >= 30);
+      && !townThreat.threats.some(item => item.arrivalTurns <= 1
+        && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE);
     for (const resource of eligibleResources) {
       if (resource.x === town.x && resource.y === town.y) continue;
       const outbound = findPath(state.map, { x: hero.x, y: hero.y }, resource, blocked);

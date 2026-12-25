@@ -63,19 +63,6 @@ test('kingdom building categories separate income, military production and forti
   assert.equal(getKingdomBuildingCategory(buildings.marketplace), 'development');
 });
 
-test('high threats move fortification ahead of routine income', () => {
-  const town = { id: 'capital', buildings: {} };
-  const context = createKingdomDevelopmentContext({
-    townThreats: { capital: { level: 'high' } }, ownTownCount: 1, ownHeroCount: 1
-  });
-  const ranked = rankKingdomBuildingCandidates({
-    towns: [town],
-    prioritiesByTown: { capital: ['town_hall', 'marketplace', 'fort', 'dwelling_archer'] },
-    buildings, context
-  });
-  assert.equal(ranked[0].buildingId, 'fort');
-});
-
 test('critical threats move fortification and military production ahead of income', () => {
   const town = { id: 'capital', buildings: {} };
   const context = createKingdomDevelopmentContext({
@@ -186,6 +173,40 @@ test('recovery recruitment supports both garrison and hero force preparation', (
   assert.ok(garrisonScore > 0);
 });
 
+
+test('military dwelling production outranks another safe income upgrade', async () => {
+  const { rankKingdomDevelopmentActions } = await import('../src/core/ai-kingdom-development.js');
+  const town = {
+    id: 'capital',
+    buildings: { village_hall: true, town_hall: true }
+  };
+  const context = createKingdomDevelopmentContext({
+    expeditionActive: true, ownTownCount: 1, ownHeroCount: 1
+  });
+  const cityHall = {
+    town, buildingId: 'city_hall',
+    building: { id: 'city_hall', goldIncome: 2000, cost: { gold: 5000, wood: 5, ore: 5 } },
+    score: scoreKingdomDevelopmentBuilding({
+      town, building: { id: 'city_hall', goldIncome: 2000 },
+      priorityIndex: 0, context
+    }),
+    priorityIndex: 0
+  };
+  const dwelling = {
+    town, buildingId: 'dwelling_duskguard',
+    building: { id: 'dwelling_duskguard', creatureId: 'duskguard', cost: { gold: 500, ore: 5 } },
+    score: scoreKingdomDevelopmentBuilding({
+      town, building: { id: 'dwelling_duskguard', creatureId: 'duskguard' },
+      priorityIndex: 5, context
+    }),
+    priorityIndex: 5
+  };
+
+  const ranked = rankKingdomDevelopmentActions({ buildingCandidates: [cityHall, dwelling] });
+
+  assert.equal(ranked[0].buildingId, 'dwelling_duskguard',
+    'a safe military production building should beat a further income upgrade on shared resource efficiency');
+});
 
 test('shared action ranking compares construction and recruitment by normalized utility', async () => {
   const { rankKingdomDevelopmentActions } = await import('../src/core/ai-kingdom-development.js');

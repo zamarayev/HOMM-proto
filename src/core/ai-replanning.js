@@ -66,9 +66,11 @@ export function evaluateObjectiveReplanning({
   const persistence = 1 - stalledTurns / AI_OBJECTIVE_REPLAN_STALL_LIMIT;
   const remainingBaseMargin = Math.max(0, baseMargin - stalledTurns * AI_OBJECTIVE_REPLAN_MARGIN_STEP);
   const effectiveMargin = Math.max(0, remainingBaseMargin + progressBonus * persistence);
-  const shouldSwitch = Number.isFinite(bestScore) && Number.isFinite(committedScore)
-    ? bestScore > committedScore + effectiveMargin
-    : false;
+  const hasComparableScores = Number.isFinite(bestScore) && Number.isFinite(committedScore);
+  const shouldSwitch = hasComparableScores && (
+    stalledTurns >= AI_OBJECTIVE_REPLAN_STALL_LIMIT
+      || bestScore > committedScore + effectiveMargin
+  );
 
   return { stalledTurns, effectiveMargin, shouldSwitch };
 }

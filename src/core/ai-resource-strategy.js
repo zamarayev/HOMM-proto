@@ -1,6 +1,5 @@
 // @ts-check
 import { BUILDINGS } from '../data/buildings.js';
-import { CREATURES } from '../data/creatures.js';
 import { FACTIONS } from '../data/factions.js';
 import { RESOURCE_IDS } from '../data/types.js';
 
@@ -23,8 +22,9 @@ export function getProjectedResourceStock({ state, playerId, resource, etaDays =
 }
 
 /**
- * Aggregate only actionable near-term expenditure: each town's next faction-
- * priority building and creatures currently available for recruitment.
+ * Aggregate actionable near-term expenditure for each town's next faction-
+ * priority building. Current creature recruitment is gold-only and is handled
+ * by the recruitment planner, not by rare-resource scarcity.
  * @param {{state:any,playerId:number}} input
  */
 export function getPlannedResourceRequirements({ state, playerId }) {
@@ -38,19 +38,9 @@ export function getPlannedResourceRequirements({ state, playerId }) {
         required[resource] = (required[resource] ?? 0) + Math.max(0, Number(amount) || 0);
       }
     }
-    for (const [creatureId, availableRaw] of Object.entries(town.dwellings ?? {})) {
-      const creature = CREATURES[creatureId];
-      if (!creature) continue;
-      const available = Math.max(0, Number(availableRaw) || 0);
-      for (const [resource, perUnit] of Object.entries(creature.cost ?? {})) {
-        required[resource] = (required[resource] ?? 0)
-          + Math.max(0, Number(perUnit) || 0) * available;
-      }
-    }
   }
   return required;
 }
-
 /**
  * Value a resource pickup by useful quantity and projected scarcity.
  * Base tiers: small 50, useful 100, large/rare 200; scarcity can at most double

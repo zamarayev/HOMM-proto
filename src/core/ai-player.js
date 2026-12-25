@@ -12,7 +12,7 @@ import { assessTownRecoverability, assessTownThreat, chooseTownDefenseAssignment
 import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strategy.js';
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
-import { findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
+import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
 import { buildForceConcentrationPlan } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
@@ -20,11 +20,17 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
+import { updateAiTownSurveillance, getStrategicCounterattackBonus } from './ai-town-surveillance.js';
 import { createKingdomDevelopmentContext, getRecruitmentCompositionMultiplier, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 
 // Strategic objective commitments are stored on game state and survive save/load.
 export const AI_OBJECTIVE_SWITCH_MARGIN = 8;
+export const AI_REACHABLE_MINE_PRIORITY_BONUS = 24;
+export const AI_UNREACHABLE_TOWN_PRIORITY_PENALTY = 8;
+// Losing every town is an existential strategic emergency: viable recapture
+// targets must outrank routine mines and stale expedition commitments.
+export const AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS = 120;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
@@ -61,13 +67,15 @@ function persistObjectiveCommitments(state, commitments) {
 function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
-  if (!player?.isAI || player.defeated || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
+  const postCaptureReinforcedTownIds = new Set();
+  if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
 
   const ownTowns = state.towns.filter(t => t.owner === playerId);
   const ownHeroes = state.heroes
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
+  updateAiTownSurveillance(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 
   // Kingdom development runs in parallel with hero operations, but its
@@ -117,6 +125,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       && persistedTasks.some(task => String(task.assignedHeroId) === String(hero.id)
         && task.status === 'active'
         && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
+    // A stationed hero must not become the only defence indefinitely. When
+    // a Watch threat can reach the town within two turns, build a real garrison
+    // alongside the hero's army so the recoverability check can release the hero.
     const shouldRecruitGarrison = recoveringLostTown
       || (!stationedHero && heroOnStrategicExpedition)
       || (stationedHero && hasNearThreat);
@@ -270,15 +281,26 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const stationedThreat = stationedTown
       ? assessTownThreat(state, stationedTown, playerId)
       : null;
-    // A guaranteed same-day resource pickup with a same-day return is a
-    // bounded economic action: it cannot leave the town exposed overnight,
-    // so it remains available even when a longer expedition is not recoverable.
+    // A same-day resource route is only an optional economic detour. It
+    // must not override a committed strategic objective or the town-defense
+    // recoverability decision.
     const guaranteedTownExcursion = stationedTown
       ? findSafeTownExcursionRoute({
         state, hero: h, playerId, blocked: getAdventureBlockers(state, h),
         sameDayOnly: true, homeTownId: stationedTown.id
       })
       : null;
+    // A dangerous town may still permit a same-turn mine capture when the
+    // hero can return before the opponent acts. Do not use this exception for
+    // ordinary resources: the existing recoverability gate remains in force.
+    const garrisonThreat = stationedTown && stationedThreat
+      && ['high', 'critical'].includes(stationedThreat.level)
+      ? assessTownThreat(state, stationedTown, playerId, { excludeStationedHero: true })
+      : null;
+    const forceStationedTownExcursion = guaranteedTownExcursion?.resource?.type === 'mine'
+      && Boolean(garrisonThreat?.threats.some(item => item.arrivalTurns <= 1
+        && item.attackWinRate >= AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE))
+      && !forceConcentrationPlan.has(String(h.id));
     // A threat label alone must not cancel a strategic expedition. Estimate
     // the complete task route, return timing, and the hero's ability to retake
     // the town if the enemy captures it first.
@@ -296,6 +318,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
       ?? strategicTaskTarget?.objectiveType
       ?? strategicTaskTarget?.type;
+    // Target interactions resolve on tile entry, but the hero remains at the objective afterward.
+    // This post-arrival time affects return ETA, not the time needed to reach the target.
     const taskActionTurns = ['town', 'recapture_town', 'hero', 'monster', 'mine'].includes(taskObjectiveType)
       || strategicTask?.type === 'capture_town' ? 1 : 0;
     const taskPath = strategicTaskTarget
@@ -313,9 +337,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       && Number.isFinite(currentDistance)
       ? Math.max(0, Math.min(1, (initialDistance - currentDistance) / initialDistance))
       : 0;
+    const directTownAttack = Boolean(stationedThreat?.threats.some(item => item.isOnTownTile));
     const townRecoverability = stationedTown
-      && stationedThreat
-      && stationedThreat.level !== 'safe'
+      && directTownAttack
       ? assessTownRecoverability({
         state, town: stationedTown, hero: h, playerId,
         taskTarget: strategicTaskTarget, taskActionTurns,
@@ -323,9 +347,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       })
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
-    const townDefenseBlocksExpedition = Boolean(stationedThreat
-      && stationedThreat.level !== 'safe' && !expeditionRecoverable);
-    if (townDefenseBlocksExpedition && !guaranteedTownExcursion) continue;
+    // Proximity alone never recalls the expeditionary hero. Sustained enemy
+    // presence is handled as strategic counter-pressure; only an enemy already
+    // on the town tile can trigger the emergency recoverability gate.
+    if (directTownAttack && !expeditionRecoverable
+      && !forceStationedTownExcursion) continue;
 
     let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -376,8 +402,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         const returnTown = pendingReturn
           ? state.towns.find(town => String(town.id) === pendingReturn.townId && town.owner === playerId)
           : null;
-        const resourceStillPresent = pendingReturn && (state.map.objects ?? []).some(object =>
-          String(object.id) === pendingReturn.resourceId && object.type === 'resource');
+        const pendingObjective = pendingReturn && (state.map.objects ?? []).find(object =>
+          String(object.id) === pendingReturn.resourceId
+          && object.type === (pendingReturn.resourceType ?? 'resource'));
+        const resourceStillPresent = Boolean(pendingObjective)
+          && (pendingReturn.resourceType !== 'mine' || pendingObjective.owner !== playerId);
         if (pendingReturn && returnTown && !resourceStillPresent) {
           target = { ...returnTown, objectiveType: 'town_excursion_return' };
         } else {
@@ -479,22 +508,24 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const townExcursion = guaranteedTownExcursion
       ?? (['resource', 'mine'].includes(target.objectiveType)
         && !forceConcentrationPlan.has(String(h.id))
-        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked })
+        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked,
+          excludeObjectId: target.objectiveType === 'mine' ? target.id : null })
         : null);
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });
     const path = target.objectiveType === 'town_excursion_return'
       ? directPath
-      : townDefenseBlocksExpedition && guaranteedTownExcursion
-        ? guaranteedTownExcursion.path
-        : townExcursion && townExcursion.score > objectiveScore
-          ? townExcursion.path
-          : valuedRoute?.path ?? directPath;
+      : townExcursion && (forceStationedTownExcursion
+        || (String(townExcursion.resource.id) !== String(target.id)
+          && townExcursion.score > objectiveScore))
+        ? townExcursion.path
+        : valuedRoute?.path ?? directPath;
     if (townExcursion?.twoDay && path === townExcursion.path) {
       setTownExcursionReturn(state, h.id, {
         townId: String(townExcursion.town.id),
         resourceId: String(townExcursion.resource.id),
+        resourceType: townExcursion.resource.type,
         createdDay: Number(state.day ?? 1)
       });
       // Keep the strategic task and persist the temporary execution overlay
@@ -545,7 +576,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
-        if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+        if (event.type === 'capture_mine') summary.captured++;
+        else if (event.type === 'capture_town') {
+          summary.captured++;
+          reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+        }
       }
       const heroEncounter = events.find(event => event.type === 'hero_encounter');
       if (heroEncounter) {
@@ -645,7 +680,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               }
               summary.losses += countLosses(h.army, townAttackers);
               const townResult = applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
-              if (townOutcome.winner === 'attacker') summary.captured++;
+              if (townOutcome.winner === 'attacker') {
+                summary.captured++;
+                reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+              }
               yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome: townOutcome, survivors: townAttackers };
               if (townOutcome.winner !== 'attacker') break;
             }
@@ -685,7 +723,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           }
           summary.losses += countLosses(h.army, attackers);
           const townResult = applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
-          if (outcome.winner === 'attacker') summary.captured++;
+          if (outcome.winner === 'attacker') {
+            summary.captured++;
+            reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+          }
           yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
         }
@@ -954,8 +995,10 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
   return { gain, efficiency: gain / Math.max(1, unitCost) * compositionMultiplier };
 }
 
-function recruitTownGarrison(town, player, developmentContext = null) {
-  const budget = getGarrisonRecruitmentBudget(town, player.resources, 'watch');
+function recruitTownGarrison(town, player, developmentContext = null, reserveResources = player.resources) {
+  const threatLevel = developmentContext?.threats?.[String(town.id)] ?? 'safe';
+  const budgetLevel = threatLevel === 'critical' ? 'critical' : 'watch';
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, budgetLevel, reserveResources);
   const candidates = Object.keys(town.dwellings ?? {})
     .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
     .sort();
@@ -975,6 +1018,49 @@ function recruitTownGarrison(town, player, developmentContext = null) {
   if (!best) return null;
   const result = recruitCreature(town, null, player, best.creatureId, best.count);
   return result.ok ? { creatureId: best.creatureId, count: best.count } : null;
+}
+
+
+/**
+ * A successful town capture changes the strategic risk for the whole kingdom.
+ * Reinforce every owned town from its own dwellings before the turn continues;
+ * the hero remains on its current strategic route. One bounded recruitment
+ * action per town guarantees that both the original and newly captured castles
+ * can receive a passive garrison without one town consuming the whole treasury.
+ */
+function reinforceOwnedTownsAfterCapture(state, player, ownerId, summary, reinforcedTownIds) {
+  const towns = (state.towns ?? [])
+    .filter(town => town.owner === ownerId && !reinforcedTownIds.has(String(town.id)));
+  if (!towns.length) return;
+
+  const heroes = (state.heroes ?? []).filter(hero => hero.owner === ownerId);
+  const townThreats = Object.fromEntries(towns.map(town => [
+    String(town.id), assessTownThreat(state, town, ownerId)
+  ]));
+  const context = createKingdomDevelopmentContext({
+    townThreats,
+    expeditionActive: true,
+    ownTownCount: (state.towns ?? []).filter(town => town.owner === ownerId).length,
+    ownHeroCount: heroes.length
+  });
+  const threatOrder = { critical: 0, high: 1, watch: 2, safe: 3 };
+  const reserveResources = { ...player.resources };
+
+  towns.sort((a, b) =>
+    (threatOrder[townThreats[String(a.id)]?.level] ?? 3)
+      - (threatOrder[townThreats[String(b.id)]?.level] ?? 3)
+    || armyStrength({ army: a.garrison }) - armyStrength({ army: b.garrison })
+    || String(a.id).localeCompare(String(b.id))
+  );
+
+  for (const town of towns) {
+    const townId = String(town.id);
+    reinforcedTownIds.add(townId);
+    const purchase = recruitTownGarrison(town, player, context, reserveResources);
+    if (purchase) {
+      summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
+    }
+  }
 }
 
 function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
@@ -1004,7 +1090,13 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
           creature: CREATURES[creatureId], count, context: null,
           townId: town.id, destination: 'garrison', army: town.garrison
         });
-      } else if (threat.level !== 'critical' && score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) {
+      } else if (threat.level !== 'critical'
+        && !threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)
+        && score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) {
+        // Once an enemy can reach the town by the next turn, keep recruiting
+        // every affordable defensive stack within the anchored strategic
+        // reserve. The empty-layer bonus only rewards the first stack; it must
+        // not make later purchases stop while the town is still exposed.
         continue;
       }
       const candidate = { creatureId, count, ...score };
@@ -1022,8 +1114,10 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
   return purchases;
 }
 
-function stableCombatSeed(day, playerId, heroId, targetId) {
-  const value = [day, playerId, heroId, targetId].join(':');
+function stableCombatSeed(playerId, heroId, targetId) {
+  // Combat viability must not change just because a new game day started.
+  // Otherwise a hero can alternate between approaching and abandoning the same town.
+  const value = [playerId, heroId, targetId].join(':');
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) {
     hash ^= value.charCodeAt(i);
@@ -1082,12 +1176,15 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     }
   }
   const recoveryRecords = getAiTownRecoveryRecords(state, playerId);
+  const hasOwnedTown = (state.towns ?? []).some(town => town.owner === playerId);
   for (const town of state.towns ?? []) {
     if (town.owner !== playerId) {
       const recoveryRecord = recoveryRecords[String(town.id)];
       candidates.push({
         ...town,
-        objectiveType: recoveryRecord ? 'recapture_town' : 'town'
+        // If the AI has no town at all, any viable enemy town is a recovery
+        // objective even when an ownership snapshot was absent after load.
+        objectiveType: recoveryRecord || !hasOwnedTown ? 'recapture_town' : 'town'
       });
     }
   }
@@ -1123,7 +1220,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       ? estimateAiCombatRisk(hero.army, combatStages, {
         attackerAttack: hero.attack ?? 0,
         attackerDefense: hero.defense ?? 0,
-        seed: stableCombatSeed(state.day ?? 1, playerId, hero.id, candidate.id)
+        seed: stableCombatSeed(playerId, hero.id, candidate.id)
       })
       : null;
     // Do not deliberately engage a combat target below the shared win-rate
@@ -1148,7 +1245,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
       }
     }
 
-    const score = scoreStrategicObjective({
+    let score = scoreStrategicObjective({
       state, candidate, playerId, pathCost: path.total, combatRisk,
       attackingHero: hero,
       heroRoles,
@@ -1156,6 +1253,23 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0
     });
+    // When an enemy repeatedly loiters near an AI town, or has captured one,
+    // reward a viable strike against that enemy's exposed town. This is a
+    // strategic alternative to reflexively recalling the hero home.
+    score += getStrategicCounterattackBonus(state, playerId, candidate, combatRisk);
+    if (!hasOwnedTown && candidate.objectiveType === 'recapture_town') {
+      score += AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS;
+    }
+    // Prefer a mine that can be captured this turn over a distant town approach.
+    // A town remains a valid strategic target, but travel-only progress toward
+    // an assault that cannot begin this turn should not eclipse an immediate
+    // permanent economic gain.
+    if (candidate.objectiveType === 'mine' && path.total <= Math.max(0, Number(hero.movementPoints) || 0)) {
+      score += AI_REACHABLE_MINE_PRIORITY_BONUS;
+    } else if (candidate.objectiveType === 'town'
+      && path.total > Math.max(0, Number(hero.movementPoints) || 0)) {
+      score -= AI_UNREACHABLE_TOWN_PRIORITY_PENALTY;
+    }
     const evaluated = { ...candidate, distance: path.total, score, commitmentKey: key };
     if (key === committedKey) committed = evaluated;
     if (!best || score > best.score

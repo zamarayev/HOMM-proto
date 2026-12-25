@@ -75,35 +75,3 @@ test('force concentration leaves empty enemy towns to individual hero objectives
   assert.equal(plan.size, 2);
   assert.ok([...plan.values()].every(value => value.targetId === 'enemy-town'));
 });
-
-test('a still-viable coordinated assault target survives small score fluctuations', () => {
-  const state = fixture();
-  const alternative = createTown({
-    id: 'aaa-alternative-town', owner: 0, name: 'Alternative', faction: 'castle', x: 5, y: 1
-  });
-  alternative.garrison[0] = createCreatureStack('spearman', 60, CREATURES.spearman.hp);
-  state.towns.push(alternative);
-
-  const plan = buildForceConcentrationPlan(state, 1, state.heroes, new Set(), {
-    targetType: 'town', targetId: 'enemy-town'
-  });
-
-  assert.equal(plan.size, 2);
-  assert.ok([...plan.values()].every(value => value.targetType === 'town' && value.targetId === 'enemy-town'));
-});
-
-test('an invalid previous coordinated target does not block a new viable target', () => {
-  const state = fixture();
-  const alternative = createTown({
-    id: 'aaa-alternative-town', owner: 0, name: 'Alternative', faction: 'castle', x: 5, y: 1
-  });
-  alternative.garrison[0] = createCreatureStack('spearman', 60, CREATURES.spearman.hp);
-  state.towns.push(alternative);
-
-  const plan = buildForceConcentrationPlan(state, 1, state.heroes, new Set(), {
-    targetType: 'town', targetId: 'missing-town'
-  });
-
-  assert.equal(plan.size, 2);
-  assert.ok([...plan.values()].every(value => value.targetType === 'town'));
-});

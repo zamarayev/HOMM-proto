@@ -1696,6 +1696,47 @@ test('a critical threat in one town outranks routine income construction in anot
 });
 
 
+test('AI fills an exposed town garrison against a one-turn Watch threat while preserving its reserve', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  const enemyHero = state.heroes.find(hero => hero.id === 'human-hero');
+  const town = state.towns[0];
+
+  aiHero.x = town.x;
+  aiHero.y = town.y;
+  aiHero.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  enemyHero.x = town.x + 1;
+  enemyHero.y = town.y;
+  enemyHero.movementPoints = 0;
+  enemyHero.movementMax = 1500;
+  enemyHero.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+
+  town.builtToday = true;
+  town.buildings = {
+    village_hall: true,
+    dwelling_spearman: true,
+    dwelling_archer: true
+  };
+  town.dwellings = { spearman: 10, archer: 8 };
+  town.garrison = Array(7).fill(null);
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.equal(threat.level, 'watch',
+    'the stationed hero should make the weak approaching enemy look non-critical');
+  assert.ok(threat.threats.some(item => item.arrivalTurns <= 1));
+
+  const initialGold = state.players[1].resources.gold;
+  runAiTurn(state, 1);
+
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 10),
+    'the first available defensive stack should be recruited at maximum stock');
+  assert.ok(town.garrison.some(stack => stack?.creatureId === 'archer' && stack.count === 8),
+    'recruitment must continue after the first stack even when marginal combat gain is low');
+  assert.ok(state.players[1].resources.gold >= Math.floor(initialGold * 0.2),
+    'urgent reinforcement must preserve the anchored normal strategic reserve');
+});
+
 test('a nearby enemy does not cancel a guaranteed same-day economic objective', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

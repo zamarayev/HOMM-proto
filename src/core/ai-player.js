@@ -1090,7 +1090,13 @@ function recruitDefensiveGarrison(town, player, state, ownerId, threat) {
           creature: CREATURES[creatureId], count, context: null,
           townId: town.id, destination: 'garrison', army: town.garrison
         });
-      } else if (threat.level !== 'critical' && score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) {
+      } else if (threat.level !== 'critical'
+        && !threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1)
+        && score.gain < AI_GARRISON_MIN_DEFENSE_GAIN) {
+        // Once an enemy can reach the town by the next turn, keep recruiting
+        // every affordable defensive stack within the anchored strategic
+        // reserve. The empty-layer bonus only rewards the first stack; it must
+        // not make later purchases stop while the town is still exposed.
         continue;
       }
       const candidate = { creatureId, count, ...score };

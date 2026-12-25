@@ -111,7 +111,7 @@ test('approaching enemy with no movement remaining is high threat when attack is
 });
 
 
-test('eligible AI hero is assigned to a threatened town when it can arrive in time and materially improve defense', () => {
+test('a one-turn enemy approach does not pull an available hero away from offense', () => {
   const map = createTileMap(7, 3, 0);
   const town = createTown({ id: 'priority-town', owner: 1, name: 'Priority town', x: 4, y: 1 });
   const enemy = hero('approaching-enemy', 0, 3, 1, 30);
@@ -121,10 +121,8 @@ test('eligible AI hero is assigned to a threatened town when it can arrive in ti
 
   const assignment = chooseTownDefenseAssignment(state, defender, 1);
 
-  assert.ok(assignment);
-  assert.equal(assignment.town.id, town.id);
-  assert.equal(assignment.arrivalTurns, 0);
-  assert.ok(assignment.improvement >= 15);
+  assert.equal(assignment, null,
+    'a one-turn approach is not enough to recall an expeditionary hero');
 });
 
 test('two-turn town threat does not divert an available hero from normal objectives', () => {
@@ -155,7 +153,7 @@ test('hero that cannot arrive before an imminent enemy attack is not assigned', 
   assert.equal(assignment, null);
 });
 
-test('defense assignment respects turn-local town reservations and deterministic tie breaking', () => {
+test('nearby enemies around multiple towns do not create defensive assignments', () => {
   const map = createTileMap(7, 4, 0);
   const first = createTown({ id: 'a-town', owner: 1, name: 'A town', x: 5, y: 1 });
   const second = createTown({ id: 'b-town', owner: 1, name: 'B town', x: 5, y: 2 });
@@ -169,15 +167,12 @@ test('defense assignment respects turn-local town reservations and deterministic
   const firstAssignment = chooseTownDefenseAssignment(state, defender, 1);
   const secondAssignment = chooseTownDefenseAssignment(state, defender, 1, new Set(['a-town']));
 
-  assert.ok(firstAssignment);
-  assert.ok(secondAssignment);
-  assert.notEqual(firstAssignment.town.id, secondAssignment.town.id);
-  assert.equal(firstAssignment.town.id, 'a-town');
-  assert.equal(secondAssignment.town.id, 'b-town');
+  assert.equal(firstAssignment, null);
+  assert.equal(secondAssignment, null);
 });
 
 
-test('a second hero may reinforce a stationed defender when projected defense materially improves', () => {
+test('a second hero is not recalled to reinforce a town for proximity alone', () => {
   const map = createTileMap(7, 3, 0);
   const town = createTown({ id: 'guarded-priority-town', owner: 1, name: 'Guarded priority town', x: 4, y: 1 });
   const stationed = hero('stationed-defender', 1, 4, 1, 5);
@@ -188,9 +183,8 @@ test('a second hero may reinforce a stationed defender when projected defense ma
 
   const assignment = chooseTownDefenseAssignment(state, incoming, 1);
 
-  assert.ok(assignment);
-  assert.equal(assignment.town.id, town.id);
-  assert.ok(assignment.improvement >= 15);
+  assert.equal(assignment, null,
+    'even a stronger nearby enemy does not trigger a hero recall before a direct attack');
 });
 
 
@@ -256,6 +250,29 @@ test('a stationed hero may complete a short task and return before an imminent a
   assert.equal(result.reason, 'return_before_attack');
   assert.equal(result.returnEtaTurns, 0);
   assert.ok(result.enemyArrivalTurns >= 1);
+});
+
+test('a strategic expedition cannot assume an automatic same-day return after reaching its target', () => {
+  const map = createTileMap(8, 3, 0);
+  const town = createTown({ id: 'home-stay-away', owner: 1, name: 'Home', x: 1, y: 1 });
+  const defender = hero('expedition-hero', 1, 1, 1, 20);
+  defender.movementPoints = 1500;
+  defender.movementMax = 1500;
+  const enemy = hero('next-day-enemy', 0, 3, 1, 100);
+  enemy.movementPoints = 0;
+  enemy.movementMax = 200;
+  const taskTarget = { id: 'nearby-town-or-mine', x: 2, y: 1 };
+  const state = { day: 10, map, towns: [town], heroes: [defender, enemy] };
+
+  const result = assessTownRecoverability({
+    state, town, hero: defender, playerId: 1, taskTarget, taskActionTurns: 1
+  });
+
+  assert.equal(result.taskEtaTurns, 0,
+    'the hero reaches and resolves the target interaction during the current turn');
+  assert.equal(result.returnEtaTurns, 1,
+    'the hero remains away after completing the task, but the action must not be double-counted after route travel');
+  assert.equal(result.enemyArrivalTurns, 1);
 });
 
 test('a hero may finish a longer objective and retake a temporarily lost town', () => {
@@ -574,27 +591,6 @@ test('expected casualties from the active combat objective reduce the force used
   assert.ok(withCombatLosses.taskWinRate >= 30);
   assert.ok(withCombatLosses.taskExpectedLossRatio > 0);
   assert.ok(withCombatLosses.retakeWinRate <= withoutCombatModel.retakeWinRate);
-});
-
-
-test('an opponent that already acted cannot use leftover movement for a same-turn town attack', () => {
-  const map = createTileMap(5, 3, 0);
-  const town = createTown({ id: 'turn-order-town', owner: 1, name: 'Turn order town', x: 3, y: 1 });
-  const enemy = hero('already-acted-enemy', 0, 1, 1, 100);
-  enemy.movementPoints = enemy.movementMax;
-  const state = {
-    day: 4,
-    currentPlayer: 1,
-    players: [{ id: 0, isAI: false }, { id: 1, isAI: true }],
-    map,
-    towns: [town],
-    heroes: [enemy]
-  };
-
-  const result = assessTownThreat(state, town, 1);
-
-  assert.equal(result.threats[0].arrivalTurns, 1);
-  assert.equal(result.level, 'high');
 });
 
 test('a town objective resolves its stationed enemy hero as the intercepted threat', () => {

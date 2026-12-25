@@ -125,7 +125,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // a Watch threat can reach the town within two turns, build a real garrison
     // alongside the hero's army so the recoverability check can release the hero.
     const shouldRecruitGarrison = recoveringLostTown
-      || (!stationedHero && heroOnStrategicExpedition)
+      || (!stationedHero && !hasNearThreat)
       || (stationedHero && hasNearThreat);
     if (!defensivePurchase && shouldRecruitGarrison) {
       recruitmentPlans.push({

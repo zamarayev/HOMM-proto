@@ -101,6 +101,41 @@ test('a high-demand high-income mine can outrank an undefended town', () => {
   assert.ok(mineScore > townScore, 'economic value must be able to outrank an empty town');
 });
 
+test('a scarce mine that unlocks idle creature stock outranks an undefended town', () => {
+  const state = threatFixture({ x: 7, y: 4 }, 0);
+  state.players[1].resources = createResourcePool({ gold: 15000, wood: 8 });
+  state.towns = [createTown({
+    id: 'duskhold-town', owner: 1, name: 'Duskhold', faction: 'duskhold',
+    x: 1, y: 2, buildings: { village_hall: true, town_hall: true },
+    dwellings: { duskguard: 12 }
+  })];
+  const enemyTown = createTown({
+    id: 'enemy-town', owner: 0, name: 'Enemy town', faction: 'castle', x: 4, y: 2
+  });
+  const oreMine = {
+    id: 'ore-mine', type: 'mine', objectiveType: 'mine', resource: 'ore',
+    dailyIncome: 1, owner: null, x: 3, y: 2
+  };
+
+  const townScore = scoreStrategicObjective({
+    state, candidate: { ...enemyTown, objectiveType: 'town', isStrategic: true },
+    playerId: 1, pathCost: 0
+  });
+  const blockedRecruitmentMineScore = scoreStrategicObjective({
+    state, candidate: oreMine, playerId: 1, pathCost: 0
+  });
+
+  assert.ok(blockedRecruitmentMineScore > townScore,
+    'ore should become a strategic target while twelve available duskguards are blocked by the ore shortage');
+
+  state.players[1].resources.ore = 12;
+  const affordableMineScore = scoreStrategicObjective({
+    state, candidate: oreMine, playerId: 1, pathCost: 0
+  });
+  assert.ok(affordableMineScore < townScore,
+    'once the waiting troops are affordable, the recruitment-specific mine bonus should disappear');
+});
+
 test('empty towns receive no extra score over otherwise identical guarded towns', () => {
   const state = threatFixture({ x: 7, y: 4 }, 0);
   const town = createTown({ id: 'empty-town', owner: 0, name: 'Empty', faction: 'castle', x: 4, y: 2 });

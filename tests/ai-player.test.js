@@ -1050,6 +1050,8 @@ test('AI uses Slice H recruitment fallback only after normal objectives are exha
 test('AI prioritizes an immediately capturable mine over an undefended town approach', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
+  // The mine is one step away; the town needs more movement than remains today.
+  state.heroes[0].movementPoints = 100;
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   const emptyTown = createTown({ id: 'empty-human-town', owner: 0, name: 'Empty Castle', x: 3, y: 2 });
@@ -2071,3 +2073,127 @@ test('AI urgently recaptures a viable town when it has lost every town, overridi
     'last-town recovery must override a routine expedition objective when the assault is viable');
 });
 
+
+
+test('AI rushes a reachable empty enemy town over a nearby mine and stale mine commitment', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 1;
+  state.towns[0].y = 4;
+  const emptyTown = createTown({
+    id: 'empty-human-town', owner: 0, name: 'Empty human town', x: 3, y: 2
+  });
+  emptyTown.garrison = Array(7).fill(null);
+  state.towns.push(emptyTown);
+  state.map.objects.push({
+    type: 'mine', id: 'nearby-mine-for-town-rush',
+    x: 2, y: 3, resource: 'ore', owner: 0, dailyIncome: 2
+  });
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:nearby-mine-for-town-rush', startedDay: 1,
+      initialDistance: 150, lastDay: 1, lastX: hero.x, lastY: hero.y,
+      lastDistance: 150, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(state, hero, 1, new Set(), null, {
+    type: 'objective', targetId: 'nearby-mine-for-town-rush', createdDay: 1,
+    metadata: { objectiveType: 'mine', initialDistance: 150 },
+    progress: { lastDistance: 150, stalledTurns: 0 }
+  });
+
+  assert.equal(selected?.id, emptyTown.id);
+  assert.equal(selected?.objectiveType, 'town');
+  assert.equal(state.aiObjectiveCommitments['ai-hero'].key, 'town:empty-human-town',
+    'the nearby town must replace the stale mine commitment');
+});
+
+test('AI captures an empty enemy town instead of diverting to a nearby mine', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 1;
+  state.towns[0].y = 4;
+  const emptyTown = createTown({
+    id: 'capture-empty-town', owner: 0, name: 'Capture empty town', x: 3, y: 2
+  });
+  emptyTown.garrison = Array(7).fill(null);
+  state.towns.push(emptyTown);
+  const mine = {
+    type: 'mine', id: 'mine-off-route', x: 2, y: 3,
+    resource: 'ore', owner: 0, dailyIncome: 2
+  };
+  state.map.objects.push(mine);
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:mine-off-route', startedDay: 1,
+      initialDistance: 150, lastDay: 1, lastX: hero.x, lastY: hero.y,
+      lastDistance: 150, stalledTurns: 0
+    }
+  };
+
+  runAiTurn(state, 1);
+
+  assert.equal(emptyTown.owner, 1, 'the hero should complete the low-risk town capture');
+  assert.equal(mine.owner, 0, 'the hero must not divert to the mine');
+});
+
+test('AI does not hard-rush an empty enemy town beyond half a movement day', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.movementMax = 1000;
+  state.towns[0].x = 1;
+  state.towns[0].y = 4;
+  const fartherTown = createTown({
+    id: 'farther-empty-town', owner: 0, name: 'Farther empty town', x: 7, y: 2
+  });
+  fartherTown.garrison = Array(7).fill(null);
+  state.towns.push(fartherTown);
+  state.map.objects.push({
+    type: 'mine', id: 'high-value-nearby-mine', x: 2, y: 2,
+    resource: 'gold', owner: 0, dailyIncome: 1000
+  });
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:high-value-nearby-mine', startedDay: 1,
+      initialDistance: 75, lastDay: 1, lastX: hero.x, lastY: hero.y,
+      lastDistance: 75, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(state, hero, 1, new Set(), null, {
+    type: 'objective', targetId: 'high-value-nearby-mine', createdDay: 1,
+    metadata: { objectiveType: 'mine', initialDistance: 75 },
+    progress: { lastDistance: 75, stalledTurns: 0 }
+  });
+
+  assert.equal(selected?.id, 'high-value-nearby-mine',
+    'a one-day-away town should add context, not forcibly break a valuable mine commitment');
+});
+
+test('AI does not rush a guarded enemy town even when it is within half a day', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  state.towns[0].x = 1;
+  state.towns[0].y = 4;
+  const guardedTown = createTown({
+    id: 'guarded-human-town', owner: 0, name: 'Guarded human town', x: 3, y: 2
+  });
+  guardedTown.garrison = Array(7).fill(null);
+  guardedTown.garrison[0] = createCreatureStack('spearman', 1000, CREATURES.spearman.hp);
+  state.towns.push(guardedTown);
+  const mine = {
+    type: 'mine', id: 'safe-mine-near-hero', x: 2, y: 2,
+    resource: 'gold', owner: 0, dailyIncome: 1000
+  };
+  state.map.objects.push(mine);
+
+  const selected = chooseObjective(state, hero, 1);
+
+  assert.equal(selected?.id, mine.id,
+    'an infeasible guarded town must not receive the empty-town rush override');
+});

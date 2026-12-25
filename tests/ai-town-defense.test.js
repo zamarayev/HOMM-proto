@@ -111,7 +111,7 @@ test('approaching enemy with no movement remaining is high threat when attack is
 });
 
 
-test('eligible AI hero is assigned to a threatened town when it can arrive in time and materially improve defense', () => {
+test('a one-turn enemy approach does not pull an available hero away from offense', () => {
   const map = createTileMap(7, 3, 0);
   const town = createTown({ id: 'priority-town', owner: 1, name: 'Priority town', x: 4, y: 1 });
   const enemy = hero('approaching-enemy', 0, 3, 1, 30);
@@ -121,10 +121,8 @@ test('eligible AI hero is assigned to a threatened town when it can arrive in ti
 
   const assignment = chooseTownDefenseAssignment(state, defender, 1);
 
-  assert.ok(assignment);
-  assert.equal(assignment.town.id, town.id);
-  assert.equal(assignment.arrivalTurns, 0);
-  assert.ok(assignment.improvement >= 15);
+  assert.equal(assignment, null,
+    'a one-turn approach is not enough to recall an expeditionary hero');
 });
 
 test('two-turn town threat does not divert an available hero from normal objectives', () => {
@@ -155,7 +153,7 @@ test('hero that cannot arrive before an imminent enemy attack is not assigned', 
   assert.equal(assignment, null);
 });
 
-test('defense assignment respects turn-local town reservations and deterministic tie breaking', () => {
+test('nearby enemies around multiple towns do not create defensive assignments', () => {
   const map = createTileMap(7, 4, 0);
   const first = createTown({ id: 'a-town', owner: 1, name: 'A town', x: 5, y: 1 });
   const second = createTown({ id: 'b-town', owner: 1, name: 'B town', x: 5, y: 2 });
@@ -169,15 +167,12 @@ test('defense assignment respects turn-local town reservations and deterministic
   const firstAssignment = chooseTownDefenseAssignment(state, defender, 1);
   const secondAssignment = chooseTownDefenseAssignment(state, defender, 1, new Set(['a-town']));
 
-  assert.ok(firstAssignment);
-  assert.ok(secondAssignment);
-  assert.notEqual(firstAssignment.town.id, secondAssignment.town.id);
-  assert.equal(firstAssignment.town.id, 'a-town');
-  assert.equal(secondAssignment.town.id, 'b-town');
+  assert.equal(firstAssignment, null);
+  assert.equal(secondAssignment, null);
 });
 
 
-test('a second hero may reinforce a stationed defender when projected defense materially improves', () => {
+test('a second hero is not recalled to reinforce a town for proximity alone', () => {
   const map = createTileMap(7, 3, 0);
   const town = createTown({ id: 'guarded-priority-town', owner: 1, name: 'Guarded priority town', x: 4, y: 1 });
   const stationed = hero('stationed-defender', 1, 4, 1, 5);
@@ -188,9 +183,8 @@ test('a second hero may reinforce a stationed defender when projected defense ma
 
   const assignment = chooseTownDefenseAssignment(state, incoming, 1);
 
-  assert.ok(assignment);
-  assert.equal(assignment.town.id, town.id);
-  assert.ok(assignment.improvement >= 15);
+  assert.equal(assignment, null,
+    'even a stronger nearby enemy does not trigger a hero recall before a direct attack');
 });
 
 

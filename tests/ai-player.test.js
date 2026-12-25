@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAiTurn, runAiTurnAnimated, chooseObjective } from '../src/core/ai-player.js';
 import { assessTownThreat } from '../src/core/ai-town-defense.js';
+import { updateAiTownSurveillance, getStrategicCounterattackBonus } from '../src/core/ai-town-surveillance.js';
 import { findPath } from '../src/core/pathfinding.js';
 import { getAdventureBlockers } from '../src/core/adventure.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
@@ -899,7 +900,7 @@ test('AI never discards a full town garrison to make room for emergency recruits
 });
 
 
-test('AI hero reinforces a reachable threatened town instead of pursuing a routine resource objective', () => {
+test('AI does not recall an expeditionary hero for a one-day approach to its town', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
@@ -910,20 +911,20 @@ test('AI hero reinforces a reachable threatened town instead of pursuing a routi
   defender.x = 1;
   defender.y = 2;
   defender.movementPoints = 1500;
-  state.heroes.push(Object.assign(createHero({
-    id: 'urgent-enemy', owner: 0, name: 'Urgent enemy', x: 3, y: 2, attack: 2, defense: 2
-  }), {
-    army: [createCreatureStack('spearman', 30, CREATURES.spearman.hp), null, null, null, null, null, null],
-    movementPoints: 0
-  }));
+  const approachingEnemy = createHero({
+    id: 'urgent-enemy', owner: 0, name: 'Nearby enemy', x: 3, y: 2,
+    attack: 2, defense: 2, movementPoints: 0, movementMax: 500
+  });
+  approachingEnemy.army[0] = createCreatureStack('spearman', 30, CREATURES.spearman.hp);
+  state.heroes.push(approachingEnemy);
   state.map.objects.push({ type: 'resource', id: 'routine-gold', x: 1, y: 1, resource: 'gold', amount: 500 });
 
   const result = runAiTurn(state, 1);
 
   assert.ok(result.moved > 0);
-  assert.ok(defender.x > 1, 'the hero should advance toward the threatened town');
-  assert.equal(defender.y, state.towns[0].y);
-  assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), true);
+  assert.equal(state.map.objects.some(object => object.id === 'routine-gold'), false,
+    'the hero should continue its own objective instead of being recalled');
+  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y });
 });
 
 test('AI pursues a nearby mine instead of reacting to a town threat two turns away', () => {
@@ -999,7 +1000,7 @@ test('AI holds its town when a Watch threat arrives during a long expedition', (
   assert.equal(state.map.objects.find(object => object.id === 'distant-expedition-mine').owner, null);
 });
 
-test('AI holds a critical town when the hero cannot reliably retake it after loss', () => {
+test('AI keeps an offensive objective when an enemy is merely one turn from its town', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   state.heroes = state.heroes.filter(hero => hero.id !== 'human-hero');
@@ -1007,17 +1008,20 @@ test('AI holds a critical town when the hero cannot reliably retake it after los
   state.towns[0].dwellings = {};
   defender.army[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
   defender.movementPoints = 800;
-  const enemy = createHero({ id: 'critical-enemy', owner: 0, name: 'Critical enemy', x: 1, y: 1, attack: 2, defense: 2 });
+  const enemy = createHero({
+    id: 'critical-enemy', owner: 0, name: 'Nearby enemy', x: 1, y: 1,
+    attack: 2, defense: 2, movementPoints: 0
+  });
   enemy.army[0] = createCreatureStack('spearman', 100, CREATURES.spearman.hp);
+  const enemyPath = findPath(state.map, { x: enemy.x, y: enemy.y }, state.towns[0], getAdventureBlockers(state, enemy));
+  enemy.movementMax = enemyPath.total;
   state.heroes.push(enemy);
   state.map.objects.push({ type: 'resource', id: 'economic-target', x: 7, y: 4, resource: 'gold', amount: 500 });
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual({ x: defender.x, y: defender.y }, { x: state.towns[0].x, y: state.towns[0].y },
-    'without a viable return-and-retake plan, the critical town remains the priority');
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
-  assert.equal(result.moved, 0);
+  assert.ok(result.moved > 0, 'the hero should continue toward an offensive objective');
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false);
 });
 
 
@@ -1117,7 +1121,7 @@ test('AI switches objectives when the current target is no longer valid', () => 
 });
 
 
-test('AI does not abandon a high-threat town when the expedition cannot recover it', () => {
+test('AI does not abandon an offensive expedition merely because a strong enemy is one turn away', () => {
   const state = fixture();
   const defender = state.heroes.find(hero => hero.id === 'ai-hero');
   const town = state.towns[0];
@@ -1146,10 +1150,9 @@ test('AI does not abandon a high-threat town when the expedition cannot recover 
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y },
-    'the hero must not abandon a town when it cannot return and retake it');
-  assert.equal(result.moved, 0);
-  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), true);
+  assert.ok(result.moved > 0, 'the hero should keep moving toward its strategic objective');
+  assert.notDeepEqual({ x: defender.x, y: defender.y }, { x: town.x, y: town.y });
+  assert.equal(state.map.objects.some(object => object.id === 'economic-target'), false);
 });
 
 test('AI leaves town to pursue an objective when only a weak enemy is within one move', () => {
@@ -1690,7 +1693,7 @@ test('a critical threat in one town outranks routine income construction in anot
 });
 
 
-test('AI does not let a guaranteed same-day resource pickup override an unrecoverable town threat', () => {
+test('a nearby enemy does not cancel a guaranteed same-day economic objective', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   const enemy = state.heroes.find(entry => entry.id === 'human-hero');
@@ -1742,15 +1745,16 @@ test('AI does not let a guaranteed same-day resource pickup override an unrecove
 
   const result = runAiTurn(state, 1);
 
-  assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
-    'an unrecoverable threat must keep the hero in town');
-  assert.equal(state.map.objects.some(object => object.id === resource.id), true,
-    'a same-day resource route must not bypass the town-defense decision');
-  assert.equal(result.moved, 0);
+  assert.ok(result.moved > 0, 'the hero should not be pinned by proximity alone');
+  assert.equal(state.map.objects.some(object => object.id === resource.id), false,
+    'the safe same-day pickup should complete');
+  assert.equal(state.map.objects.find(object => object.id === 'preserved-primary-mine')?.owner, 1,
+    'after the safe pickup, the hero should continue the committed strategic mine objective');
   assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
   const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
-    task.targetId === 'preserved-primary-mine' && task.status === 'active');
-  assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');
+    task.targetId === 'preserved-primary-mine');
+  assert.equal(primaryTask?.status, 'completed',
+    'the hero should be free to finish the committed strategic objective');
 });
 
 test('AI resumes its committed mine after an optional same-day resource detour', () => {
@@ -1846,4 +1850,60 @@ test('AI route planner supports a two-day mine excursion backed by an independen
     townId: town.id, resourceId: mine.id, resourceType: 'mine', createdDay: 1
   }), true);
   assert.equal(state.aiTownExcursionReturns?.['ai-hero']?.resourceType, 'mine');
+});
+
+test('town surveillance requires three consecutive days within four cells', () => {
+  const state = fixture();
+  const town = state.towns[0];
+  const enemy = state.heroes.find(hero => hero.id === 'human-hero');
+  enemy.x = town.x + 4;
+  enemy.y = town.y;
+  const observation = () => state.aiTownSurveillance?.['1']?.[town.id]?.[enemy.id]?.consecutiveDays ?? 0;
+
+  updateAiTownSurveillance(state, 1);
+  assert.equal(observation(), 1);
+  updateAiTownSurveillance(state, 1);
+  assert.equal(observation(), 1, 'repeated evaluation in one day must not increment suspicion');
+
+  state.day = 2;
+  updateAiTownSurveillance(state, 1);
+  assert.equal(observation(), 2);
+  state.day = 3;
+  updateAiTownSurveillance(state, 1);
+  assert.equal(observation(), 3);
+  assert.equal(getStrategicCounterattackBonus(state, 1, {
+    id: 'enemy-town', owner: 0, objectiveType: 'town'
+  }), 22);
+
+  enemy.x = town.x + 5;
+  state.day = 4;
+  updateAiTownSurveillance(state, 1);
+  assert.equal(observation(), 0, 'leaving the surveillance radius resets the streak');
+});
+
+test('after losing a town, AI values an accessible enemy town as a counterattack', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 5;
+  hero.y = 2;
+  const lostTown = state.towns[0];
+  lostTown.owner = 0;
+  lostTown.x = 0;
+  lostTown.y = 4;
+  const enemyTown = createTown({
+    id: 'counterattack-town', owner: 0, name: 'Counterattack target',
+    faction: 'castle', x: 6, y: 2, buildings: { village_hall: true },
+    dwellings: {}, garrison: Array(7).fill(null)
+  });
+  state.towns.push(enemyTown);
+  state.aiTownRecoveryRecords = {
+    '1': { [lostTown.id]: { townId: lostTown.id, lostDay: 2, currentOwnerId: 0 } }
+  };
+
+  assert.equal(getStrategicCounterattackBonus(state, 1, {
+    ...enemyTown, objectiveType: 'town'
+  }), 28);
+  assert.equal(chooseObjective(state, hero, 1)?.id, enemyTown.id,
+    'a viable enemy town can be a better response than marching straight back to the lost town');
 });

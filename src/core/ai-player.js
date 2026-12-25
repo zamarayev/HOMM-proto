@@ -20,6 +20,7 @@ import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
 import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
+import { updateAiTownSurveillance, getStrategicCounterattackBonus } from './ai-town-surveillance.js';
 import { createKingdomDevelopmentContext, getRecruitmentCompositionMultiplier, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 import { evaluateTaskInterruption } from './ai-task-arbitration.js';
 
@@ -70,6 +71,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
+  updateAiTownSurveillance(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 
   // Kingdom development runs in parallel with hero operations, but its
@@ -331,9 +333,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       && Number.isFinite(currentDistance)
       ? Math.max(0, Math.min(1, (initialDistance - currentDistance) / initialDistance))
       : 0;
+    const directTownAttack = Boolean(stationedThreat?.threats.some(item => item.isOnTownTile));
     const townRecoverability = stationedTown
-      && stationedThreat
-      && stationedThreat.level !== 'safe'
+      && directTownAttack
       ? assessTownRecoverability({
         state, town: stationedTown, hero: h, playerId,
         taskTarget: strategicTaskTarget, taskActionTurns,
@@ -341,8 +343,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       })
       : null;
     const expeditionRecoverable = townRecoverability?.decision === 'continue_expedition';
-    if (stationedThreat && stationedThreat.level !== 'safe'
-      && !expeditionRecoverable && !forceStationedTownExcursion) continue;
+    // Proximity alone never recalls the expeditionary hero. Sustained enemy
+    // presence is handled as strategic counter-pressure; only an enemy already
+    // on the town tile can trigger the emergency recoverability gate.
+    if (directTownAttack && !expeditionRecoverable
+      && !forceStationedTownExcursion) continue;
 
     let defenseAssignment = chooseTownDefenseAssignment(
       state, h, playerId, assignedDefenseTownIds
@@ -1180,6 +1185,10 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
         ? heroThreatBonuses.get(String(candidate.id)) ?? 0
         : 0
     });
+    // When an enemy repeatedly loiters near an AI town, or has captured one,
+    // reward a viable strike against that enemy's exposed town. This is a
+    // strategic alternative to reflexively recalling the hero home.
+    score += getStrategicCounterattackBonus(state, playerId, candidate);
     // Prefer a mine that can be captured this turn over a distant town approach.
     // A town remains a valid strategic target, but travel-only progress toward
     // an assault that cannot begin this turn should not eclipse an immediate

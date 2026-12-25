@@ -2125,7 +2125,7 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
     runAiTurn(state, 1);
     const distance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
     assert.ok(distance < previousDistance,
-      'the hero must make progress toward the forced town target on every available movement day');
+      `the hero must make progress toward the forced town target on every available movement day (day ${day}, position ${hero.x},${hero.y}, distance ${distance}, previous ${previousDistance}, movement ${hero.movementPoints})`);
     previousDistance = distance;
     assert.equal(temptingMine.owner, null,
       'a single-hero emergency assault must not divert to an off-route mine');

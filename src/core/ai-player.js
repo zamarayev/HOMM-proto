@@ -319,12 +319,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // The seven-day breakthrough overrides stale economic tasks.
     const taskCanBeResumed = !forcedTownRecovery && strategicTask
       && !['defend_town', 'town_defense_fallback', 'recruitment_fallback'].includes(strategicTask.type);
+    // A hero's own forced capture_town reservation must not exclude that same
+    // target when chooseObjective is reevaluated on the following game day.
+    const objectiveExclusions = new Set(assignedObjectiveIds);
+    if (forcedTownRecovery && String(strategicTask?.targetId) === forcedTownTargetId) {
+      objectiveExclusions.delete(forcedTownTargetId);
+    }
     const strategicTaskTarget = taskCanBeResumed
       ? state.towns.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? state.heroes.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? (state.map.objects ?? []).find(entry => String(entry.id) === String(strategicTask.targetId))
       : chooseObjective(
-        state, h, playerId, new Set(assignedObjectiveIds),
+        state, h, playerId, objectiveExclusions,
         heroRoles.get(String(h.id)), null, forcedTownTargetId
       );
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
@@ -430,6 +436,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               const existingTask = taskPlan.getTask(h.id);
               if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
                 excluded.delete(String(existingTask.targetId));
+              if (forcedTownRecovery && String(existingTask?.targetId) === forcedTownTargetId) {
+                excluded.delete(forcedTownTargetId);
+              }
               return chooseObjective(
                 state, h, playerId, excluded, heroRoles.get(String(h.id)),
                 taskPlan.getTask(h.id), forcedTownTargetId

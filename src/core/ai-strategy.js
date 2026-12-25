@@ -3,7 +3,7 @@ import { BUILDINGS, townDailyGold } from '../data/buildings.js';
 import { FACTIONS } from '../data/factions.js';
 import { ROAD_COST } from '../data/terrain.js';
 import { assessTownThreat } from './ai-town-defense.js';
-import { getPlannedRecruitmentResourceRequirements, getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
+import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from './ai-resource-strategy.js';
 import { AI_COMBAT_BASE_REWARDS, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { getHeroLossPenalty } from './ai-strategic-scoring.js';
 import { getHeroRoleCategoryMultiplier, getStrategicActionCategory } from './ai-scoring-categories.js';

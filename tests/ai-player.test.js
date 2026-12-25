@@ -1748,8 +1748,8 @@ test('a nearby enemy does not cancel a guaranteed same-day economic objective', 
   assert.ok(result.moved > 0, 'the hero should not be pinned by proximity alone');
   assert.equal(state.map.objects.some(object => object.id === resource.id), false,
     'the safe same-day pickup should complete');
-  assert.deepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
-    'the temporary route should still return to its home town');
+  assert.equal(state.map.objects.find(object => object.id === 'preserved-primary-mine')?.owner, 1,
+    'after the safe pickup, the hero should continue the committed strategic mine objective');
   assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
   const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
     task.targetId === 'preserved-primary-mine' && task.status === 'active');

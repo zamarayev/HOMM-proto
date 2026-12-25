@@ -31,6 +31,11 @@ export const AI_UNREACHABLE_TOWN_PRIORITY_PENALTY = 8;
 // Losing every town is an existential strategic emergency: viable recapture
 // targets must outrank routine mines and stale expedition commitments.
 export const AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS = 120;
+// A genuinely undefended enemy town within half a full movement day is a
+// low-risk territorial opportunity, not an ordinary economic objective.
+export const AI_EMPTY_TOWN_RUSH_DAILY_RATIO = 0.5;
+export const AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS = 50;
+export const AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS = 16;
 
 // Do not keep sending a lone hero toward a town whose garrison is not a
 // realistic assault target. Re-evaluate naturally when either army changes.
@@ -1204,6 +1209,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const committedKey = activeTaskKey ?? storedCommittedKey;
   let committed = null;
   let best = null;
+  let nearbyEmptyTown = null;
   let committedBlockedReason = null;
 
   for (const candidate of candidates) {
@@ -1260,6 +1266,28 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     if (!hasOwnedTown && candidate.objectiveType === 'recapture_town') {
       score += AI_LAST_TOWN_RECOVERY_PRIORITY_BONUS;
     }
+
+    if (candidate.objectiveType === 'town') {
+      const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
+        ? hero.movementMax : 1500;
+      const hasGarrison = candidate.garrison?.some(stack => stack && stack.count > 0) ?? false;
+      const hasHeroGuard = (state.heroes ?? []).some(enemy =>
+        enemy.owner !== playerId && enemy.x === candidate.x && enemy.y === candidate.y
+        && enemy.army?.some(stack => stack && stack.count > 0));
+      const isEmpty = !hasGarrison && !hasHeroGuard;
+      if (isEmpty && path.total <= movementMax) {
+        const withinHalfDay = path.total <= movementMax * AI_EMPTY_TOWN_RUSH_DAILY_RATIO;
+        score += withinHalfDay
+          ? AI_EMPTY_TOWN_RUSH_PRIORITY_BONUS
+          : AI_EMPTY_TOWN_NEARBY_PRIORITY_BONUS;
+        const evaluatedTown = { ...candidate, distance: path.total, score, commitmentKey: key };
+        if (withinHalfDay && (!nearbyEmptyTown || score > nearbyEmptyTown.score
+          || (score === nearbyEmptyTown.score
+            && String(candidate.id).localeCompare(String(nearbyEmptyTown.id)) < 0))) {
+          nearbyEmptyTown = evaluatedTown;
+        }
+      }
+    }
     // Prefer a mine that can be captured this turn over a distant town approach.
     // A town remains a valid strategic target, but travel-only progress toward
     // an assault that cannot begin this turn should not eclipse an immediate
@@ -1314,10 +1342,17 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   const temporaryEconomicDetour = committed
     && committed.objectiveType !== 'resource'
     && best.objectiveType === 'resource';
-  const selected = committed && (temporaryEconomicDetour
-    || (best.commitmentKey !== committed.commitmentKey && !replanning.shouldSwitch))
-    ? committed
-    : best;
+  // Do not let a stale mine/resource commitment or the ordinary mine
+  // reachability bonus hide a free town capture within half a movement day.
+  // Defense assignments and coordinated force-concentration targets are
+  // resolved before chooseObjective(), while guarded/blocked towns never enter
+  // nearbyEmptyTown because their route or combat gate failed above.
+  const selected = nearbyEmptyTown && best.objectiveType !== 'hero'
+    ? nearbyEmptyTown
+    : committed && (temporaryEconomicDetour
+      || (best.commitmentKey !== committed.commitmentKey && !replanning.shouldSwitch))
+      ? committed
+      : best;
   if (heroKey != null) {
     const switched = !committed || selected.commitmentKey !== committed.commitmentKey;
     commitments?.set(heroKey, {

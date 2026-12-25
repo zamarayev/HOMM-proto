@@ -1188,7 +1188,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     // When an enemy repeatedly loiters near an AI town, or has captured one,
     // reward a viable strike against that enemy's exposed town. This is a
     // strategic alternative to reflexively recalling the hero home.
-    score += getStrategicCounterattackBonus(state, playerId, candidate);
+    score += getStrategicCounterattackBonus(state, playerId, candidate, combatRisk);
     // Prefer a mine that can be captured this turn over a distant town approach.
     // A town remains a valid strategic target, but travel-only progress toward
     // an assault that cannot begin this turn should not eclipse an immediate

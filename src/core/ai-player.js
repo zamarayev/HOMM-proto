@@ -13,13 +13,13 @@ import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strateg
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
-import { buildForceConcentrationPlan } from './ai-force-concentration.js';
+import { buildForceConcentrationPlan, chooseForcedTownAssaultTarget } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
-import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority } from './ai-town-recovery.js';
+import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority, isAiForcedTownRecoveryActive } from './ai-town-recovery.js';
 import { updateAiTownSurveillance, getStrategicCounterattackBonus } from './ai-town-surveillance.js';
 import { createKingdomDevelopmentContext, getRecruitmentCompositionMultiplier, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 import { evaluateTaskInterruption } from './ai-task-arbitration.js';
@@ -80,6 +80,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
+  const forcedTownRecovery = isAiForcedTownRecoveryActive(state, playerId, Number(state.day ?? 1));
+  const forcedTownTarget = forcedTownRecovery
+    ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
+    : null;
+  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
   updateAiTownSurveillance(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 
@@ -263,7 +268,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
   }
   const forceConcentrationPlan = buildForceConcentrationPlan(
-    state, playerId, ownHeroes, defenseEligibleHeroIds
+    state, playerId, ownHeroes, defenseEligibleHeroIds, forcedTownTargetId
   );
   const heroRoles = createHeroRoleAssignments(
     ownHeroes, defenseEligibleHeroIds, forceConcentrationPlan
@@ -273,7 +278,8 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   for (const [heroId, assignment] of forceConcentrationPlan) {
     const groupId = assignment.targetType + ':' + assignment.targetId;
     taskPlan.claim({
-      heroId, taskType: 'force_concentration', targetId: assignment.targetId, groupId
+      heroId, taskType: 'force_concentration', targetId: assignment.targetId, groupId,
+      ...(forcedTownRecovery ? { priority: 110 } : {})
     });
   }
   for (let heroIndex = 0; heroIndex < ownHeroes.length; heroIndex++) {
@@ -318,7 +324,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         ?? (state.map.objects ?? []).find(entry => String(entry.id) === String(strategicTask.targetId))
       : chooseObjective(
         state, h, playerId, new Set(assignedObjectiveIds),
-        heroRoles.get(String(h.id)), null
+        heroRoles.get(String(h.id)), null, forcedTownTargetId
       );
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
       ?? strategicTaskTarget?.objectiveType
@@ -423,7 +429,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               const existingTask = taskPlan.getTask(h.id);
               if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
                 excluded.delete(String(existingTask.targetId));
-              return chooseObjective(state, h, playerId, excluded, heroRoles.get(String(h.id)), taskPlan.getTask(h.id));
+              return chooseObjective(
+                state, h, playerId, excluded, heroRoles.get(String(h.id)),
+                taskPlan.getTask(h.id), forcedTownTargetId
+              );
             })();
         }
         if (!target) {
@@ -483,8 +492,12 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           heroId: h.id,
           taskType: target.objectiveType === 'recapture_town' ? 'recapture_town' : 'objective',
           targetId: target.id,
+          ...(forcedTownRecovery && String(target.id) === forcedTownTargetId ? { priority: 110 } : {}),
           metadata: { objectiveType: target.objectiveType, initialDistance: Number.isFinite(target.distance) ? target.distance : null }
         });
+      }
+      if (forcedTownRecovery && String(target.id) === forcedTownTargetId) {
+        assignedObjectiveIds.add(forcedTownTargetId);
       }
     }
     // A rejected reservation must never be followed by an untracked route.
@@ -1169,7 +1182,10 @@ function getObjectiveCombatStages(state, candidate, playerId) {
   return [];
 }
 
-export function chooseObjective(state, hero, playerId, excludedObjectiveIds = new Set(), heroRoles = null, activeTask = null) {
+export function chooseObjective(
+  state, hero, playerId, excludedObjectiveIds = new Set(), heroRoles = null, activeTask = null,
+  forcedTargetId = null
+) {
   const candidates = [];
   // Objective ranking and movement execution must use identical blockers.
   // The target tile itself remains enterable because findPath permits a blocked goal.
@@ -1213,6 +1229,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
   let committedBlockedReason = null;
 
   for (const candidate of candidates) {
+    if (forcedTargetId != null && String(candidate.id) !== String(forcedTargetId)) continue;
     const key = candidate.objectiveType + ':' + String(candidate.id);
     if (excludedObjectiveIds.has(String(candidate.id))) continue;
     if (candidate.x === hero.x && candidate.y === hero.y) continue;
@@ -1234,7 +1251,7 @@ export function chooseObjective(state, hero, playerId, excludedObjectiveIds = ne
     // town assaults, so the AI can route around a stronger blocker and keep
     // pursuing its strategic objective. Strategic sacrifice is evaluated
     // separately and is never inferred from a low win chance alone.
-    if (combatStages.length && combatRisk) {
+    if (combatStages.length && combatRisk && forcedTargetId == null) {
       const targetType = candidate.objectiveType === 'monster' ? 'monster'
         : candidate.objectiveType === 'hero' ? 'hero' : 'town';
       const engagement = evaluateCombatEngagement({

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getAiTownRecoveryAge,
+  getAiLastTownLossDay,
+  isAiForcedTownRecoveryActive,
   getAiTownRecoveryBuildingPriority,
   getAiTownRecoveryRecords,
   updateAiTownRecoveryState
@@ -25,6 +27,27 @@ test('lost AI towns are detected and recovery records survive a JSON save/load',
   const restored = JSON.parse(JSON.stringify(state));
   assert.deepEqual(getAiTownRecoveryRecords(restored, 1), records);
   assert.equal(getAiTownRecoveryAge(records.outpost, 5), 2);
+});
+
+test('forced breakthrough activates on the seventh day after the final town is lost and clears on recapture', () => {
+  const state = { day: 1, towns: [{ id: 'last-town', owner: 1 }] };
+  updateAiTownRecoveryState(state, 1);
+
+  state.day = 2;
+  state.towns[0].owner = 0;
+  updateAiTownRecoveryState(state, 1);
+
+  assert.equal(getAiLastTownLossDay(state, 1), 2);
+  assert.equal(isAiForcedTownRecoveryActive(state, 1, 7), false,
+    'the six days after the loss day have not all elapsed yet');
+  assert.equal(isAiForcedTownRecoveryActive(state, 1, 8), true,
+    'the loss day is day one, so the forced breakthrough starts on day seven');
+
+  state.day = 8;
+  state.towns[0].owner = 1;
+  updateAiTownRecoveryState(state, 1);
+  assert.equal(getAiLastTownLossDay(state, 1), null);
+  assert.equal(isAiForcedTownRecoveryActive(state, 1, 8), false);
 });
 
 test('ordinary town recovery records elapsed days without a seven-day deadline', () => {

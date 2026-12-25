@@ -78,9 +78,9 @@ No Stage deployment or alias change was made during the audit.
 | develop | Quality Checks #1154 | 505 passed, 0 failed, 0 skipped, 0 todo | passed | passed | success |
 | preprod | Quality Checks #1171 | 506 passed, 0 failed, 0 skipped, 0 todo | passed | passed | success |
 | main | Quality Checks #1173 | 506 passed, 0 failed, 0 skipped, 0 todo | passed | passed | success |
-| PR #117 pre-audit head | Quality Checks #1174 | 506 passed, 0 failed, 0 skipped, 0 todo | passed | passed | success |
+| PR #117 audit head 8a87520468cafde243c861bf52da0ed0b83f3a00 | Quality Checks #1178 | 506 passed, 0 failed, 0 skipped, 0 todo | passed | passed | success |
 
-Additional validation workflows associated with the PR #117 pre-audit head passed: P0.1 Army Stack #99, P0.2 End-Day Cycle #111, P0.3 AI Opponent #120.
+Additional validation workflows on the same PR #117 audit head passed: P0.1 Army Stack #103, P0.2 End-Day Cycle #115, P0.3 AI Opponent #124. The state refresh commit itself moves PR head again; verify its checks before merge.
 
 Warnings in CI:
 - DEP0040 punycode deprecation.

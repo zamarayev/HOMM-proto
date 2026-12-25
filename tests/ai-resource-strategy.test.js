@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPlannedResourceRequirements, getProjectedResourceStock, getResourcePickupValue } from '../src/core/ai-resource-strategy.js';
 import { createResourcePool, createTown, createTileMap } from '../src/data/types.js';
+import { CREATURES } from '../src/data/creatures.js';
 
 function fixture() {
   const map = createTileMap(5, 5, 0);
@@ -13,16 +14,24 @@ function fixture() {
   };
 }
 
+test('all currently implemented creatures require only gold for recruitment', () => {
+  for (const creature of Object.values(CREATURES)) {
+    assert.deepEqual(Object.keys(creature.cost), ['gold'],
+      `${creature.id} should not require rare resources until advanced creature tiers are implemented`);
+  }
+});
+
 test('projected stock includes only already-owned resource mines and scales by arrival days', () => {
   const state = fixture();
   state.map.objects.push({ id: 'neutral-ore-mine', type: 'mine', owner: null, resource: 'wood', dailyIncome: 100 });
   assert.equal(getProjectedResourceStock({ state, playerId: 1, resource: 'wood', etaDays: 3 }), 7);
 });
 
-test('near-term requirements use actual next building and recruit costs', () => {
+test('near-term resource requirements include planned building costs but exclude current recruitment', () => {
   const required = getPlannedResourceRequirements({ state: fixture(), playerId: 1 });
-  assert.equal(required.wood, 5 + 0);
-  assert.equal(required.gold, 5000 + 5 * 60);
+  assert.equal(required.wood, 5);
+  assert.equal(required.gold, 5000,
+    'the five available spearmen must not inflate strategic resource demand for planned construction');
 });
 
 test('pickup value rises when it closes an actionable resource deficit', () => {

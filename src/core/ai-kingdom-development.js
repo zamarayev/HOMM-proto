@@ -62,9 +62,12 @@ export function scoreKingdomDevelopmentBuilding({ town, building, priorityIndex,
       : town?.buildings?.town_hall ? 1000 : 500;
   // Value the incremental daily income over a short payback horizon, but do not
   // let economy upgrades crowd out urgent defense or lost-town recovery.
+  // Income upgrades are useful, but their long-term value must not
+  // overwhelm immediately available creature production. Keep the bonus
+  // bounded so military dwellings can win the shared resource allocator.
   const incomeBonus = isIncome && !context.hasRecovery
     && !context.hasHighThreat && !context.hasCriticalThreat
-    ? Math.max(0, Number(building.goldIncome) - currentGoldIncome) * 1.5
+    ? Math.min(30, Math.max(0, Number(building.goldIncome) - currentGoldIncome) * 0.2)
     : 0;
   let multiplier = 1;
 

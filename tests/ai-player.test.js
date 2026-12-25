@@ -64,6 +64,7 @@ test('AI recruits its strongest available dwelling stack when hero is in town', 
   // Keep this economy test isolated from the separate AI hero-combat behavior.
   state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   state.towns[0].buildings.town_hall = true;
+  state.towns[0].buildings.dwelling_spearman = true;
   const result = runAiTurn(state, 1);
   assert.equal(result.recruited.length, 1);
   assert.match(result.recruited[0], /^ai-town:spearmanx10$/);
@@ -79,6 +80,7 @@ test('AI keeps recruited creatures in town garrison when stationed hero has seve
   assert.equal(otherCreatureIds.length, 7);
   hero.army = otherCreatureIds.map(id => createCreatureStack(id, 1, CREATURES[id].hp));
   state.towns[0].buildings.town_hall = true;
+  state.towns[0].buildings.dwelling_spearman = true;
   const result = runAiTurn(state, 1);
   assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
   assert.equal(hero.army.length, 7);
@@ -92,6 +94,7 @@ test('AI moves toward and collects a reachable resource for its own player', () 
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
   state.towns[0].y = 4;
+  state.towns[0].buildings.dwelling_spearman = true;
   state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });
   const result = runAiTurn(state, 1);
   assert.ok(result.moved > 0);

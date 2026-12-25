@@ -2079,6 +2079,62 @@ test('on the seventh day without a town, AI commits its only hero to the weakest
     'the forced breakthrough must bypass ordinary combat thresholds');
 });
 
+test('forced last-town breakthrough overrides a stale mine task and stays on the town route across days', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 1;
+  hero.y = 2;
+  hero.movementMax = 1500;
+  hero.movementPoints = 75;
+
+  const lostTown = state.towns[0];
+  lostTown.x = 6;
+  lostTown.y = 2;
+  lostTown.garrison = [createCreatureStack('spearman', 150, CREATURES.spearman.hp), null, null, null, null, null, null];
+  updateAiTownRecoveryState(state, 1);
+  state.day = 2;
+  lostTown.owner = 0;
+  updateAiTownRecoveryState(state, 1);
+  state.day = 8;
+
+  const temptingMine = {
+    type: 'mine', id: 'off-route-breakthrough-mine',
+    x: 2, y: 3, resource: 'ore', owner: null, dailyIncome: 1000
+  };
+  state.map.objects.push(temptingMine);
+  state.aiTaskSnapshots = {
+    '1': {
+      version: 1, nextId: 2,
+      tasks: [{
+        id: 'ai-task-1', type: 'objective', targetId: temptingMine.id,
+        ownerPlayerId: 1, assignedHeroId: hero.id, status: 'active',
+        priority: 60, createdDay: 1, updatedDay: 1,
+        metadata: { objectiveType: 'mine' },
+        progress: { lastDistance: null, stalledTurns: 0 },
+        execution: { mode: 'direct' }
+      }]
+    }
+  };
+
+  let previousDistance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
+  for (let day = 8; day <= 11; day++) {
+    state.day = day;
+    hero.movementPoints = 75;
+    runAiTurn(state, 1);
+    const distance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
+    assert.ok(distance < previousDistance,
+      'the hero must make progress toward the forced town target on every available movement day');
+    previousDistance = distance;
+    assert.equal(temptingMine.owner, null,
+      'a single-hero emergency assault must not divert to an off-route mine');
+    const task = state.aiTaskSnapshots?.['1']?.tasks?.find(entry =>
+      entry.assignedHeroId === hero.id && entry.status === 'active');
+    assert.equal(task?.targetId, lostTown.id,
+      'the forced town objective must replace the stale mine task and remain assigned');
+  }
+});
+
 test('AI urgently recaptures a viable town when it has lost every town, overriding an active mine commitment', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

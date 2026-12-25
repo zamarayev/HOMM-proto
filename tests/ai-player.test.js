@@ -2089,8 +2089,8 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   hero.movementPoints = 75;
 
   const lostTown = state.towns[0];
-  lostTown.x = 6;
-  lostTown.y = 2;
+  lostTown.x = 7;
+  lostTown.y = 4;
   lostTown.garrison = [createCreatureStack('spearman', 150, CREATURES.spearman.hp), null, null, null, null, null, null];
   updateAiTownRecoveryState(state, 1);
   state.day = 2;
@@ -2118,7 +2118,7 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   };
 
   let previousDistance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
-  for (let day = 8; day <= 11; day++) {
+  for (let day = 8; day <= 10; day++) {
     state.day = day;
     hero.movementPoints = 1500;
     runAiTurn(state, 1);

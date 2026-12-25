@@ -1986,7 +1986,7 @@ test('after capturing a town, AI passively recruits both its original and newly 
   assert.equal(capturedTown.owner, 1, 'the AI must first win the town assault');
   assert.ok(result.captured >= 1);
   assert.ok(originalTown.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
-    'the original castle receives passive reinforcements');
+    'the original castle receives passive reinforcements: ' + JSON.stringify({ recruited: result.recruited, resources: state.players[1].resources, dwellings: originalTown.dwellings }));
   assert.ok(capturedTown.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
     'the newly captured castle receives passive reinforcements');
   assert.ok(result.recruited.some(entry => entry.startsWith('ai-town:spearmanx')));

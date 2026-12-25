@@ -27,10 +27,11 @@ test('projected stock includes only already-owned resource mines and scales by a
   assert.equal(getProjectedResourceStock({ state, playerId: 1, resource: 'wood', etaDays: 3 }), 7);
 });
 
-test('near-term requirements use actual next building and recruit costs', () => {
+test('near-term resource requirements include planned building costs but exclude current recruitment', () => {
   const required = getPlannedResourceRequirements({ state: fixture(), playerId: 1 });
-  assert.equal(required.wood, 5 + 0);
-  assert.equal(required.gold, 5000 + 5 * 60);
+  assert.equal(required.wood, 5);
+  assert.equal(required.gold, 5000,
+    'the five available spearmen must not inflate strategic resource demand for planned construction');
 });
 
 test('pickup value rises when it closes an actionable resource deficit', () => {

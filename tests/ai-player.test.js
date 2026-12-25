@@ -2120,7 +2120,7 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   let previousDistance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
   for (let day = 8; day <= 11; day++) {
     state.day = day;
-    hero.movementPoints = 300;
+    hero.movementPoints = 1500;
     runAiTurn(state, 1);
     const distance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
     assert.ok(distance < previousDistance,

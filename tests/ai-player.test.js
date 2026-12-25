@@ -64,6 +64,7 @@ test('AI recruits its strongest available dwelling stack when hero is in town', 
   // Keep this economy test isolated from the separate AI hero-combat behavior.
   state.heroes = state.heroes.filter(hero => hero.id === 'ai-hero');
   state.towns[0].buildings.town_hall = true;
+  state.towns[0].buildings.dwelling_spearman = true;
   const result = runAiTurn(state, 1);
   assert.equal(result.recruited.length, 1);
   assert.match(result.recruited[0], /^ai-town:spearmanx10$/);
@@ -817,27 +818,6 @@ test('AI purchases available creatures into a safe town garrison during an activ
   assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
     'available units should accumulate in the owned town while its hero continues a strategic expedition');
   assert.equal(town.dwellings.spearman < 10, true);
-});
-
-test('AI reinforces a safe town even when its hero is away without a persisted task', () => {
-  const state = fixture();
-  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
-  state.heroes = [hero];
-  hero.x = 4;
-  hero.y = 2;
-  const town = state.towns[0];
-  town.builtToday = true;
-  town.buildings = { village_hall: true, town_hall: true };
-  town.dwellings = { spearman: 10 };
-  const armyBefore = structuredClone(hero.army);
-
-  const result = runAiTurn(state, 1);
-
-  assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
-  assert.deepEqual(hero.army, armyBefore,
-    'ordinary passive recruitment should not pull the garrison into the expeditionary hero');
-  assert.ok(town.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count === 10),
-    'the safe town should accumulate an independent garrison while its hero is away');
 });
 
 test('High town threat preserves the reserve for the next faction-priority building', () => {

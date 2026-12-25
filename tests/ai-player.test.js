@@ -2142,6 +2142,7 @@ test('AI does not hard-rush an empty enemy town beyond half a movement day', () 
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');
   state.heroes = [hero];
+  hero.movementMax = 1000;
   state.towns[0].x = 1;
   state.towns[0].y = 4;
   const fartherTown = createTown({

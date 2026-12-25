@@ -79,17 +79,8 @@ export function scoreStrategicObjective({
     });
     const deficit = Math.max(0, required - projectedStock);
     const urgency = required > 0 ? deficit / required : 0;
-    const recruitmentRequired = getPlannedRecruitmentResourceRequirements({ state, playerId })[resource] ?? 0;
-    const recruitmentDeficit = Math.max(0, recruitmentRequired - projectedStock);
-    // A mine that unlocks creatures already waiting in a dwelling is more
-    // urgent than a generic resource shortage: it converts idle production
-    // into troops and supports the passive garrison without draining gold.
-    const recruitmentBonus = recruitmentDeficit > 0
-      ? Math.min(16, 6 + Math.sqrt(recruitmentDeficit) * 3)
-      : 0;
     const income = Math.max(0, Number(candidate.dailyIncome) || 0);
-    value = 20 + urgency * 20 + recruitmentBonus
-      + Math.min(Math.log2(1 + income) * 2, 8);
+    value = 20 + urgency * 20 + Math.min(Math.log2(1 + income) * 2, 8);
   } else if (candidate.objectiveType === 'town' || candidate.objectiveType === 'recapture_town'
     || candidate.id && state?.towns?.some(t => t.id === candidate.id)) {
     const income = townDailyGold(candidate);

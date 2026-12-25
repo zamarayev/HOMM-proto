@@ -1948,3 +1948,51 @@ test('after losing a town, AI values an accessible enemy town as a counterattack
   assert.equal(chooseObjective(state, hero, 1)?.id, enemyTown.id,
     'a viable enemy town can be a better response than marching straight back to the lost town');
 });
+
+test('after capturing a town, AI passively recruits both its original and newly captured garrisons', () => {
+  const state = fixture();
+  const aiHero = state.heroes.find(hero => hero.id === 'ai-hero');
+  state.heroes = [aiHero];
+  aiHero.x = 1;
+  aiHero.y = 2;
+  aiHero.movementPoints = 1500;
+  aiHero.movementMax = 1500;
+
+  const originalTown = state.towns[0];
+  originalTown.x = 0;
+  originalTown.y = 2;
+  originalTown.builtToday = true;
+  originalTown.buildings = { village_hall: true, dwelling_spearman: true };
+  originalTown.dwellings = { spearman: 10 };
+  originalTown.garrison = Array(7).fill(null);
+
+  const capturedTown = createTown({
+    id: 'captured-castle',
+    owner: 0,
+    name: 'Captured Castle',
+    faction: 'castle',
+    x: 2,
+    y: 2,
+    buildings: { village_hall: true, dwelling_spearman: true },
+    dwellings: { spearman: 10 }
+  });
+  capturedTown.builtToday = true;
+  capturedTown.garrison = Array(7).fill(null);
+  state.towns.push(capturedTown);
+  state.players[1].resources = createResourcePool({ gold: 10000, wood: 20, ore: 20 });
+
+  const result = runAiTurn(state, 1);
+
+  assert.equal(capturedTown.owner, 1, 'the AI must first win the town assault');
+  assert.ok(result.captured >= 1);
+  assert.ok(originalTown.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'the original castle receives passive reinforcements');
+  assert.ok(capturedTown.garrison.some(stack => stack?.creatureId === 'spearman' && stack.count > 0),
+    'the newly captured castle receives passive reinforcements');
+  assert.ok(result.recruited.some(entry => entry.startsWith('ai-town:spearmanx')));
+  assert.ok(result.recruited.some(entry => entry.startsWith('captured-castle:spearmanx')));
+  assert.equal(aiHero.x, capturedTown.x);
+  assert.equal(aiHero.y, capturedTown.y,
+    'garrison reinforcement must not send the single hero marching between castles');
+});
+

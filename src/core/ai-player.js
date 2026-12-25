@@ -64,6 +64,7 @@ function persistObjectiveCommitments(state, commitments) {
 function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
+  const postCaptureReinforcedTownIds = new Set();
   if (!player?.isAI || player.defeated || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
 
   const ownTowns = state.towns.filter(t => t.owner === playerId);
@@ -572,7 +573,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
-        if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+        if (event.type === 'capture_mine') summary.captured++;
+        else if (event.type === 'capture_town') {
+          summary.captured++;
+          reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+        }
       }
       const heroEncounter = events.find(event => event.type === 'hero_encounter');
       if (heroEncounter) {
@@ -672,7 +677,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               }
               summary.losses += countLosses(h.army, townAttackers);
               const townResult = applyTownBattleResult(state, h, town, townOutcome, townAttackers, townDefenders, prev);
-              if (townOutcome.winner === 'attacker') summary.captured++;
+              if (townOutcome.winner === 'attacker') {
+                summary.captured++;
+                reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+              }
               yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome: townOutcome, survivors: townAttackers };
               if (townOutcome.winner !== 'attacker') break;
             }
@@ -712,7 +720,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
           }
           summary.losses += countLosses(h.army, attackers);
           const townResult = applyTownBattleResult(state, h, town, outcome, attackers, defenders, prev);
-          if (outcome.winner === 'attacker') summary.captured++;
+          if (outcome.winner === 'attacker') {
+            summary.captured++;
+            reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+          }
           yield { type: 'ai_battle_result', battleKind: 'town', heroId: h.id, name: h.name, opponentName: town.name, outcome, survivors: attackers };
           if (outcome.winner !== 'attacker') break;
         }
@@ -981,8 +992,10 @@ function scoreDefensiveRecruitment(town, state, ownerId, threat, creatureId, cou
   return { gain, efficiency: gain / Math.max(1, unitCost) * compositionMultiplier };
 }
 
-function recruitTownGarrison(town, player, developmentContext = null) {
-  const budget = getGarrisonRecruitmentBudget(town, player.resources, 'watch');
+function recruitTownGarrison(town, player, developmentContext = null, reserveResources = player.resources) {
+  const threatLevel = developmentContext?.threats?.[String(town.id)] ?? 'safe';
+  const budgetLevel = threatLevel === 'critical' ? 'critical' : 'watch';
+  const budget = getGarrisonRecruitmentBudget(town, player.resources, budgetLevel, reserveResources);
   const candidates = Object.keys(town.dwellings ?? {})
     .filter(id => CREATURES[id]?.faction === town.faction && (town.dwellings[id] ?? 0) > 0)
     .sort();
@@ -1002,6 +1015,49 @@ function recruitTownGarrison(town, player, developmentContext = null) {
   if (!best) return null;
   const result = recruitCreature(town, null, player, best.creatureId, best.count);
   return result.ok ? { creatureId: best.creatureId, count: best.count } : null;
+}
+
+
+/**
+ * A successful town capture changes the strategic risk for the whole kingdom.
+ * Reinforce every owned town from its own dwellings before the turn continues;
+ * the hero remains on its current strategic route. One bounded recruitment
+ * action per town guarantees that both the original and newly captured castles
+ * can receive a passive garrison without one town consuming the whole treasury.
+ */
+function reinforceOwnedTownsAfterCapture(state, player, ownerId, summary, reinforcedTownIds) {
+  const towns = (state.towns ?? [])
+    .filter(town => town.owner === ownerId && !reinforcedTownIds.has(String(town.id)));
+  if (!towns.length) return;
+
+  const heroes = (state.heroes ?? []).filter(hero => hero.owner === ownerId);
+  const townThreats = Object.fromEntries(towns.map(town => [
+    String(town.id), assessTownThreat(state, town, ownerId)
+  ]));
+  const context = createKingdomDevelopmentContext({
+    townThreats,
+    expeditionActive: true,
+    ownTownCount: (state.towns ?? []).filter(town => town.owner === ownerId).length,
+    ownHeroCount: heroes.length
+  });
+  const threatOrder = { critical: 0, high: 1, watch: 2, safe: 3 };
+  const reserveResources = { ...player.resources };
+
+  towns.sort((a, b) =>
+    (threatOrder[townThreats[String(a.id)]?.level] ?? 3)
+      - (threatOrder[townThreats[String(b.id)]?.level] ?? 3)
+    || armyStrength({ army: a.garrison }) - armyStrength({ army: b.garrison })
+    || String(a.id).localeCompare(String(b.id))
+  );
+
+  for (const town of towns) {
+    const townId = String(town.id);
+    reinforcedTownIds.add(townId);
+    const purchase = recruitTownGarrison(town, player, context, reserveResources);
+    if (purchase) {
+      summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
+    }
+  }
 }
 
 function recruitDefensiveGarrison(town, player, state, ownerId, threat) {

@@ -1752,8 +1752,9 @@ test('a nearby enemy does not cancel a guaranteed same-day economic objective', 
     'after the safe pickup, the hero should continue the committed strategic mine objective');
   assert.equal(state.aiTownExcursionReturns?.[hero.id], undefined);
   const primaryTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
-    task.targetId === 'preserved-primary-mine' && task.status === 'active');
-  assert.ok(primaryTask, 'the strategic objective must remain active while defense takes priority');
+    task.targetId === 'preserved-primary-mine');
+  assert.equal(primaryTask?.status, 'completed',
+    'the hero should be free to finish the committed strategic objective');
 });
 
 test('AI resumes its committed mine after an optional same-day resource detour', () => {

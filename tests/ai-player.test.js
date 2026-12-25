@@ -1996,3 +1996,37 @@ test('after capturing a town, AI passively recruits both its original and newly 
     'garrison reinforcement must not send the single hero marching between castles');
 });
 
+
+test('AI urgently recaptures a viable town when it has lost every town, overriding an active mine commitment', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  const lostTown = state.towns[0];
+  hero.x = 2;
+  hero.y = 2;
+  hero.movementPoints = 1500;
+  lostTown.garrison = Array(7).fill(null);
+  updateAiTownRecoveryState(state, 1);
+  lostTown.owner = 0;
+  updateAiTownRecoveryState(state, 1);
+  state.map.objects.push({
+    type: 'mine', id: 'nearby-mine', x: 3, y: 2, resource: 'ore', owner: 0, dailyIncome: 2
+  });
+  state.aiObjectiveCommitments = {
+    'ai-hero': {
+      key: 'mine:nearby-mine', startedDay: 1, initialDistance: 1,
+      lastDay: 1, lastX: hero.x, lastY: hero.y, lastDistance: 1, stalledTurns: 0
+    }
+  };
+
+  const selected = chooseObjective(state, hero, 1, new Set(), null, {
+    type: 'objective', targetId: 'nearby-mine', createdDay: 1,
+    metadata: { objectiveType: 'mine', initialDistance: 1 },
+    progress: { lastDistance: 1, stalledTurns: 0 }
+  });
+
+  assert.equal(selected?.id, lostTown.id);
+  assert.equal(selected?.objectiveType, 'recapture_town',
+    'last-town recovery must override a routine expedition objective when the assault is viable');
+});
+

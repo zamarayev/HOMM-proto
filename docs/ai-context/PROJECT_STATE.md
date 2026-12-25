@@ -1,6 +1,6 @@
 # HOMM-proto — Current Project State
 
-> **Audit snapshot:** 2026-12-25 22:55:20 Europe/Kyiv (UTC+02:00). This state was refreshed during a full source/GitHub/Vercel audit. It is a dated snapshot, not a live API. Re-check mutable facts before acting.
+> **Audit snapshot:** 2026-12-25 23:01:42 Europe/Kyiv (UTC+02:00). This state was refreshed during a full source/GitHub/Vercel audit. It is a dated snapshot, not a live API. Re-check mutable facts before acting.
 >
 > Full audit: [PROJECT_CHECKPOINT_2026-12-25.md](./PROJECT_CHECKPOINT_2026-12-25.md).
 >
@@ -37,7 +37,7 @@ The earlier 2026-12-25 snapshot did not record exact develop/preprod HEADs. Thos
 - At audit start: open, not draft, mergeable true, 3 commits ahead / 0 behind, 3 files changed, documentation only.
 - No review submissions or inline review threads were present at audit start.
 - This audit checkpoint and refreshed state file are being added to the same PR #117 branch, not to a second PR.
-- The final PR head and mergeability must be re-checked after these documentation commits. The PR CI run #1174 passed on the pre-audit head; CI for the audit additions was not yet verified when this state was written.
+- After the audit additions, PR #117 head was 8a87520468cafde243c861bf52da0ed0b83f3a00; open, mergeable true, 7 commits ahead / 0 behind, 4 files changed, 999 additions / 0 deletions. Quality Checks #1178 passed (506 tests, 0 failed/skipped/todo; lint/build passed). P0.1 Army Stack #103, P0.2 End-Day Cycle #115, and P0.3 AI Opponent #124 also passed. These results apply to head 8a875 before this state-file refresh commit; this commit moves the PR head and its new checks must be re-checked before merge.
 
 ## 3. Production
 

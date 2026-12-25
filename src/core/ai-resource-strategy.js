@@ -27,28 +27,6 @@ export function getProjectedResourceStock({ state, playerId, resource, etaDays =
  * priority building and creatures currently available for recruitment.
  * @param {{state:any,playerId:number}} input
  */
-export function getPlannedRecruitmentResourceRequirements({ state, playerId }) {
-  const required = Object.fromEntries(RESOURCE_IDS.map(id => [id, 0]));
-  for (const town of state?.towns ?? []) {
-    if (town.owner !== playerId) continue;
-    for (const [creatureId, availableRaw] of Object.entries(town.dwellings ?? {})) {
-      const creature = CREATURES[creatureId];
-      if (!creature) continue;
-      const available = Math.max(0, Number(availableRaw) || 0);
-      for (const [resource, perUnit] of Object.entries(creature.cost ?? {})) {
-        required[resource] = (required[resource] ?? 0)
-          + Math.max(0, Number(perUnit) || 0) * available;
-      }
-    }
-  }
-  return required;
-}
-
-/**
- * Aggregate only actionable near-term expenditure: each town's next faction-
- * priority building and creatures currently available for recruitment.
- * @param {{state:any,playerId:number}} input
- */
 export function getPlannedResourceRequirements({ state, playerId }) {
   const required = Object.fromEntries(RESOURCE_IDS.map(id => [id, 0]));
   for (const town of state?.towns ?? []) {

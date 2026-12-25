@@ -80,6 +80,7 @@ test('AI keeps recruited creatures in town garrison when stationed hero has seve
   assert.equal(otherCreatureIds.length, 7);
   hero.army = otherCreatureIds.map(id => createCreatureStack(id, 1, CREATURES[id].hp));
   state.towns[0].buildings.town_hall = true;
+  state.towns[0].buildings.dwelling_spearman = true;
   const result = runAiTurn(state, 1);
   assert.deepEqual(result.recruited, ['ai-town:spearmanx10']);
   assert.equal(hero.army.length, 7);

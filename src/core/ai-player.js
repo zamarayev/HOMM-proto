@@ -316,14 +316,21 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     // the complete task route, return timing, and the hero's ability to retake
     // the town if the enemy captures it first.
     const strategicTask = taskPlan.getTask(h.id);
-    const taskCanBeResumed = strategicTask
+    // The seven-day breakthrough overrides stale economic tasks.
+    const taskCanBeResumed = !forcedTownRecovery && strategicTask
       && !['defend_town', 'town_defense_fallback', 'recruitment_fallback'].includes(strategicTask.type);
+    // A hero's own forced capture_town reservation must not exclude that same
+    // target when chooseObjective is reevaluated on the following game day.
+    const objectiveExclusions = new Set(assignedObjectiveIds);
+    if (forcedTownRecovery && String(strategicTask?.targetId) === forcedTownTargetId) {
+      objectiveExclusions.delete(forcedTownTargetId);
+    }
     const strategicTaskTarget = taskCanBeResumed
       ? state.towns.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? state.heroes.find(entry => String(entry.id) === String(strategicTask.targetId))
         ?? (state.map.objects ?? []).find(entry => String(entry.id) === String(strategicTask.targetId))
       : chooseObjective(
-        state, h, playerId, new Set(assignedObjectiveIds),
+        state, h, playerId, objectiveExclusions,
         heroRoles.get(String(h.id)), null, forcedTownTargetId
       );
     const taskObjectiveType = strategicTask?.metadata?.objectiveType
@@ -429,6 +436,9 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
               const existingTask = taskPlan.getTask(h.id);
               if (existingTask?.type === 'objective' || existingTask?.type === 'concentrate_force')
                 excluded.delete(String(existingTask.targetId));
+              if (forcedTownRecovery && String(existingTask?.targetId) === forcedTownTargetId) {
+                excluded.delete(forcedTownTargetId);
+              }
               return chooseObjective(
                 state, h, playerId, excluded, heroRoles.get(String(h.id)),
                 taskPlan.getTask(h.id), forcedTownTargetId
@@ -518,17 +528,21 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     }
     const valuedRoute = findValuableIntermediateRoute({
       state, hero: h, target, playerId, blocked, directPath,
-      isForceConcentrationParticipant: forceConcentrationPlan.has(String(h.id))
+      // A single hero also follows the direct emergency assault route.
+      isForceConcentrationParticipant: forcedTownRecovery
+        || forceConcentrationPlan.has(String(h.id))
     });
     // A nearby owned town can serve as a temporary home base: collect a
     // valuable resource only when the hero can return there this same turn.
     // Do not interrupt coordinated assaults or town/hero objectives.
-    const townExcursion = guaranteedTownExcursion
-      ?? (['resource', 'mine'].includes(target.objectiveType)
-        && !forceConcentrationPlan.has(String(h.id))
-        ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked,
-          excludeObjectId: target.objectiveType === 'mine' ? target.id : null })
-        : null);
+    const townExcursion = !forcedTownRecovery
+      ? (guaranteedTownExcursion
+        ?? (['resource', 'mine'].includes(target.objectiveType)
+          && !forceConcentrationPlan.has(String(h.id))
+          ? findSafeTownExcursionRoute({ state, hero: h, playerId, blocked,
+            excludeObjectId: target.objectiveType === 'mine' ? target.id : null })
+          : null))
+      : null;
     const objectiveScore = Number.isFinite(target.score)
       ? target.score
       : scoreStrategicObjective({ state, candidate: target, playerId, pathCost: directPath.total });

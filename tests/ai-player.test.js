@@ -1050,6 +1050,8 @@ test('AI uses Slice H recruitment fallback only after normal objectives are exha
 test('AI prioritizes an immediately capturable mine over an undefended town approach', () => {
   const state = fixture();
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
+  // The mine is one step away; the town needs more movement than remains today.
+  state.heroes[0].movementPoints = 100;
   state.towns[0].x = 7;
   state.towns[0].y = 4;
   const emptyTown = createTown({ id: 'empty-human-town', owner: 0, name: 'Empty Castle', x: 3, y: 2 });

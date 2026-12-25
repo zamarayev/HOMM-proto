@@ -573,7 +573,11 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       }
       yield { type: 'hero_step', heroId: h.id, name: h.name, x: h.x, y: h.y, events };
       for (const event of events) {
-        if (event.type === 'capture_mine' || event.type === 'capture_town') summary.captured++;
+        if (event.type === 'capture_mine') summary.captured++;
+        else if (event.type === 'capture_town') {
+          summary.captured++;
+          reinforceOwnedTownsAfterCapture(state, player, playerId, summary, postCaptureReinforcedTownIds);
+        }
       }
       const heroEncounter = events.find(event => event.type === 'hero_encounter');
       if (heroEncounter) {
@@ -1050,7 +1054,6 @@ function reinforceOwnedTownsAfterCapture(state, player, ownerId, summary, reinfo
     const townId = String(town.id);
     reinforcedTownIds.add(townId);
     const purchase = recruitTownGarrison(town, player, context, reserveResources);
-    console.log('POST_CAPTURE_GARRISON_DEBUG', town.id, town.owner, town.faction, town.dwellings, purchase, player.resources);
     if (purchase) {
       summary.recruited.push(town.id + ':' + purchase.creatureId + 'x' + purchase.count);
     }

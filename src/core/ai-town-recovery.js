@@ -25,6 +25,19 @@ export function updateAiTownRecoveryState(state, playerId) {
     && !Array.isArray(state.aiTownRecoveryRecords[playerKey])
     ? state.aiTownRecoveryRecords[playerKey] : {};
 
+  const previousOwnedTownCount = previous && typeof previous === 'object' && !Array.isArray(previous)
+    ? Object.values(previous).filter(owner => String(owner) === playerKey).length
+    : null;
+  const currentOwnedTownCount = (state.towns ?? [])
+    .filter(town => String(town?.owner) === playerKey).length;
+  if (!state.aiLastTownLossDays || typeof state.aiLastTownLossDays !== 'object'
+    || Array.isArray(state.aiLastTownLossDays)) state.aiLastTownLossDays = {};
+  if (currentOwnedTownCount > 0) {
+    delete state.aiLastTownLossDays[playerKey];
+  } else if (previousOwnedTownCount > 0) {
+    state.aiLastTownLossDays[playerKey] = Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
+  }
+
   if (previous && typeof previous === 'object' && !Array.isArray(previous)) {
     for (const town of state.towns ?? []) {
       const id = town?.id == null ? null : String(town.id);
@@ -49,6 +62,35 @@ export function updateAiTownRecoveryState(state, playerId) {
   else delete state.aiTownRecoveryRecords[playerKey];
   if (!Object.keys(state.aiTownOwnershipSnapshots).length) delete state.aiTownOwnershipSnapshots;
   return { ...records };
+}
+
+/**
+ * Day on which the AI lost its final town. The explicit field survives save/load;
+ * the newest lost-town record is a compatibility fallback for older saves.
+ * @param {any} state
+ * @param {number|string} playerId
+ */
+export function getAiLastTownLossDay(state, playerId) {
+  const stored = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  if (Number.isInteger(stored) && stored > 0) return stored;
+  const records = getAiTownRecoveryRecords(state, playerId);
+  const recordedDays = Object.values(records)
+    .map(record => Number(record?.lostDay))
+    .filter(day => Number.isInteger(day) && day > 0);
+  return recordedDays.length ? Math.max(...recordedDays) : null;
+}
+
+/**
+ * The loss day counts as day one: the forced breakthrough starts after six
+ * further game days without regaining any town (the seventh day of the crisis).
+ * @param {any} state
+ * @param {number|string} playerId
+ * @param {number} day
+ */
+export function isAiForcedTownRecoveryActive(state, playerId, day) {
+  if ((state?.towns ?? []).some(town => String(town?.owner) === String(playerId))) return false;
+  const lostDay = getAiLastTownLossDay(state, playerId);
+  return Number.isInteger(lostDay) && Number(day) - lostDay >= 6;
 }
 
 /** @param {any} state @param {number|string} playerId */

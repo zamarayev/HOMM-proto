@@ -2040,6 +2040,44 @@ test('after capturing a town, AI passively recruits both its original and newly 
 });
 
 
+test('on the seventh day without a town, AI commits its only hero to the weakest enemy town despite poor combat odds', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  state.heroes = [hero];
+  hero.x = 2;
+  hero.y = 2;
+
+  const lostTown = state.towns[0];
+  lostTown.x = 1;
+  lostTown.y = 2;
+  updateAiTownRecoveryState(state, 1);
+  state.day = 2;
+  lostTown.owner = 0;
+  lostTown.garrison = Array(7).fill(null);
+  lostTown.garrison[0] = createCreatureStack('spearman', 150, CREATURES.spearman.hp);
+  updateAiTownRecoveryState(state, 1);
+
+  const strongerTown = createTown({
+    id: 'stronger-enemy-town', owner: 0, name: 'Stronger town',
+    faction: 'castle', x: 7, y: 4
+  });
+  strongerTown.garrison[0] = createCreatureStack('spearman', 1000, CREATURES.spearman.hp);
+  state.towns.push(strongerTown);
+  state.map.objects.push({
+    type: 'mine', id: 'tempting-mine', x: 3, y: 2,
+    resource: 'gold', owner: 0, dailyIncome: 1000
+  });
+  state.day = 8;
+
+  const target = chooseForcedTownAssaultTarget(state, 1, state.heroes);
+  assert.equal(target?.id, lostTown.id);
+  const selected = chooseObjective(state, hero, 1, new Set(), null, null, target.id);
+
+  assert.equal(selected?.id, lostTown.id);
+  assert.equal(selected?.objectiveType, 'recapture_town',
+    'the forced breakthrough must bypass ordinary combat thresholds');
+});
+
 test('AI urgently recaptures a viable town when it has lost every town, overriding an active mine commitment', () => {
   const state = fixture();
   const hero = state.heroes.find(entry => entry.id === 'ai-hero');

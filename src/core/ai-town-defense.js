@@ -373,6 +373,7 @@ export function assessTownThreat(state, town, ownerId, options = {}) {
 
     threats.push({
       heroId: enemy.id,
+      isOnTownTile: enemy.x === town.x && enemy.y === town.y,
       routeCost: path.total,
       arrivalTurns,
       attackWinRate: risk.winRate,
@@ -446,9 +447,11 @@ export function chooseTownDefenseAssignment(state, hero, ownerId, assignedTownId
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
     // Do not pull an offensive hero away for a distant forecast. A town-defense
     // assignment is actionable only when the enemy can arrive this turn or next.
-    const relevantThreats = threat.threats.filter(item =>
-      item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns
-    );
+    // A nearby hero is not enough to recall an expeditionary AI hero.
+    // Only an enemy that has actually entered the town tile creates an
+    // immediate tactical reinforcement assignment; loitering is tracked
+    // separately and answered through strategic counter-pressure.
+    const relevantThreats = threat.threats.filter(item => item.isOnTownTile);
     if (!relevantThreats.length) continue;
 
     const currentDefense = getTownDefenseStages(state, town, ownerId);
@@ -531,7 +534,7 @@ export function chooseTownDefenseFallback(state, hero, ownerId, assignedTownIds 
       : 1500;
     const remainingCost = Math.max(0, path.total - Math.max(0, hero.movementPoints));
     const arrivalTurns = remainingCost === 0 ? 0 : Math.ceil(remainingCost / movementMax);
-    if (!threat.threats.some(item => item.arrivalTurns <= 1 && arrivalTurns <= item.arrivalTurns)) continue;
+    if (!threat.threats.some(item => item.isOnTownTile)) continue;
 
     candidates.push({ town, arrivalTurns, threatLevel: threat.level });
   }

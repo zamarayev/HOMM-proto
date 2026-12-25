@@ -1,6 +1,5 @@
 // @ts-check
 import { BUILDINGS } from '../data/buildings.js';
-import { CREATURES } from '../data/creatures.js';
 import { FACTIONS } from '../data/factions.js';
 import { RESOURCE_IDS } from '../data/types.js';
 
@@ -36,15 +35,6 @@ export function getPlannedResourceRequirements({ state, playerId }) {
       const nextId = priorities.find(id => BUILDINGS[id] && !town.buildings?.[id]);
       for (const [resource, amount] of Object.entries(BUILDINGS[nextId]?.cost ?? {})) {
         required[resource] = (required[resource] ?? 0) + Math.max(0, Number(amount) || 0);
-      }
-    }
-    for (const [creatureId, availableRaw] of Object.entries(town.dwellings ?? {})) {
-      const creature = CREATURES[creatureId];
-      if (!creature) continue;
-      const available = Math.max(0, Number(availableRaw) || 0);
-      for (const [resource, perUnit] of Object.entries(creature.cost ?? {})) {
-        required[resource] = (required[resource] ?? 0)
-          + Math.max(0, Number(perUnit) || 0) * available;
       }
     }
   }

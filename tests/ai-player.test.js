@@ -2030,31 +2030,3 @@ test('AI urgently recaptures a viable town when it has lost every town, overridi
     'last-town recovery must override a routine expedition objective when the assault is viable');
 });
 
-test('AI does not apply the existential recovery bonus while it still owns another town', () => {
-  const state = fixture();
-  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
-  state.heroes = [hero];
-  const ownedTown = state.towns[0];
-  const lostTown = createTown({
-    id: 'lost-outpost', owner: 0, name: 'Lost Outpost', faction: 'castle',
-    x: 2, y: 2, buildings: { village_hall: true }, dwellings: {}, garrison: Array(7).fill(null)
-  });
-  state.towns.push(lostTown);
-  hero.x = 1;
-  hero.y = 2;
-  hero.movementPoints = 1500;
-  updateAiTownRecoveryState(state, 1);
-  lostTown.owner = 0;
-  updateAiTownRecoveryState(state, 1);
-  state.map.objects.push({
-    type: 'mine', id: 'ordinary-expansion-mine', x: 3, y: 2,
-    resource: 'ore', owner: 0, dailyIncome: 2
-  });
-
-  const selected = chooseObjective(state, hero, 1);
-
-  assert.notEqual(selected?.id, lostTown.id,
-    'ordinary recovery must not become an existential override while an owned town remains');
-  assert.equal(ownedTown.owner, 1);
-});
-

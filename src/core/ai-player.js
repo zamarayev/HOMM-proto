@@ -102,7 +102,6 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   // Immediate defensive recruitment keeps its combat-simulation gate. Ordinary
   // development purchases are deferred to the shared allocator below.
   const recruitmentPlans = [];
-  const persistedTasks = getAiTaskSnapshot(state, playerId)?.tasks ?? [];
   for (const town of [...ownTowns].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
     const threat = townThreats[String(town.id)];
     const hasImmediateThreat = threat.threats.some(enemyThreat => enemyThreat.arrivalTurns <= 1);
@@ -116,14 +115,10 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     const defensivePurchase = defensivePurchases.length > 0;
 
     const stationedHero = ownHeroes.some(hero => hero.x === town.x && hero.y === town.y);
-    const heroOnStrategicExpedition = ownHeroes.some(hero =>
-      (hero.x !== town.x || hero.y !== town.y)
-      && persistedTasks.some(task => String(task.assignedHeroId) === String(hero.id)
-        && task.status === 'active'
-        && ['objective', 'capture_town', 'concentrate_force'].includes(task.type)));
-    // A stationed hero must not become the only defence indefinitely. When
-    // a Watch threat can reach the town within two turns, build a real garrison
-    // alongside the hero's army so the recoverability check can release the hero.
+    // A town without a stationed hero should keep recruiting into its own
+    // garrison even if the hero currently has no persisted strategic task.
+    // Nearby threats still use the separate combat-gated emergency purchase
+    // path, so this passive rule cannot bypass the defensive reserve.
     const shouldRecruitGarrison = recoveringLostTown
       || (!stationedHero && !hasNearThreat)
       || (stationedHero && hasNearThreat);

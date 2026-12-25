@@ -62,7 +62,7 @@ The project is technically suitable for continued narrow-scope development, but 
 - **develop:** PR #111, “Prioritize nearby undefended enemy towns”. HEAD SHA 594098b7c41b8b1f37edd7bc73e1f5adc9f5a94f.
 - **preprod:** PR #115, “Stage: keep forced last-town recovery on the town assault”. HEAD SHA 11beb2f88c4ae7db45da41da3770089291e663b1.
 
-No newer application-code commit was found on these three branch heads compared with the previous 2026-12-25 state snapshot. PR #117 and its CI activity are newer documentation activity.
+main remains at the same SHA recorded in the previous 2026-12-25 snapshot. That snapshot did not record exact develop/preprod HEADs, so their exact code delta relative to it cannot be established. PR #117 is new documentation activity.
 
 ### Open PRs
 
@@ -401,6 +401,7 @@ This is not a guarantee of defect-free gameplay: no browser acceptance, Android 
 | Silent save-write failure | src/core/save.js returns false on storage errors; persistGameState ignores result | Reproducible with storage disabled/quota, not tested | User may continue after a failed save believing progress was persisted | High | Surface save failure in UI and test storage-denied/quota cases |
 | Mobile main-thread load from AI simulation | ai-combat-risk.js and ai-force-concentration.js use 20 samples; AI runs on main thread | Source confirmed; latency not measured | Potential long task / input delay on slower phones or larger maps | Medium | Profile on Android with real scenarios before optimizing; keep deterministic regression tests |
 | Large orchestration/render modules | ai-player.js 1,414 lines; AdventureView 4,577 lines; main.js 1,219 lines | Deterministic source fact | Higher regression surface and review cost | High | Continue incremental extraction only when a concrete task needs it; avoid broad rewrite |
+| Lint script has narrow coverage | package.json lint script runs node --check only on server.js, src/main.js, and scripts/build.mjs | Deterministic from package.json; not a full lint run | Errors in other modules may not be caught by lint alone | High | Add project-wide syntax/static checks in a separate tooling task |
 | Workflow failure records lack diagnostics | deploy-preprod runs #457/#465/#466 completed failure, connector returned no jobs/logs | Failure records confirmed; cause unknown | Reduced confidence in manual Stage deployment automation | High for failed status; low for cause | Inspect exact run pages/logs in GitHub before relying on the workflow again |
 
 ### P3 — low

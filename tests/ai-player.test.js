@@ -2122,10 +2122,11 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   for (let day = 8; day <= 10; day++) {
     state.day = day;
     hero.movementPoints = 1500;
-    runAiTurn(state, 1);
+    const turnResult = runAiTurn(state, 1);
     const distance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
+    const remainingPath = findPath(state.map, { x: hero.x, y: hero.y }, lostTown, getAdventureBlockers(state, hero));
     assert.ok(distance < previousDistance,
-      `the hero must make progress toward the forced town target on every available movement day (day ${day}, position ${hero.x},${hero.y}, distance ${distance}, previous ${previousDistance}, movement ${hero.movementPoints})`);
+      `the hero must make progress toward the forced town target on every available movement day (day ${day}, position ${hero.x},${hero.y}, distance ${distance}, previous ${previousDistance}, movement ${hero.movementPoints}, moved ${turnResult.moved}, lastLoss ${state.aiLastTownLossDays?.['1']}, ownTowns ${state.towns.filter(town => town.owner === 1).length}, path ${remainingPath?.total ?? 'none'}, task ${JSON.stringify(state.aiTaskSnapshots?.['1']?.tasks?.find(entry => entry.assignedHeroId === hero.id && entry.status === 'active'))})`);
     previousDistance = distance;
     assert.equal(temptingMine.owner, null,
       'a single-hero emergency assault must not divert to an off-route mine');

@@ -94,6 +94,7 @@ test('AI moves toward and collects a reachable resource for its own player', () 
   state.heroes = state.heroes.filter(hero => hero.owner === 1);
   state.towns[0].x = 7;
   state.towns[0].y = 4;
+  state.towns[0].buildings.dwelling_spearman = true;
   state.map.objects.push({ type: 'resource', id: 'ai-gold', x: 3, y: 2, resource: 'gold', amount: 500 });
   const result = runAiTurn(state, 1);
   assert.ok(result.moved > 0);

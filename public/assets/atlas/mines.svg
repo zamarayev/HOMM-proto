@@ -1,106 +1,111 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="896" height="256" viewBox="0 0 896 256">
-<title>Unified HOMM resource mines and piles</title><defs>
-<linearGradient id="rock" x2="1" y2="1"><stop stop-color="#c0b9aa"/><stop offset=".48" stop-color="#77766f"/><stop offset="1" stop-color="#343a3b"/></linearGradient>
-<linearGradient id="timber" x2="0" y2="1"><stop stop-color="#c18a51"/><stop offset="1" stop-color="#59351f"/></linearGradient>
-<linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff0a0"/><stop offset=".5" stop-color="#e6ad27"/><stop offset="1" stop-color="#8b5718"/></linearGradient>
-<linearGradient id="glass" x2="1" y2="1"><stop stop-color="#f3ffff"/><stop offset=".5" stop-color="#79b6c8"/><stop offset="1" stop-color="#35566b"/></linearGradient>
-<linearGradient id="sulfur" x2="1" y2="1"><stop stop-color="#fff4ae"/><stop offset=".5" stop-color="#e4b52d"/><stop offset="1" stop-color="#8c6819"/></linearGradient>
-</defs><g transform="translate(0 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#8b5a32" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#d7a66b" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(128 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#87939b" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#d2d8d9" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(256 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#c58a22" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#ffe18a" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(384 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#5d9bb3" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#d8f5ff" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(512 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#c49a25" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#ffed91" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(640 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#9a5bc4" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#f0c8ff" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(768 0)">
- <ellipse cx="64" cy="116" rx="48" ry="7" fill="#161915" opacity=".38"/>
- <path d="M13 108 17 72 34 42 64 22 94 42 111 72 115 108Z" fill="url(#rock)" stroke="#343536" stroke-width="3"/>
- <path d="m17 72 17-30 30-20-5 42-25 25Z" fill="#d0c9b8" opacity=".42"/>
- <path d="m64 22 30 20 17 30-32-8-20-20Z" fill="#e0d9c8" opacity=".24"/>
- <path d="M29 108V74l35-28 35 28v34Z" fill="url(#timber)" stroke="#39291e" stroke-width="3"/>
- <path d="M22 76 64 42l42 34" fill="none" stroke="#d6ad79" stroke-width="9" stroke-linejoin="round"/>
- <path d="M43 108V82l21-19 21 19v26Z" fill="#17191a" stroke="#68482e" stroke-width="4"/>
- <path d="M48 108V84l16-15 16 15v24Z" fill="#090e12"/>
- <path d="M45 108 45 84 64 67 83 84 83 108" fill="none" stroke="#b9824d" stroke-width="2"/>
- <path d="m18 91 9-13 9 15-7 15Z M96 99l9-20 12 20-7 9Z" fill="#279d88" stroke="#463b2d" stroke-width="2"/>
- <path d="m22 91 5-8 5 9M100 96l5-10 6 11" fill="none" stroke="#a6f5df" stroke-width="2"/>
- <path d="M51 109v-8m26 8v-8" stroke="#c79a66" stroke-width="3"/>
- <path d="M64 65v-8" stroke="#d9b17d" stroke-width="2"/>
- </g><g transform="translate(0 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><g fill="#8b5a32" stroke="#422a1b" stroke-width="3"><path d="M22 84h78v17H22z"/><path d="M31 67h72v17H31z"/><path d="M18 50h75v17H18z"/></g><g fill="#d7a66b" stroke="#56351f" stroke-width="2"><ellipse cx="22" cy="92" rx="6" ry="8"/><ellipse cx="31" cy="75" rx="6" ry="8"/><ellipse cx="18" cy="58" rx="6" ry="8"/></g></g><g transform="translate(128 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><g fill="#7e8b91" stroke="#37434a" stroke-width="3"><path d="m15 100 10-38 24-20 18 27-9 31Z"/><path d="m51 103 13-55 28-14 23 40-9 30Z"/></g><path d="m25 62 24-20 5 27m23 0 15-35" fill="none" stroke="#d5dfe2" stroke-width="4"/></g><g transform="translate(256 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><path d="M22 97q3-28 42-42 38 12 42 42Z" fill="#80521d" stroke="#49331d" stroke-width="3"/><g fill="url(#gold)" stroke="#8c601c" stroke-width="2"><ellipse cx="39" cy="82" rx="13" ry="7"/><ellipse cx="64" cy="68" rx="14" ry="8"/><ellipse cx="87" cy="83" rx="13" ry="7"/><ellipse cx="59" cy="94" rx="15" ry="7"/></g></g><g transform="translate(384 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><path d="M49 34h30v13l-5 7q27 20 17 41-7 13-31 13T29 95q-10-22 17-41l-5-7Z" fill="url(#glass)" stroke="#385a6a" stroke-width="4"/><path d="M39 78q25-12 51 0l4 15q-24 17-53 0Z" fill="#9fc9d8"/><path d="M49 60q10-9 20-2" fill="none" stroke="#f4ffff" stroke-width="4"/></g><g transform="translate(512 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><g fill="url(#sulfur)" stroke="#7c5a18" stroke-width="3"><path d="M22 103 28 47 48 27 57 103Z"/><path d="M52 103 63 19 82 39 89 103Z"/><path d="M79 103 88 55 105 42 108 103Z"/></g><path d="m31 52 15-16m23 3 11 14m13 15 9-10" stroke="#fff2a8" stroke-width="4"/></g><g transform="translate(640 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><g stroke="#44284e" stroke-width="3" fill="#9a5bc4"><path d="M18 103 28 51 44 25 57 103Z"/><path d="M48 103 63 15 81 42 88 103Z"/><path d="M79 103 91 57 108 39 112 103Z"/></g><g fill="#f0c8ff" opacity=".9"><path d="m28 51 16-26 2 49Z"/><path d="m63 15 18 27-18 21Z"/><path d="m91 57 17-18-8 43Z"/></g></g><g transform="translate(768 128)"><ellipse cx="64" cy="111" rx="42" ry="7" fill="#161915" opacity=".3"/><g stroke="#44284e" stroke-width="3" fill="#279d88"><path d="M18 103 28 51 44 25 57 103Z"/><path d="M48 103 63 15 81 42 88 103Z"/><path d="M79 103 91 57 108 39 112 103Z"/></g><g fill="#a6f5df" opacity=".9"><path d="m28 51 16-26 2 49Z"/><path d="m63 15 18 27-18 21Z"/><path d="m91 57 17-18-8 43Z"/></g></g></svg>
+<title>Seven distinct resource buildings and coordinated resource piles</title>
+<defs>
+ <linearGradient id="stone" x2="0.8" y2="1"><stop stop-color="#c9c0aa"/><stop offset=".48" stop-color="#827d70"/><stop offset="1" stop-color="#454744"/></linearGradient>
+ <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#d5a36a"/><stop offset=".55" stop-color="#95603a"/><stop offset="1" stop-color="#573821"/></linearGradient>
+ <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff0a0"/><stop offset=".48" stop-color="#e5ad32"/><stop offset="1" stop-color="#865319"/></linearGradient>
+ <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#f1ffff"/><stop offset=".5" stop-color="#79bacb"/><stop offset="1" stop-color="#315b70"/></linearGradient>
+ <linearGradient id="sulfur" x2="1" y2="1"><stop stop-color="#fff3a5"/><stop offset=".5" stop-color="#d9a82d"/><stop offset="1" stop-color="#76511b"/></linearGradient>
+ <linearGradient id="crystal" x2="1" y2="1"><stop stop-color="#f2d8ff"/><stop offset=".45" stop-color="#a96bd0"/><stop offset="1" stop-color="#52366f"/></linearGradient>
+ <linearGradient id="emerald" x2="1" y2="1"><stop stop-color="#b6ffe4"/><stop offset=".5" stop-color="#31a989"/><stop offset="1" stop-color="#155347"/></linearGradient>
+ <linearGradient id="ore" x2="1" y2="1"><stop stop-color="#d4d1c5"/><stop offset=".5" stop-color="#777d7c"/><stop offset="1" stop-color="#3e4648"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<!-- wood: sawmill with waterwheel and stacked timber -->
+<g transform="translate(0 0)" stroke="#34291f" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="48" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M12 104 23 78 51 65 105 78 116 105Z" fill="url(#stone)"/>
+ <path d="M25 77 55 48 103 67 105 82 56 64Z" fill="url(#wood)"/>
+ <path d="M28 76 57 51 57 92 28 104Z" fill="#8e5b35"/><path d="m57 51 46 17v37L57 92Z" fill="url(#wood)"/>
+ <path d="m22 77 35-31 56 22-10 9-46-18-28 25Z" fill="#d8b07d"/>
+ <path d="M38 104V79l18-15 19 15v29" fill="#1b2020"/><path d="M43 104V82l13-11 13 11v22" fill="#080f12"/>
+ <path d="M14 102 27 96 39 105 27 112Z M83 106 96 98 115 106 101 114Z" fill="url(#wood)"/>
+ <circle cx="99" cy="92" r="14" fill="none" stroke="#d3a16a" stroke-width="4"/><path d="M99 78V106M85 92H113M89 82l20 20M109 82 89 102" stroke="#d3a16a" stroke-width="3"/>
+ <path d="M38 59 47 51 51 60 42 68Z M49 52 58 45 62 55 53 62Z" fill="#f0c18b"/>
+</g>
+<!-- ore: timbered adit in a high rock face -->
+<g transform="translate(128 0)" stroke="#343637" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="48" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M10 108 15 72 34 35 63 20 95 39 115 77 118 108Z" fill="url(#stone)"/>
+ <path d="m16 73 18-38 29-15-6 43-27 28Z" fill="#d3cbb8" opacity=".48" stroke="none"/>
+ <path d="M27 108V72l37-31 37 31v36Z" fill="url(#wood)"/>
+ <path d="m20 76 44-39 44 39" fill="none" stroke="#d7b17e" stroke-width="9"/>
+ <path d="M39 108V82l25-22 25 22v26Z" fill="#171b1d"/><path d="M46 108V85l18-17 18 17v23Z" fill="#080d10"/>
+ <path d="M37 79V108M91 79V108M33 77 64 50 95 77" fill="none" stroke="#d4a36d" stroke-width="4"/>
+ <path d="m15 105 13-18 9 21-13 7Z M96 108l12-22 13 22-13 6Z" fill="#aaa493"/>
+ <path d="m48 42 10-9 7 8-10 8Z M72 38l9-7 8 10-10 6Z" fill="#c8c1b0" stroke="none"/>
+</g>
+<!-- gold: fortified, ornate mine with gold-capped towers -->
+<g transform="translate(256 0)" stroke="#453522" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="49" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M9 108 18 76 35 50 64 35 94 51 111 79 119 108Z" fill="url(#stone)"/>
+ <path d="M25 108V72l39-27 39 27v36Z" fill="#9a8c70"/>
+ <path d="M20 73 64 43 108 73 98 83 64 60 30 83Z" fill="url(#gold)"/>
+ <path d="M29 108V78l35-25 35 25v30Z" fill="url(#wood)"/>
+ <path d="M42 108V84l22-18 22 18v24Z" fill="#111619"/>
+ <path d="M14 78V48l14-10 14 10v30Z" fill="url(#stone)"/><path d="M100 78V48l14-10 14 10v30Z" fill="url(#stone)"/>
+ <path d="m14 48 14-20 14 20Z M100 48l14-20 14 20Z" fill="url(#gold)"/>
+ <path d="M19 54h18M105 54h18M64 32V18m-8 9h16" stroke="#ffe59a" stroke-width="4"/>
+ <path d="m22 101 12-8 10 15-15 5Z M84 108l13-17 14 17-13 5Z" fill="url(#gold)"/>
+ <path d="M49 84 64 72 79 84" fill="none" stroke="#e7c47d" stroke-width="4"/>
+</g>
+<!-- mercury: alchemical retort and glass still -->
+<g transform="translate(384 0)" stroke="#34434a" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="47" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M12 108 22 85 41 72 87 72 108 87 116 108Z" fill="url(#stone)"/>
+ <path d="M25 108V82l39-21 39 21v26Z" fill="#6b6659"/>
+ <path d="M38 108V88l26-17 26 17v20Z" fill="#161c20"/>
+ <path d="M56 70V54l-9-10 8-13h18l8 13-9 10v16" fill="url(#glass)"/>
+ <path d="M55 48h20M53 43l-8-8 8-8M75 43l9-8-8-8" fill="none" stroke="#d5f7f7" stroke-width="4"/>
+ <path d="M64 29V18m-7 6h14" stroke="#b9edf0" stroke-width="3"/>
+ <path d="M43 85q21-16 42 0v18H43Z" fill="#243b43" stroke="#a6dce1"/>
+ <path d="M48 96q16-9 32 0" fill="none" stroke="#8ce0e5" stroke-width="4"/>
+ <path d="M30 77 22 65l11-8 9 12M98 77l9-12-11-8-9 12" fill="url(#glass)"/>
+ <circle cx="64" cy="91" r="5" fill="#d4fbff" stroke="none"/>
+</g>
+<!-- sulfur: volcanic vent, furnace and yellow fumes -->
+<g transform="translate(512 0)" stroke="#493a22" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="48" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M8 108 20 80 39 67 52 43 72 61 91 51 113 83 120 108Z" fill="#5a5040"/>
+ <path d="m19 91 24-26 15 8 15-16 23 25 14 26H19Z" fill="url(#sulfur)"/>
+ <path d="M27 108V86l37-24 37 24v22Z" fill="#5d4630"/>
+ <path d="M41 108V88l23-16 23 16v20Z" fill="#171719"/>
+ <path d="M45 108V91l19-14 19 14v17Z" fill="#f3b936"/>
+ <path d="M49 107V93l15-11 15 11v14Z" fill="#321f17"/>
+ <path d="M30 71q-9-13 2-23t0-19M91 65q-8-13 4-22t1-18" fill="none" stroke="#f1d66a" stroke-width="5" opacity=".9"/>
+ <path d="M61 45q-9-12 1-21t0-14" fill="none" stroke="#fff0a1" stroke-width="4"/>
+ <path d="m14 106 15-16 10 18-15 7Z M91 108l12-19 14 18-13 7Z" fill="#d2a52d"/>
+</g>
+<!-- crystal: open cavern with giant exposed geodes -->
+<g transform="translate(640 0)" stroke="#43354e" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="49" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M8 108 14 79 31 48 64 24 97 48 114 79 120 108Z" fill="url(#stone)"/>
+ <path d="m14 80 17-32 33-24 33 24 17 32-21 28H35Z" fill="#4e4a58"/>
+ <path d="M23 108V81l41-35 41 35v27Z" fill="#211b2b"/>
+ <path d="m31 108 11-45 16-25 12 37-8 41Z" fill="url(#crystal)"/>
+ <path d="m62 108 3-70 21 28 11 42Z" fill="#8654b2" stroke="#352346"/>
+ <path d="m42 63 16-25 12 37-10-7Z M65 38l21 28-11-5Z" fill="#efd4ff" stroke="none" opacity=".9"/>
+ <path d="M25 107 38 89 49 108Z M88 108l13-23 13 23Z" fill="#a9a2a0"/>
+ <path d="M18 83 32 60 39 86M105 84 93 60 86 86" fill="none" stroke="#d9c5e7" stroke-width="3"/>
+</g>
+<!-- gems: cut-stone quarry with emerald and ruby pillars -->
+<g transform="translate(768 0)" stroke="#35453f" stroke-width="3" stroke-linejoin="round">
+ <ellipse cx="64" cy="115" rx="49" ry="7" fill="#151a18" opacity=".34" stroke="none"/>
+ <path d="M9 108 18 78 35 57 64 44 93 57 111 78 119 108Z" fill="url(#stone)"/>
+ <path d="M20 108V83l44-26 44 26v25Z" fill="#655e55"/>
+ <path d="M29 108 37 77l15-21 13 37 11-29 15 44Z" fill="url(#emerald)"/>
+ <path d="m37 77 15-21 13 37-12-8Z M76 65l11-9 15 30-12-5Z" fill="#c5ffe8" stroke="none"/>
+ <path d="M45 108V91l19-17 19 17v17Z" fill="#161d1c"/>
+ <path d="M49 108V94l15-13 15 13v14Z" fill="#0d1313"/>
+ <path d="M17 86 31 70l8 21-13 17Z M91 100l12-24 14 21-10 12Z" fill="url(#gold)"/>
+ <path d="m48 50 10-15 8 15-9 13Z M74 53l10-13 8 17-10 12Z" fill="url(#crystal)"/>
+</g>
+<!-- Resource piles: same grounded style, distinct material silhouettes -->
+<g transform="translate(0 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><path d="m22 104 12-25 17 7 11-28 15 26 18-12 13 32Z" fill="url(#wood)" stroke="#49301d" stroke-width="3"/><path d="m34 79 17 7 11-28-4 31-20 8Z M77 84l18-12-3 25-17 7Z" fill="#e0b27c"/><path d="m28 106 72 0" stroke="#e7c18f" stroke-width="3"/></g>
+<g transform="translate(128 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><g fill="url(#ore)" stroke="#3d4546" stroke-width="3"><path d="m18 103 10-25 19-7 13 15-5 22Z"/><path d="m52 107 9-31 19-13 20 19-7 25Z"/><path d="m86 105 13-23 18 9 3 17Z"/></g><path d="m28 79 19-8 13 15-18-4Z M61 76l19-13 20 19-23-8Z" fill="#d9d8ce"/></g>
+<g transform="translate(256 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><g fill="url(#gold)" stroke="#80521a" stroke-width="3"><path d="m18 104 12-28 22-5 14 21-7 15Z"/><path d="m48 106 15-37 20 3 17 25-7 10Z"/><path d="m88 105 12-22 17 8 6 16Z"/></g><path d="m30 76 22-5 14 21-21-9Z M63 69l20 3 17 25-23-14Z" fill="#fff0a0"/></g>
+<g transform="translate(384 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><path d="M23 105 30 85l20-10 15 12 14-17 23 16 5 19Z" fill="url(#glass)" stroke="#355b69" stroke-width="3"/><path d="m30 85 20-10 15 12-16 1Z M79 70l23 16-24-4Z" fill="#efffff"/><path d="M45 100q18-12 38 0" fill="none" stroke="#d8ffff" stroke-width="4"/></g>
+<g transform="translate(512 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><path d="m20 105 12-25 18-5 12 15 14-26 19 19 13 22Z" fill="url(#sulfur)" stroke="#75531b" stroke-width="3"/><path d="m32 80 18-5 12 15-21-3Z M76 64l19 19-23-8Z" fill="#fff0a0"/><path d="M50 72q-8-10 1-17M84 70q-7-9 2-16" fill="none" stroke="#e6c95d" stroke-width="4"/></g>
+<g transform="translate(640 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><g fill="url(#crystal)" stroke="#51366d" stroke-width="3"><path d="M18 105 28 59 43 35 59 105Z"/><path d="M48 105 63 23 82 51 88 105Z"/><path d="M78 105 91 62 108 43 115 105Z"/></g><path d="m28 59 15-24 2 51Z M63 23l19 28-19 21Z M91 62l17-19-8 48Z" fill="#f2d8ff"/></g>
+<g transform="translate(768 128)"><ellipse cx="64" cy="111" rx="43" ry="7" fill="#161a18" opacity=".3"/><g fill="url(#emerald)" stroke="#155347" stroke-width="3"><path d="M18 105 29 61 45 35 58 105Z"/><path d="M48 105 64 23 82 50 88 105Z"/><path d="M78 105 92 63 109 43 115 105Z"/></g><path d="m29 61 16-26 1 54Z M64 23l18 27-18 22Z M92 63l17-20-8 48Z" fill="#c7ffea"/></g>
+</svg>

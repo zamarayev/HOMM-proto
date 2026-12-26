@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScenarioState, normalizeLoadedScenarioState } from '../src/core/scenario-loader.js';
 import { createHero, createResourcePool, createTileMap } from '../src/data/types.js';
+import { LARGE_STARTS } from '../src/scenarios/large/map.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
 import { runAiTurn } from '../src/core/ai-player.js';
 
@@ -30,6 +31,49 @@ test('large scenario starts two heroes and two towns per side on a 56x40 map', (
     assert.ok(hero.y >= 0 && hero.y < state.map.height);
     assert.ok(state.towns.some(town => town.owner === hero.owner && town.x === hero.x && town.y === hero.y),
       `${hero.name} must start at its assigned castle`);
+  }
+});
+
+test('Nastenka remains a female hero in both scenarios and when loading older saves', () => {
+  for (const scenarioId of ['classic', 'large']) {
+    const state = createScenarioState(scenarioId);
+    const nastenka = state.heroes.find(hero => hero.id === 'h2-demo-nastenka');
+    assert.ok(nastenka);
+    assert.equal(nastenka.gender, 'female');
+    assert.equal(nastenka.name, 'Настенька');
+  }
+
+  const saved = createScenarioState('large');
+  const nastenka = saved.heroes.find(hero => hero.id === 'h2-demo-nastenka');
+  assert.ok(nastenka);
+  nastenka.gender = 'male';
+  nastenka.name = 'Nastenka';
+  normalizeLoadedScenarioState(saved);
+  assert.equal(nastenka.gender, 'female');
+  assert.equal(nastenka.name, 'Настенька');
+});
+
+test('large map guarantees every resource mine and rare-resource pile near both players across seeds', () => {
+  const resourceTypes = ['wood', 'ore', 'gold', 'mercury', 'sulfur', 'crystal', 'gems'];
+  const rareTypes = ['mercury', 'sulfur', 'crystal', 'gems'];
+
+  for (let seed = 1; seed <= 24; seed++) {
+    const state = createScenarioState('large', seed);
+    for (const owner of [0, 1]) {
+      const starts = LARGE_STARTS.filter(start => start.owner === owner).map(start => start.hero);
+      const inHomeRegion = object => starts.some(start => Math.hypot(object.x - start.x, object.y - start.y) <= 16);
+      const nearbyMines = state.map.objects.filter(object => object.type === 'mine' && inHomeRegion(object));
+      const nearbyPiles = state.map.objects.filter(object => object.type === 'resource' && inHomeRegion(object));
+
+      for (const resource of resourceTypes) {
+        assert.ok(nearbyMines.some(mine => mine.resource === resource),
+          `seed ${seed}: player ${owner} has no nearby ${resource} mine`);
+      }
+      for (const resource of rareTypes) {
+        assert.ok(nearbyPiles.some(pile => pile.resource === resource),
+          `seed ${seed}: player ${owner} has no nearby ${resource} pickup`);
+      }
+    }
   }
 });
 

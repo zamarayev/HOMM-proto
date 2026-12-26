@@ -1,5 +1,5 @@
 // @ts-check
-import { RESOURCE_IDS, createHero, createResourcePool } from './data/types.js';
+import { RESOURCE_IDS, createHero, createResourcePool, createCreatureStack } from './data/types.js';
 import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
 import { createScenarioState, normalizeLoadedScenarioState } from './core/scenario-loader.js';

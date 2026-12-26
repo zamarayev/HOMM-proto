@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createScenarioState, normalizeLoadedScenarioState } from '../src/core/scenario-loader.js';
 import { createHero, createResourcePool, createTileMap } from '../src/data/types.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
+import { runAiTurn } from '../src/core/ai-player.js';
 
 test('scenario registry creates the original classic map without changing its dimensions', () => {
   const state = createScenarioState('classic');
@@ -27,7 +28,18 @@ test('large scenario starts two heroes and two towns per side on a 56x40 map', (
   for (const hero of state.heroes) {
     assert.ok(hero.x >= 0 && hero.x < state.map.width);
     assert.ok(hero.y >= 0 && hero.y < state.map.height);
+    assert.ok(state.towns.some(town => town.owner === hero.owner && town.x === hero.x && town.y === hero.y),
+      `${hero.name} must start at its assigned castle`);
   }
+});
+
+test('AI can process a kingdom with two castles and two stationed heroes', () => {
+  const state = createScenarioState('large');
+  for (const hero of state.heroes.filter(entry => entry.owner === 1)) hero.movementPoints = 0;
+  const summary = runAiTurn(state, 1);
+  assert.equal(summary.playerId, 1);
+  assert.equal(state.towns.filter(town => town.owner === 1).length, 2);
+  assert.equal(state.heroes.filter(hero => hero.owner === 1).length, 2);
 });
 
 test('large map generation is deterministic and mixes guarded and unguarded valuable points', () => {

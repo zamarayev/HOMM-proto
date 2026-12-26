@@ -6,10 +6,10 @@ import { RESOURCES } from '../../data/resources.js';
 export const LARGE_MAP_WIDTH = 56;
 export const LARGE_MAP_HEIGHT = 40;
 export const LARGE_STARTS = Object.freeze([
-  { town: { x: 4, y: 4 }, hero: { x: 5, y: 4 }, owner: 0 },
-  { town: { x: 4, y: 34 }, hero: { x: 5, y: 34 }, owner: 0 },
-  { town: { x: 51, y: 4 }, hero: { x: 50, y: 4 }, owner: 1 },
-  { town: { x: 51, y: 34 }, hero: { x: 50, y: 34 }, owner: 1 }
+  { town: { x: 4, y: 4 }, hero: { x: 4, y: 4 }, owner: 0 },
+  { town: { x: 4, y: 34 }, hero: { x: 4, y: 34 }, owner: 0 },
+  { town: { x: 51, y: 4 }, hero: { x: 51, y: 4 }, owner: 1 },
+  { town: { x: 51, y: 34 }, hero: { x: 51, y: 34 }, owner: 1 }
 ]);
 
 function rng(seed) {

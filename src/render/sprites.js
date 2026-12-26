@@ -12,9 +12,9 @@ const UNIT_ASSET_KEYS = {
 
 const MINE_ATLAS_FRAMES = Object.freeze({
   ore: { x: 0, y: 0 },
-  mercury: { x: 64, y: 0 },
-  sulfur: { x: 0, y: 64 },
-  crystal: { x: 64, y: 64 }
+  mercury: { x: 128, y: 0 },
+  sulfur: { x: 0, y: 128 },
+  crystal: { x: 128, y: 128 }
 });
 
 /** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
@@ -324,8 +324,8 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   }
   const atlasFrame = MINE_ATLAS_FRAMES[resource];
   if (atlasFrame && drawExtraAtlas(
-    c, '/assets/atlas/mines.webp',
-    atlasFrame.x, atlasFrame.y, 64, 64,
+    c, '/assets/atlas/mines.svg',
+    atlasFrame.x, atlasFrame.y, 128, 128,
     0, 0, 48 * scale
   )) {
     drawMineFlag(c, flagColor, swayPhase);

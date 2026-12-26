@@ -115,7 +115,12 @@ export function createLargeMap(seed = 29) {
   const placeFeature = (x, y, feature) => {
     if (x < 1 || y < 1 || x >= map.width - 1 || y >= map.height - 1) return;
     const idx = tileIndex(map, x, y);
-    if (map.roads[idx] || protectedAt(x, y) || featureAt(x, y)) return;
+    const terrain = map.terrain[idx];
+    const isSnowFeature = feature === MAP_FEATURE.SNOW_FOREST || feature === MAP_FEATURE.SNOW_MOUNTAIN;
+    // Природные препятствия размещаются только на суше и в подходящем биоме.
+    // Раньше здесь проверялись лишь дороги/старты, поэтому горы и леса попадали в море.
+    if (!TERRAIN[terrain]?.passable || map.roads[idx] || protectedAt(x, y) || featureAt(x, y)) return;
+    if ((terrain === 3) !== isSnowFeature) return;
     map.features[idx] = feature;
   };
   // Центральный горный хребет с двумя естественными проходами. Дороги сохраняют

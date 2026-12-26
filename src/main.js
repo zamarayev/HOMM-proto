@@ -56,8 +56,7 @@ function persistGameState() {
   if (!bridgeTestMode) save(state);
 }
 const loadedState = bridgeTestMode ? null : load();
-let state = ensureTownGarrisons(bridgeTestMode
-  ? createBridgeTestPlaceholderState()
+let state = ensureTownGarrisons(bridgeTestMode ? createBridgeTestPlaceholderState()
   : loadedState ? normalizeLoadedScenarioState(loadedState) : createScenarioState('classic'));
 initializeTownRecoveryState(state);
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);

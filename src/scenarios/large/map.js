@@ -149,6 +149,25 @@ export function createLargeMap(seed = 29) {
     }
   }
 
+  // Снежные массивы получают собственные типы препятствий, если в биоме есть свободные клетки.
+  const snowCells = [];
+  for (let y = 1; y < map.height - 1; y++) for (let x = 1; x < map.width - 1; x++) {
+    const idx = tileIndex(map, x, y);
+    if (map.terrain[idx] === 3 && !map.roads[idx] && !protectedAt(x, y) && !featureAt(x, y)) snowCells.push({ x, y });
+  }
+  const snowForest = snowCells.find(p => p.x < 25);
+  const snowMountain = snowCells.find(p => p.x > 30);
+  if (snowForest) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowForest.x + dx, snowForest.y + dy, MAP_FEATURE.SNOW_FOREST);
+    }
+  }
+  if (snowMountain) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowMountain.x + dx, snowMountain.y + dy, MAP_FEATURE.SNOW_MOUNTAIN);
+    }
+  }
+
   const occupied = new Set();
   const key = (p) => `${p.x},${p.y}`;
   for (const start of LARGE_STARTS) {

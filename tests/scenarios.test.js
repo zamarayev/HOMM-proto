@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScenarioState, normalizeLoadedScenarioState } from '../src/core/scenario-loader.js';
-import { createHero, createResourcePool, createTileMap } from '../src/data/types.js';
+import { createHero, createResourcePool, createTileMap, MAP_FEATURE, isPassable } from '../src/data/types.js';
+import { findPath } from '../src/core/pathfinding.js';
 import { LARGE_STARTS } from '../src/scenarios/large/map.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
 import { runAiTurn } from '../src/core/ai-player.js';
@@ -141,4 +142,19 @@ test('a neutral guard blocks pickup until the stack is defeated', () => {
   assert.equal(afterVictory[0].type, 'pickup');
   assert.equal(state.players[0].resources.gold, 500);
   assert.ok(!map.objects.some(object => object.id === resource.id));
+});
+
+test('large map generates all four blocking scenery types without sealing starting roads', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    const state = createScenarioState('large', seed);
+    const features = state.map.features;
+    assert.ok(Array.isArray(features) && features.length === state.map.width * state.map.height);
+    for (const type of [MAP_FEATURE.FOREST, MAP_FEATURE.SNOW_FOREST, MAP_FEATURE.MOUNTAIN, MAP_FEATURE.SNOW_MOUNTAIN]) {
+      assert.ok(features.includes(type), `seed ${seed}: missing scenery feature ${type}`);
+    }
+    for (const start of LARGE_STARTS) {
+      assert.equal(isPassable(state.map, start.hero.x, start.hero.y), true);
+      assert.ok(findPath(state.map, start.hero, { x: 28, y: 19 }), `seed ${seed}: start route blocked`);
+    }
+  }
 });

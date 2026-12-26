@@ -1,5 +1,5 @@
 // Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
-const CACHE = 'homm-proto-v46';
+const CACHE = 'homm-proto-v47';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png',
@@ -20,6 +20,11 @@ const ASSETS = [
   './assets/atlas/shorewalks.png',
   './assets/atlas/shorewalks.json',
   './src/main.js',
+  './src/core/scenario-loader.js',
+  './src/scenarios/index.js',
+  './src/scenarios/classic/scenario.js',
+  './src/scenarios/large/scenario.js',
+  './src/scenarios/large/map.js',
   './src/audio/sfx.js',
   './src/core/state-machine.js', './src/core/pathfinding.js', './src/core/adventure.js',
   './src/core/turn-system.js', './src/core/save.js', './src/core/town.js', './src/core/combat.js',

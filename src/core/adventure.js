@@ -86,6 +86,13 @@ export function visitTile(state, hero) {
   if (meeting) events.push({ type: 'hero_meeting', heroId: hero.id, otherHeroId: meeting.id, x: hero.x, y: hero.y });
   const player = state.players.find((p, i) => (p.id ?? i) === hero.owner) ?? state.players[0];
   const objs = state.map?.objects ?? [];
+  // A neutral stack on the same tile protects the underlying mine/resource.
+  // Do not grant or capture the object until the guard has been defeated.
+  const guardingMonster = objs.find(o => o.type === 'monster' && o.x === hero.x && o.y === hero.y);
+  if (guardingMonster) {
+    events.push({ type: 'encounter', monster: guardingMonster, x: hero.x, y: hero.y });
+    return events;
+  }
 
   for (let i = objs.length - 1; i >= 0; i--) {
     const o = objs[i];

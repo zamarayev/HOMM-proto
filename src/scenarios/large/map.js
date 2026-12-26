@@ -36,6 +36,10 @@ function reachableTiles(map, start) {
       if (!dx && !dy) continue;
       const nx = cur.x + dx, ny = cur.y + dy;
       if (!isPassable(map, nx, ny)) continue;
+      // BFS должен соблюдать то же правило углов, что и A*, иначе объекты
+      // могут размещаться в карманах, куда герой фактически не пройдёт.
+      if (dx !== 0 && dy !== 0
+        && (!isPassable(map, cur.x + dx, cur.y) || !isPassable(map, cur.x, cur.y + dy))) continue;
       const idx = tileIndex(map, nx, ny);
       if (seen[idx]) continue;
       seen[idx] = 1;
@@ -165,6 +169,17 @@ export function createLargeMap(seed = 29) {
   if (snowMountain) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowMountain.x + dx, snowMountain.y + dy, MAP_FEATURE.SNOW_MOUNTAIN);
+    }
+  }
+
+  // Оставляем гарантированный коридор вокруг дорожной сети. Для диагональных
+  // сегментов открываем оба ортогональных угла, чтобы A* не считал дорогу запертой.
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (!map.roads[tileIndex(map, x, y)]) continue;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
+      map.features[tileIndex(map, nx, ny)] = MAP_FEATURE.NONE;
     }
   }
 

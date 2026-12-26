@@ -105,10 +105,8 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       // Dense, overlapping conifer crowns clipped to the connected footprint.
       c.save();
       c.beginPath();
-      for (const index of group.cells) {
-        const x = index % map.width, y = Math.floor(index / map.width);
-        c.rect(x * T - camera.x, y * T - camera.y, T, T);
-      }
+      c.rect(group.minX * T - camera.x - T * .24, group.minY * T - camera.y - T * .24,
+        (group.maxX - group.minX + 1) * T + T * .48, (group.maxY - group.minY + 1) * T + T * .48);
       c.clip();
       for (const index of group.cells) {
         const x = index % map.width, y = Math.floor(index / map.width);

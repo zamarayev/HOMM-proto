@@ -179,7 +179,11 @@ export function createLargeMap(seed = 29) {
     for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-      map.features[tileIndex(map, nx, ny)] = MAP_FEATURE.NONE;
+      const corridorIndex = tileIndex(map, nx, ny);
+      map.features[corridorIndex] = MAP_FEATURE.NONE;
+      // Диагональная дорога должна иметь проходимые ортогональные клетки угла,
+      // в том числе если исходный биом там был водой или другим непроходимым terrain.
+      if (!TERRAIN[map.terrain[corridorIndex]]?.passable) map.terrain[corridorIndex] = 1;
     }
   }
 

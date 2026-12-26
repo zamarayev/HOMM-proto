@@ -155,8 +155,8 @@ export function createLargeMap(seed = 29) {
     const idx = tileIndex(map, x, y);
     if (map.terrain[idx] === 3 && !map.roads[idx] && !protectedAt(x, y) && !featureAt(x, y)) snowCells.push({ x, y });
   }
-  const snowForest = snowCells.find(p => p.x < 25);
-  const snowMountain = snowCells.find(p => p.x > 30);
+  const snowForest = snowCells[0];
+  const snowMountain = snowCells.find(p => snowForest && Math.hypot(p.x - snowForest.x, p.y - snowForest.y) >= 6);
   if (snowForest) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowForest.x + dx, snowForest.y + dy, MAP_FEATURE.SNOW_FOREST);

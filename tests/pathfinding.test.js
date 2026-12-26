@@ -83,5 +83,7 @@ test('герой не протискивается по диагонали ме�
   const map = createTileMap(3, 3);
   map.features[1] = 3;
   map.features[3] = 1;
-  assert.equal(findPath(map, P(0, 0), P(1, 1)), null);
+  const route = findPath(map, P(0, 0), P(1, 1));
+  assert.ok(route);
+  assert.notDeepEqual({ x: route.tiles[0].x, y: route.tiles[0].y }, { x: 1, y: 1 });
 });

@@ -8,10 +8,10 @@ import { ensureDemoCpB1Entities } from '../data/mapgen.js';
  * @param {string} scenarioId
  * @param {number} [seed]
  */
-export function createScenarioState(scenarioId = 'classic', seed = 7) {
+export function createScenarioState(scenarioId = 'classic', seed) {
   const scenario = getScenarioDefinition(scenarioId);
   if (!scenario) throw new Error(`Unknown scenario: ${scenarioId}`);
-  const state = scenario.createState(seed);
+  const state = seed === undefined ? scenario.createState() : scenario.createState(seed);
   state.scenarioId = scenario.id;
   state.scenarioVersion = scenario.version;
   return state;

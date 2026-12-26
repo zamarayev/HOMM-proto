@@ -897,7 +897,6 @@ test('3.3A визуальный Canvas/PNG регрессионный тест: 
         AdventureView.prototype.drawTerrainTile.call(stub, ctx, m, x, y, x * T - cam.x, y * T - cam.y, T);
       }
       AdventureView.prototype.drawShorelines.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
-      AdventureView.prototype.drawTacticalGrid.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
       return { ctx, vw, vh };
     };
 

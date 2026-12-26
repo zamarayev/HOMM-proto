@@ -1225,6 +1225,7 @@ $('reset').onclick = () => {
   activeEncounter = null;
   clearSave();
   state = ensureTownGarrisons(createScenarioState(scenarioSelect.value || 'classic'));
+  initializeTownRecoveryState(state);
   save(state);
   defeatEl.hidden = true;
   selectedTownId = state.towns[0]?.id ?? 't1';

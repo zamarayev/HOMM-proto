@@ -166,15 +166,21 @@ export function createLargeMap(seed = 29) {
     }, pos);
   });
 
+  // Each starting region gets a gold mine and both rare-resource mines assigned to its side.
+  // Across the two castles per side this guarantees all four rare resource types for each player.
   const premiumMines = [
     { resource: 'gold', anchor: 0, guard: { creatureId: 'archer', count: 7, tier: 1 } },
     { resource: 'gold', anchor: 1, guard: { creatureId: 'spearman', count: 10, tier: 1 } },
     { resource: 'gold', anchor: 2, guard: { creatureId: 'archer', count: 7, tier: 1 } },
     { resource: 'gold', anchor: 3, guard: { creatureId: 'spearman', count: 10, tier: 1 } },
     { resource: 'crystal', anchor: 0, guard: { creatureId: 'swordsman', count: 4, tier: 2 } },
-    { resource: 'sulfur', anchor: 3, guard: { creatureId: 'griffin', count: 3, tier: 2 } },
+    { resource: 'sulfur', anchor: 0, guard: { creatureId: 'griffin', count: 3, tier: 2 } },
     { resource: 'mercury', anchor: 1, guard: { creatureId: 'archer', count: 9, tier: 2 } },
-    { resource: 'gems', anchor: 2, guard: { creatureId: 'swordsman', count: 5, tier: 2 } }
+    { resource: 'gems', anchor: 1, guard: { creatureId: 'swordsman', count: 5, tier: 2 } },
+    { resource: 'crystal', anchor: 2, guard: { creatureId: 'swordsman', count: 4, tier: 2 } },
+    { resource: 'sulfur', anchor: 2, guard: { creatureId: 'griffin', count: 3, tier: 2 } },
+    { resource: 'mercury', anchor: 3, guard: { creatureId: 'archer', count: 9, tier: 2 } },
+    { resource: 'gems', anchor: 3, guard: { creatureId: 'swordsman', count: 5, tier: 2 } }
   ];
   premiumMines.forEach((spec, i) => {
     const anchor = LARGE_STARTS[spec.anchor].hero;
@@ -196,10 +202,14 @@ export function createLargeMap(seed = 29) {
     { resource: 'gold', amount: 500, anchor: 3 },
     { resource: 'gold', amount: 1500, anchor: 0, guard: { creatureId: 'archer', count: 8, tier: 2 } },
     { resource: 'gold', amount: 1500, anchor: 3, guard: { creatureId: 'swordsman', count: 5, tier: 2 } },
-    { resource: 'crystal', amount: 5, anchor: 1, guard: { creatureId: 'spearman', count: 14, tier: 2 } },
-    { resource: 'gems', amount: 5, anchor: 2, guard: { creatureId: 'griffin', count: 3, tier: 2 } },
+    { resource: 'crystal', amount: 5, anchor: 0, guard: { creatureId: 'spearman', count: 14, tier: 2 } },
     { resource: 'sulfur', amount: 4, anchor: 0, guard: { creatureId: 'archer', count: 7, tier: 2 } },
-    { resource: 'mercury', amount: 4, anchor: 3, guard: { creatureId: 'spearman', count: 12, tier: 2 } }
+    { resource: 'mercury', amount: 4, anchor: 1, guard: { creatureId: 'spearman', count: 12, tier: 2 } },
+    { resource: 'gems', amount: 5, anchor: 1, guard: { creatureId: 'griffin', count: 3, tier: 2 } },
+    { resource: 'crystal', amount: 5, anchor: 2, guard: { creatureId: 'spearman', count: 14, tier: 2 } },
+    { resource: 'sulfur', amount: 4, anchor: 2, guard: { creatureId: 'archer', count: 7, tier: 2 } },
+    { resource: 'mercury', amount: 4, anchor: 3, guard: { creatureId: 'spearman', count: 12, tier: 2 } },
+    { resource: 'gems', amount: 5, anchor: 3, guard: { creatureId: 'griffin', count: 3, tier: 2 } }
   ];
   pileSpecs.forEach((spec, i) => {
     const anchor = LARGE_STARTS[spec.anchor].hero;

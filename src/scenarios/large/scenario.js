@@ -6,7 +6,7 @@ import { createLargeMap, LARGE_STARTS } from './map.js';
 
 function makeHero(id, name, owner, pos, stacks) {
   const hero = createHero({
-    id, name, owner, gender: id === 'large-player-hero-2' ? 'female' : 'male',
+    id, name, owner, gender: id === 'h2-demo-nastenka' ? 'female' : 'male',
     x: pos.x, y: pos.y, attack: 4, defense: 4, power: 2, knowledge: 2
   });
   for (let i = 0; i < stacks.length; i++) {

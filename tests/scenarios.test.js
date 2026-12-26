@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScenarioState, normalizeLoadedScenarioState } from '../src/core/scenario-loader.js';
 import { createHero, createResourcePool, createTileMap, MAP_FEATURE, isPassable } from '../src/data/types.js';
+import { TERRAIN } from '../src/data/terrain.js';
 import { findPath } from '../src/core/pathfinding.js';
 import { LARGE_STARTS } from '../src/scenarios/large/map.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
@@ -177,6 +178,22 @@ test('AI heroes can route around blocking scenery to every strategic resource on
     for (const hero of ai) {
       assert.equal(isPassable(state.map, hero.x, hero.y), true,
         `seed ${seed}: AI hero ${hero.id} ended on an impassable tile`);
+    }
+  }
+});
+
+test('large-map scenery never overlaps water and snowy features stay in snow biomes', () => {
+  for (let seed = 1; seed <= 48; seed++) {
+    const state = createScenarioState('large', seed);
+    for (let index = 0; index < state.map.features.length; index++) {
+      const feature = state.map.features[index];
+      if (!feature) continue;
+      const terrainId = state.map.terrain[index];
+      assert.equal(TERRAIN[terrainId]?.passable, true,
+        `seed ${seed}: scenery ${feature} overlaps impassable terrain at tile ${index}`);
+      const snowyFeature = feature === MAP_FEATURE.SNOW_FOREST || feature === MAP_FEATURE.SNOW_MOUNTAIN;
+      assert.equal(terrainId === 3, snowyFeature,
+        `seed ${seed}: scenery ${feature} does not match terrain ${terrainId} at tile ${index}`);
     }
   }
 });

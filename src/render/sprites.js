@@ -11,10 +11,22 @@ const UNIT_ASSET_KEYS = {
 };
 
 const MINE_ATLAS_FRAMES = Object.freeze({
-  ore: { x: 0, y: 0 },
-  mercury: { x: 128, y: 0 },
-  sulfur: { x: 0, y: 128 },
-  crystal: { x: 128, y: 128 }
+  wood: { x: 0, y: 0 },
+  ore: { x: 128, y: 0 },
+  gold: { x: 256, y: 0 },
+  mercury: { x: 384, y: 0 },
+  sulfur: { x: 512, y: 0 },
+  crystal: { x: 640, y: 0 },
+  gems: { x: 768, y: 0 }
+});
+const RESOURCE_ATLAS_FRAMES = Object.freeze({
+  wood: { x: 0, y: 128 },
+  ore: { x: 128, y: 128 },
+  gold: { x: 256, y: 128 },
+  mercury: { x: 384, y: 128 },
+  sulfur: { x: 512, y: 128 },
+  crystal: { x: 640, y: 128 },
+  gems: { x: 768, y: 128 }
 });
 
 /** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
@@ -81,6 +93,8 @@ export function roundRectPath(c, x, y, w, h, r) {
  */
 export function drawResourceSprite(c, resource, cx, cy, T, opts = {}) {
   const scale = opts.context === 'ui' ? DEFAULT_SCALE_CONFIG.resourceMap : getScale('resourceMap');
+  const resourceFrame = RESOURCE_ATLAS_FRAMES[resource];
+  if (resourceFrame && drawExtraAtlas(c, '/assets/atlas/mines.svg', resourceFrame.x, resourceFrame.y, 128, 128, cx, cy, T * scale)) return;
   if (drawAsset(c, 'res.' + resource, cx, cy, T * scale)) return;
   const s = (T / 48) * (scale / DEFAULT_SCALE_CONFIG.resourceMap);
   c.save();
@@ -317,17 +331,17 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   c.fillStyle = 'rgba(14, 10, 8, 0.24)';
   c.beginPath(); c.ellipse(0, 17.2 * ratio, 17 * ratio, 5.2 * ratio, 0, 0, Math.PI * 2); c.fill();
 
-  if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * scale)) {
-    drawMineFlag(c, flagColor, swayPhase);
-    c.restore();
-    return;
-  }
   const atlasFrame = MINE_ATLAS_FRAMES[resource];
   if (atlasFrame && drawExtraAtlas(
     c, '/assets/atlas/mines.svg',
     atlasFrame.x, atlasFrame.y, 128, 128,
     0, 0, 48 * scale
   )) {
+    drawMineFlag(c, flagColor, swayPhase);
+    c.restore();
+    return;
+  }
+  if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * scale)) {
     drawMineFlag(c, flagColor, swayPhase);
     c.restore();
     return;

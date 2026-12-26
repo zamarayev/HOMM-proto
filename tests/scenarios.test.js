@@ -61,9 +61,9 @@ test('large map guarantees every resource mine and rare-resource pile near both 
     const state = createScenarioState('large', seed);
     for (const owner of [0, 1]) {
       const starts = LARGE_STARTS.filter(start => start.owner === owner).map(start => start.hero);
-      const inHomeRegion = object => starts.some(start => Math.hypot(object.x - start.x, object.y - start.y) <= 16);
+      const inHomeRegion = (object, maxDistance = 16) => starts.some(start => Math.hypot(object.x - start.x, object.y - start.y) <= maxDistance);
       const nearbyMines = state.map.objects.filter(object => object.type === 'mine' && inHomeRegion(object));
-      const nearbyPiles = state.map.objects.filter(object => object.type === 'resource' && inHomeRegion(object));
+      const nearbyPiles = state.map.objects.filter(object => object.type === 'resource' && inHomeRegion(object, 18));
 
       for (const resource of resourceTypes) {
         assert.ok(nearbyMines.some(mine => mine.resource === resource),

@@ -21,7 +21,7 @@ const MINE_ATLAS_FRAMES = Object.freeze({
 const extraAtlasCache = new Map();
 
 /**
- * Отрисовка дополнительного кадра из загруженного PNG-атласа с уведомлением о загрузке.
+ * Отрисовка дополнительного кадра из загруженного атласа с уведомлением о загрузке.
  * @param {CanvasRenderingContext2D} c
  * @param {string} src
  * @param {number} fx @param {number} fy @param {number} fw @param {number} fh

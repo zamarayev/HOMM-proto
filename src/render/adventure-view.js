@@ -3511,98 +3511,195 @@ export class AdventureView {
    * Процедурные природные препятствия поверх базового биома.
    * Силуэты перекрывают соседние клетки, поэтому массивы не выглядят набором квадратных значков.
    */
+  /**
+   * Рисует природные массивы с вариативными силуэтами и объёмными гранями.
+   * Каждый тайл использует стабильный hash, поэтому картинка не мерцает между кадрами.
+   */
   drawMapFeatures(c, m, x0, y0, x1, y1, T, cam) {
     if (!Array.isArray(m.features)) return;
     const left = Math.max(0, x0 - 1), top = Math.max(0, y0 - 1);
     const right = Math.min(m.width - 1, x1 + 1), bottom = Math.min(m.height - 1, y1 + 1);
+
+    const drawTree = (cx, baseY, size, variant, snowy) => {
+      const half = size * (0.34 + variant * 0.025);
+      const top = baseY - size * (0.92 + (variant % 3) * 0.035);
+      c.save();
+      c.fillStyle = 'rgba(12, 24, 13, 0.28)';
+      c.beginPath();
+      c.ellipse(cx + size * 0.08, baseY - size * 0.02, half * 1.12, size * 0.12, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Ствол с небольшим расширением у основания.
+      c.fillStyle = snowy ? '#665c4d' : '#68472c';
+      c.beginPath();
+      c.moveTo(cx - size * 0.055, baseY - size * 0.2);
+      c.lineTo(cx - size * 0.035, baseY + size * 0.08);
+      c.lineTo(cx + size * 0.07, baseY + size * 0.08);
+      c.lineTo(cx + size * 0.025, baseY - size * 0.22);
+      c.closePath();
+      c.fill();
+
+      // Неровный общий силуэт кроны: ветви округлые, а не геометрический треугольник.
+      c.fillStyle = snowy ? '#354f59' : '#254b2b';
+      c.beginPath();
+      c.moveTo(cx, top);
+      c.bezierCurveTo(cx - half * 0.12, top + size * 0.16, cx - half * 0.72, baseY - size * 0.62, cx - half * 0.54, baseY - size * 0.49);
+      c.bezierCurveTo(cx - half * 1.02, baseY - size * 0.37, cx - half * 0.72, baseY - size * 0.22, cx - half * 0.48, baseY - size * 0.2);
+      c.bezierCurveTo(cx - half * 0.7, baseY - size * 0.04, cx - half * 0.25, baseY + size * 0.015, cx, baseY - size * 0.035);
+      c.bezierCurveTo(cx + half * 0.34, baseY + size * 0.02, cx + half * 0.75, baseY - size * 0.08, cx + half * 0.48, baseY - size * 0.24);
+      c.bezierCurveTo(cx + half * 0.91, baseY - size * 0.36, cx + half * 0.68, baseY - size * 0.5, cx + half * 0.48, baseY - size * 0.53);
+      c.bezierCurveTo(cx + half * 0.56, baseY - size * 0.66, cx + half * 0.16, top + size * 0.18, cx, top);
+      c.closePath();
+      c.fill();
+
+      // Освещённая левая кромка и отдельные ярусы хвои.
+      c.fillStyle = snowy ? '#66838a' : (variant % 2 ? '#47713a' : '#4e7c3d');
+      c.beginPath();
+      c.moveTo(cx, top + size * 0.08);
+      c.bezierCurveTo(cx - half * 0.28, top + size * 0.27, cx - half * 0.55, baseY - size * 0.52, cx - half * 0.3, baseY - size * 0.44);
+      c.bezierCurveTo(cx - half * 0.58, baseY - size * 0.28, cx - half * 0.2, baseY - size * 0.18, cx + half * 0.02, baseY - size * 0.2);
+      c.bezierCurveTo(cx - half * 0.22, baseY - size * 0.05, cx - half * 0.12, baseY - size * 0.015, cx, baseY - size * 0.035);
+      c.closePath();
+      c.fill();
+
+      c.strokeStyle = snowy ? 'rgba(231, 243, 246, 0.72)' : 'rgba(151, 190, 105, 0.55)';
+      c.lineWidth = Math.max(0.7, T * 0.012);
+      c.beginPath();
+      c.moveTo(cx - half * 0.42, baseY - size * 0.43);
+      c.quadraticCurveTo(cx - half * 0.1, baseY - size * 0.5, cx + half * 0.1, baseY - size * 0.59);
+      c.moveTo(cx - half * 0.32, baseY - size * 0.25);
+      c.quadraticCurveTo(cx - half * 0.02, baseY - size * 0.31, cx + half * 0.28, baseY - size * 0.38);
+      c.stroke();
+
+      if (snowy) {
+        c.fillStyle = 'rgba(239, 247, 250, 0.92)';
+        c.beginPath();
+        c.moveTo(cx, top + size * 0.04);
+        c.quadraticCurveTo(cx - half * 0.16, top + size * 0.25, cx - half * 0.34, top + size * 0.34);
+        c.quadraticCurveTo(cx - half * 0.04, top + size * 0.31, cx + half * 0.15, top + size * 0.25);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(cx - half * 0.48, baseY - size * 0.48);
+        c.quadraticCurveTo(cx - half * 0.18, baseY - size * 0.54, cx + half * 0.12, baseY - size * 0.55);
+        c.stroke();
+      }
+      c.restore();
+    };
+
+    const drawMountain = (cx, baseY, width, height, variant, snowy) => {
+      const leftX = cx - width * 0.5;
+      const rightX = cx + width * 0.5;
+      const peakX = cx + width * ((variant % 3) - 1) * 0.09;
+      const peakY = baseY - height;
+      c.save();
+      c.fillStyle = 'rgba(25, 29, 28, 0.3)';
+      c.beginPath();
+      c.ellipse(cx + width * 0.08, baseY - height * 0.025, width * 0.62, height * 0.16, 0, 0, Math.PI * 2);
+      c.fill();
+
+      const rock = snowy ? '#657b83' : '#625f58';
+      const rockLight = snowy ? '#91a8ad' : '#918779';
+      const rockDark = snowy ? '#354b53' : '#3f4140';
+      c.fillStyle = rock;
+      c.beginPath();
+      c.moveTo(leftX, baseY);
+      c.lineTo(cx - width * 0.36, baseY - height * 0.48);
+      c.lineTo(cx - width * 0.12, baseY - height * 0.76);
+      c.lineTo(peakX, peakY);
+      c.lineTo(cx + width * 0.2, baseY - height * 0.68);
+      c.lineTo(rightX, baseY - height * 0.12);
+      c.quadraticCurveTo(cx + width * 0.24, baseY + height * 0.08, leftX, baseY);
+      c.closePath();
+      c.fill();
+
+      // Освещённая грань, теневая сторона и скальные уступы.
+      c.fillStyle = rockLight;
+      c.beginPath();
+      c.moveTo(peakX, peakY);
+      c.lineTo(cx - width * 0.12, baseY - height * 0.76);
+      c.lineTo(cx - width * 0.36, baseY - height * 0.48);
+      c.lineTo(cx - width * 0.06, baseY - height * 0.34);
+      c.lineTo(cx + width * 0.04, baseY - height * 0.52);
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = rockDark;
+      c.beginPath();
+      c.moveTo(peakX, peakY);
+      c.lineTo(cx + width * 0.2, baseY - height * 0.68);
+      c.lineTo(rightX, baseY - height * 0.12);
+      c.lineTo(cx + width * 0.08, baseY - height * 0.24);
+      c.closePath();
+      c.fill();
+
+      c.strokeStyle = snowy ? 'rgba(225, 239, 243, 0.48)' : 'rgba(190, 176, 151, 0.5)';
+      c.lineWidth = Math.max(0.8, T * 0.014);
+      c.beginPath();
+      c.moveTo(cx - width * 0.28, baseY - height * 0.42);
+      c.lineTo(cx - width * 0.08, baseY - height * 0.3);
+      c.lineTo(cx + width * 0.02, baseY - height * 0.16);
+      c.moveTo(cx + width * 0.22, baseY - height * 0.44);
+      c.lineTo(cx + width * 0.13, baseY - height * 0.25);
+      c.stroke();
+
+      if (snowy) {
+        c.fillStyle = '#eef5f6';
+        c.beginPath();
+        c.moveTo(peakX, peakY);
+        c.lineTo(cx - width * 0.12, baseY - height * 0.76);
+        c.lineTo(cx - width * 0.23, baseY - height * 0.55);
+        c.lineTo(cx - width * 0.06, baseY - height * 0.6);
+        c.lineTo(cx + width * 0.08, baseY - height * 0.58);
+        c.lineTo(cx + width * 0.2, baseY - height * 0.68);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    };
+
     for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
       const feature = m.features[y * m.width + x] || 0;
       if (!feature) continue;
       const px = x * T - cam.x, py = y * T - cam.y;
       const hash = tileHash(x + 71, y + 113);
-      const jitter = ((hash & 7) - 3.5) * T * 0.012;
+      const variant = hash >>> 3;
       const snowy = feature === 2 || feature === 4;
       c.save();
+
       if (feature === 1 || feature === 2) {
-        // Подлесок/тень объединяет соседние клетки в цельный массив.
-        c.fillStyle = snowy ? 'rgba(95, 126, 145, 0.34)' : 'rgba(20, 43, 19, 0.42)';
+        // Подлесок и мох связывают кроны в массив; силуэты деревьев различаются по размеру.
+        c.fillStyle = snowy ? 'rgba(100, 132, 146, 0.28)' : 'rgba(21, 51, 25, 0.34)';
         c.beginPath();
-        c.ellipse(px + T * 0.5, py + T * 0.78, T * 0.53, T * 0.22, 0, 0, Math.PI * 2);
+        c.ellipse(px + T * 0.5, py + T * 0.82, T * 0.46, T * 0.14, 0, 0, Math.PI * 2);
         c.fill();
-        const trees = [
-          [0.28, 0.56, 0.43], [0.57, 0.43, 0.52], [0.76, 0.62, 0.38]
+
+        const layouts = [
+          [[0.3, 0.76, 0.48], [0.68, 0.68, 0.62], [0.48, 0.45, 0.72]],
+          [[0.25, 0.69, 0.58], [0.62, 0.77, 0.46], [0.76, 0.52, 0.54]],
+          [[0.36, 0.78, 0.44], [0.72, 0.72, 0.52], [0.52, 0.48, 0.66]],
+          [[0.25, 0.77, 0.42], [0.55, 0.7, 0.58], [0.78, 0.76, 0.44]]
         ];
-        for (let i = 0; i < trees.length; i++) {
-          const [tx, ty, scale] = trees[i];
-          const cx = px + T * tx + jitter * (i + 1) * 0.3;
-          const cy = py + T * ty;
-          const size = T * scale;
-          c.fillStyle = snowy ? '#526f7b' : '#3b5d2d';
-          c.beginPath();
-          c.moveTo(cx, cy - size * 0.9);
-          c.lineTo(cx - size * 0.48, cy + size * 0.42);
-          c.lineTo(cx + size * 0.48, cy + size * 0.42);
-          c.closePath(); c.fill();
-          c.fillStyle = snowy ? '#dceaf0' : '#527b38';
-          c.beginPath();
-          c.moveTo(cx, cy - size * 0.9);
-          c.lineTo(cx - size * 0.29, cy - size * 0.02);
-          c.lineTo(cx + size * 0.12, cy - size * 0.12);
-          c.closePath(); c.fill();
-          c.fillStyle = '#60472d';
-          c.fillRect(cx - T * 0.035, cy + size * 0.28, T * 0.07, size * 0.22);
-          if (snowy) {
-            c.fillStyle = 'rgba(247, 251, 255, 0.88)';
-            c.beginPath();
-            c.moveTo(cx, cy - size * 0.9);
-            c.lineTo(cx - size * 0.12, cy - size * 0.55);
-            c.lineTo(cx + size * 0.08, cy - size * 0.58);
-            c.closePath(); c.fill();
-          }
+        const layout = layouts[variant % layouts.length];
+        for (let i = 0; i < layout.length; i++) {
+          const [tx, ty, size] = layout[i];
+          const local = (variant + i * 7) % 5;
+          drawTree(px + T * tx, py + T * ty, T * size, local, snowy);
         }
       } else if (feature === 3 || feature === 4) {
-        // Предгорная подложка и перекрывающиеся пики формируют непрерывный хребет.
-        c.fillStyle = snowy ? 'rgba(112, 139, 151, 0.42)' : 'rgba(47, 47, 43, 0.48)';
+        // Каменистые предгорья и разновысотные пики вместо одинаковых конусов.
+        c.fillStyle = snowy ? 'rgba(122, 151, 160, 0.34)' : 'rgba(55, 51, 44, 0.34)';
         c.beginPath();
-        c.ellipse(px + T * 0.5, py + T * 0.79, T * 0.62, T * 0.24, 0, 0, Math.PI * 2);
+        c.ellipse(px + T * 0.5, py + T * 0.84, T * 0.47, T * 0.13, 0, 0, Math.PI * 2);
         c.fill();
-        const peaks = [
-          [0.28, 0.78, 0.74], [0.57, 0.72, 0.96], [0.82, 0.8, 0.62]
-        ];
-        for (let i = 0; i < peaks.length; i++) {
-          const [cxr, base, height] = peaks[i];
-          const cx = px + T * cxr + jitter * (i + 1) * 0.2;
-          const by = py + T * base;
-          const peak = py + T * (base - height * 0.78);
-          const half = T * (0.22 + (i === 1 ? 0.04 : 0));
-          c.fillStyle = i === 1 ? '#555b5c' : '#686b65';
-          c.beginPath();
-          c.moveTo(cx - half, by);
-          c.lineTo(cx - half * 0.12, peak);
-          c.lineTo(cx + half, by);
-          c.closePath(); c.fill();
-          c.fillStyle = '#3e4546';
-          c.beginPath();
-          c.moveTo(cx - half * 0.12, peak);
-          c.lineTo(cx + half, by);
-          c.lineTo(cx + half * 0.18, by - T * 0.025);
-          c.closePath(); c.fill();
-          if (snowy) {
-            c.fillStyle = '#edf5f8';
-            c.beginPath();
-            c.moveTo(cx - half * 0.12, peak);
-            c.lineTo(cx - half * 0.42, peak + T * 0.24);
-            c.lineTo(cx - half * 0.08, peak + T * 0.18);
-            c.lineTo(cx + half * 0.1, peak + T * 0.27);
-            c.closePath(); c.fill();
-          } else {
-            c.fillStyle = 'rgba(151, 139, 116, 0.7)';
-            c.beginPath();
-            c.moveTo(cx - half * 0.12, peak + T * 0.28);
-            c.lineTo(cx - half * 0.02, peak + T * 0.48);
-            c.lineTo(cx + half * 0.1, peak + T * 0.32);
-            c.closePath(); c.fill();
-          }
+
+        const mainWidth = T * (0.68 + (variant % 3) * 0.045);
+        const mainHeight = T * (0.66 + ((variant >>> 2) % 4) * 0.055);
+        drawMountain(px + T * 0.52, py + T * 0.86, mainWidth, mainHeight, variant, snowy);
+        if ((variant & 1) === 0) {
+          drawMountain(px + T * 0.22, py + T * 0.88, T * 0.34, T * 0.43, variant + 3, snowy);
+        } else {
+          drawMountain(px + T * 0.79, py + T * 0.88, T * 0.31, T * 0.38, variant + 5, snowy);
         }
       }
       c.restore();

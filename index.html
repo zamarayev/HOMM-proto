@@ -123,10 +123,14 @@ body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(saf
 .hero-sec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .modal-actions{display:flex;flex-direction:column;gap:8px}
 #msg{flex:0 0 36px;height:36px;min-height:36px;max-height:36px;padding:7px 10px;background:#2a2420;border-top:2px solid #3a322b;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#bar{flex:0 0 auto;display:grid;grid-template-columns:max-content max-content minmax(0,1fr);grid-auto-flow:row;gap:6px;padding:8px 10px;background:#2a2420}
+#bar{flex:0 0 auto;display:grid;grid-template-columns:minmax(112px,max-content) minmax(84px,max-content) minmax(0,1fr);grid-template-rows:auto auto;gap:6px;padding:8px 10px;background:#2a2420}
 #bar button{min-width:0}
-#bar button#end{width:100%;min-width:0}
-#bar button#sound,#bar button#reset{width:max-content;max-width:100%}
+#btn-hero{grid-column:1;grid-row:1}
+#btn-town{grid-column:2;grid-row:1}
+#bar button#end{grid-column:3;grid-row:1;width:100%;min-width:0}
+#bar button#sound{grid-column:1;grid-row:2;width:112px;max-width:100%;white-space:nowrap;padding:0 6px}
+#bar button#reset{grid-column:2;grid-row:2;width:100%;max-width:110px;white-space:nowrap;padding:0 6px}
+#bar button#settings{grid-column:3;grid-row:2;justify-self:end;width:48px;padding:0;font-size:22px}
 button{min-height:48px;padding:0 12px;border:2px solid #3a322b;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px;cursor:pointer;touch-action:manipulation}
 button.primary,button#end{background:#8f2d2d;border-color:#c8a45a}
 button.ctx-btn{min-width:72px}
@@ -137,6 +141,12 @@ button.town-exit{background:#3a322b;border-color:#c8a45a;white-space:nowrap}
 button:disabled{opacity:0.45;cursor:not-allowed}
 button:active:not(:disabled){border-color:#c8a45a}
 button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
+.settings-card{width:100%;max-width:440px;background:#2a2420;border:2px solid #c8a45a;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.settings-card h2{margin:0;color:#e6c981;font-size:20px}
+.settings-card label{font-size:14px;color:#cbbba0}
+.settings-card select{width:100%;min-height:48px;padding:0 10px;border:2px solid #5a4b3c;border-radius:6px;background:#14110f;color:#e8dcc0;font-size:15px}
+.settings-note{margin:0;color:#a89984;font-size:13px;line-height:1.45}
+.settings-actions{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width:460px){.enc-versus,.result-cols,.hero-sec-row{grid-template-columns:1fr}}
 </style>
 </head>
@@ -147,9 +157,24 @@ button:focus-visible{outline:2px solid #e07a3a;outline-offset:2px}
 <section id="combat-screen" hidden aria-label="Тактический бой"></section>
 <div id="encounter-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Встреча с отрядом"></div>
 <div id="hero-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Меню героя"></div>
+<div id="settings-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="settings-card">
+    <h2 id="settings-title">Настройки</h2>
+    <label for="scenario-select">Сценарий для следующей новой игры</label>
+    <select id="scenario-select">
+      <option value="classic">Классическая карта · 28×20</option>
+      <option value="large">Большая карта · 56×40</option>
+    </select>
+    <p class="settings-note">Выбор сценария не меняет текущую партию. Он применяется только после нажатия «Заново».</p>
+    <div class="settings-actions">
+      <button id="settings-close" type="button">Закрыть</button>
+      <button id="settings-done" class="primary" type="button">Готово</button>
+    </div>
+  </div>
+</div>
 <div id="defeat-screen" class="modal-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="defeat-title" aria-describedby="defeat-description"><div class="defeat-card"><div class="defeat-emblem" aria-hidden="true">×</div><h1 id="defeat-title">Поражение</h1><p id="defeat-description">Ты потерял все города и не смог захватить новый в течение семи дней. Твоя фракция больше не может продолжать борьбу.</p><div class="defeat-meta"><span id="defeat-player">Игрок</span> · <span id="defeat-day">День</span></div><button id="defeat-new-game" class="primary" type="button">Начать новую игру</button></div></div>
 <div id="msg" aria-live="polite"></div>
-<div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button></div>
+<div id="bar"><button id="btn-hero" class="ctx-btn ctx-active" type="button">Герой</button><button id="btn-town" class="ctx-btn" type="button">Замок</button><button id="end" type="button">Конец хода</button><button id="sound" type="button" aria-pressed="true">Звук: Вкл</button><button id="reset" type="button">Заново</button><button id="settings" type="button" aria-label="Настройки" title="Настройки">⚙</button></div>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

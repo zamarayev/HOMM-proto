@@ -1,8 +1,8 @@
 // @ts-check
-import { RESOURCE_IDS, createHero, createTown, createResourcePool, createCreatureStack } from './data/types.js';
+import { RESOURCE_IDS, createHero, createResourcePool } from './data/types.js';
 import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
-import { createDemoMap, createDemoHero2, createDemoAiHero, createDemoTown2, ensureDemoCpB1Entities, HERO_START, TOWN_POS } from './data/mapgen.js';
+import { createScenarioState, normalizeLoadedScenarioState } from './core/scenario-loader.js';
 import { calendar, endTurn } from './core/turn-system.js';
 import { initializeTownRecoveryState } from './core/town-recovery.js';
 import { runAiTurnAnimated } from './core/ai-player.js';
@@ -37,36 +37,6 @@ import { onAssetReady } from './render/assets.js';
 import { drawHeroPortrait, drawUnitSprite } from './render/sprites.js';
 import { sfx } from './audio/sfx.js';
 
-function newGame() {
-  const hero = createHero({ id: 'h1', name: 'Орин', gender: 'male', x: HERO_START.x, y: HERO_START.y, attack: 5, defense: 4 });
-  hero.army[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
-  const playerHero2 = createDemoHero2();
-  const rivalHero = createDemoAiHero();
-  const rivalTown = createDemoTown2();
-  rivalTown.owner = 1;
-  return {
-    version: SAVE_VERSION, day: 1, currentPlayer: 0,
-    players: [
-      { id: 0, name: 'Игрок', isAI: false, resources: createResourcePool({ gold: 10000, wood: 20, ore: 20 }) },
-      { id: 1, name: 'ИИ', isAI: true, resources: createResourcePool({ gold: 10000 }) }
-    ],
-    heroes: [hero, playerHero2, rivalHero],
-    towns: [
-      createTown({
-        id: 't1',
-        name: 'Старый Брод',
-        faction: 'castle',
-        x: TOWN_POS.x,
-        y: TOWN_POS.y,
-        buildings: { village_hall: true, dwelling_spearman: true },
-        dwellings: { spearman: 14 }
-      }),
-      rivalTown
-    ],
-    map: createDemoMap()
-  };
-}
-
 const bridgeTestMode = typeof location === 'object' && new URLSearchParams(location.search).get('bridgeTest') === '1';
 function createBridgeTestPlaceholderState() {
   return {
@@ -85,7 +55,10 @@ function createBridgeTestPlaceholderState() {
 function persistGameState() {
   if (!bridgeTestMode) save(state);
 }
-let state = ensureTownGarrisons(bridgeTestMode ? createBridgeTestPlaceholderState() : ensureDemoCpB1Entities(load() ?? newGame()));
+const loadedState = bridgeTestMode ? null : load();
+let state = ensureTownGarrisons(bridgeTestMode
+  ? createBridgeTestPlaceholderState()
+  : loadedState ? normalizeLoadedScenarioState(loadedState) : createScenarioState('classic'));
 initializeTownRecoveryState(state);
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -95,6 +68,8 @@ const combatEl = $('combat-screen');
 const encounterEl = $('encounter-modal');
 const heroModalEl = $('hero-modal');
 const defeatEl = $('defeat-screen');
+const settingsModalEl = $('settings-modal');
+const scenarioSelect = /** @type {HTMLSelectElement} */ ($('scenario-select'));
 const btnHero = /** @type {HTMLButtonElement} */ ($('btn-hero'));
 const btnTown = /** @type {HTMLButtonElement} */ ($('btn-town'));
 const barEl = $('bar');
@@ -392,17 +367,37 @@ const combatView = new CombatView(combatEl, {
         return;
       }
     }
+    let guardedRewardMessage = '';
     if (activeEncounter) {
+      const encounter = activeEncounter;
       const currentHero = hero();
-      if (currentHero) applyBattleResult(state, currentHero, activeEncounter.monster, outcome, outcome.survivors, HERO_START);
+      if (currentHero) {
+        applyBattleResult(state, currentHero, encounter.monster, outcome, outcome.survivors, encounter.prevPos);
+        if (outcome.winner === 'attacker') {
+          const rewardEvents = visitTile(state, currentHero);
+          const rewards = [];
+          for (const ev of rewardEvents) {
+            if (ev.type === 'pickup') {
+              sfx.play('pickup');
+              view.addPopup(currentHero.x, currentHero.y, `+${ev.amount} ${RESOURCES[ev.resource].short}`, '#fde047');
+              rewards.push(`+${ev.amount} ${RESOURCES[ev.resource].name.toLowerCase()}`);
+            } else if (ev.type === 'capture_mine') {
+              sfx.play('capture');
+              view.addPopup(currentHero.x, currentHero.y, `Шахта +${ev.dailyIncome}/д`, '#86efac');
+              rewards.push(`захвачена ${RESOURCES[ev.resource].mineName.toLowerCase()} (+${ev.dailyIncome}/д)`);
+            }
+          }
+          if (rewards.length) guardedRewardMessage = ` Победа! ${rewards.join(' · ')}.`;
+        }
+      }
       activeEncounter = null;
     }
     save(state);
     machine.transition(MODES.ADVENTURE_MAP);
     if (outcome.winner === 'attacker') {
-      say(outcome.isQuick ? 'Быстрый бой завершён победой!' : 'Победа в бою! Отряд повержен.');
+      say((outcome.isQuick ? 'Быстрый бой завершён победой!' : 'Победа в бою! Отряд повержен.') + guardedRewardMessage);
     } else {
-      say('Поражение. Герой вернулся на старт без армии.');
+      say('Поражение. Герой вернулся на предыдущую клетку без армии.');
     }
   }
 });
@@ -1196,16 +1191,41 @@ const syncSoundLabel = () => {
 };
 syncSoundLabel();
 soundBtn.onclick = () => { sfx.toggle(); syncSoundLabel(); };
+
+const settingsBtn = /** @type {HTMLButtonElement} */ ($('settings'));
+const closeSettings = () => { settingsModalEl.hidden = true; };
+const savedScenarioChoice = (() => {
+  try { return localStorage.getItem('homm-proto-new-game-scenario'); } catch { return null; }
+})();
+scenarioSelect.value = ['classic', 'large'].includes(savedScenarioChoice ?? '')
+  ? savedScenarioChoice
+  : (state.scenarioId ?? 'classic');
+settingsBtn.onclick = () => {
+  if (moving || !encounterEl.hidden || !heroModalEl.hidden) return;
+  sfx.play('click');
+  settingsModalEl.hidden = false;
+};
+$('settings-close').onclick = closeSettings;
+$('settings-done').onclick = closeSettings;
+scenarioSelect.onchange = () => {
+  try { localStorage.setItem('homm-proto-new-game-scenario', scenarioSelect.value); } catch {}
+};
+settingsModalEl.addEventListener('click', event => {
+  if (event.target === settingsModalEl) closeSettings();
+});
+
 $('reset').onclick = () => {
   if (bridgeTestMode) return;
   if (moving) return;
   resetNavTap();
   sfx.play('click');
+  settingsModalEl.hidden = true;
   encounterEl.hidden = true;
   heroView.close();
   activeEncounter = null;
   clearSave();
-  state = newGame();
+  state = ensureTownGarrisons(createScenarioState(scenarioSelect.value || 'classic'));
+  save(state);
   defeatEl.hidden = true;
   selectedTownId = state.towns[0]?.id ?? 't1';
   selectContext('hero', state.heroes[0]?.id ?? 'h1', true);
@@ -1213,7 +1233,7 @@ $('reset').onclick = () => {
   setPending(null); hud();
   const newHero = hero();
   if (newHero) view.centerOn(newHero.x, newHero.y);
-  say('Новая игра.');
+  say(`Новая игра: ${scenarioSelect.options[scenarioSelect.selectedIndex]?.text ?? 'Классическая карта'}.`);
 };
 $('defeat-new-game').onclick = () => $('reset').click();
 addEventListener('resize', () => {

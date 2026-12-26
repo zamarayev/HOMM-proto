@@ -81,5 +81,7 @@ export const createTown = o => ({
  * @property {number} version @property {number} day  Абсолютный день, начиная с 1
  * @property {{id: number, name: string, isAI: boolean, resources: ResourcePool}[]} players
  * @property {number} currentPlayer
+ * @property {string} [scenarioId] Stable scenario identifier; absent on legacy saves.
+ * @property {number} [scenarioVersion] Scenario definition version; saved map state remains authoritative.
  * @property {Hero[]} heroes @property {Town[]} towns @property {TileMap} map
  */

@@ -3668,38 +3668,95 @@ export class AdventureView {
       c.save();
 
       if (feature === 1 || feature === 2) {
-        // Подлесок и мох связывают кроны в массив; силуэты деревьев различаются по размеру.
-        c.fillStyle = snowy ? 'rgba(100, 132, 146, 0.28)' : 'rgba(21, 51, 25, 0.34)';
+        // Сплошной лесной массив: общий подлесок и перекрывающиеся кроны,
+        // а не отдельные деревья, расставленные по клетке.
+        const tone = variant % 3;
+        const deep = snowy ? '#344f5a' : ['#183b22', '#1d4325', '#24482a'][tone];
+        const mid = snowy ? '#597985' : ['#315b30', '#386333', '#416b35'][tone];
+        const light = snowy ? '#91aeb4' : ['#5c8240', '#668b45', '#72934a'][tone];
+        c.fillStyle = snowy ? 'rgba(80, 116, 130, .48)' : 'rgba(22, 48, 23, .52)';
         c.beginPath();
-        c.ellipse(px + T * 0.5, py + T * 0.82, T * 0.46, T * 0.14, 0, 0, Math.PI * 2);
+        c.ellipse(px + T * .5, py + T * .78, T * .52, T * .22, 0, 0, Math.PI * 2);
         c.fill();
-
-        const layouts = [
-          [[0.3, 0.78, 0.48], [0.68, 0.76, 0.54], [0.48, 0.59, 0.58]],
-          [[0.25, 0.75, 0.5], [0.62, 0.78, 0.44], [0.76, 0.66, 0.52]],
-          [[0.36, 0.79, 0.44], [0.72, 0.76, 0.48], [0.52, 0.61, 0.56]],
-          [[0.25, 0.78, 0.42], [0.55, 0.75, 0.5], [0.78, 0.78, 0.42]]
-        ];
-        const layout = layouts[variant % layouts.length];
-        for (let i = 0; i < layout.length; i++) {
-          const [tx, ty, size] = layout[i];
-          const local = (variant + i * 7) % 5;
-          drawTree(px + T * tx, py + T * ty, T * size, local, snowy);
+        // Неровный единый внешний контур кроны.
+        c.fillStyle = deep;
+        c.beginPath();
+        c.moveTo(px - T * .04, py + T * .82);
+        c.bezierCurveTo(px + T * .02, py + T * .58, px + T * .10, py + T * .48, px + T * .22, py + T * .48);
+        c.bezierCurveTo(px + T * .24, py + T * .24, px + T * .43, py + T * .17, px + T * .53, py + T * .36);
+        c.bezierCurveTo(px + T * .68, py + T * .19, px + T * .88, py + T * .34, px + T * .84, py + T * .53);
+        c.bezierCurveTo(px + T * 1.02, py + T * .57, px + T * 1.01, py + T * .78, px + T * .94, py + T * .86);
+        c.closePath(); c.fill();
+        // Несколько крупных слившихся ярусов создают глубину чащи.
+        c.fillStyle = mid;
+        c.beginPath();
+        c.moveTo(px + T * .04, py + T * .77);
+        c.bezierCurveTo(px + T * .07, py + T * .57, px + T * .20, py + T * .43, px + T * .34, py + T * .48);
+        c.bezierCurveTo(px + T * .42, py + T * .25, px + T * .61, py + T * .28, px + T * .65, py + T * .48);
+        c.bezierCurveTo(px + T * .79, py + T * .36, px + T * .93, py + T * .52, px + T * .91, py + T * .76);
+        c.quadraticCurveTo(px + T * .5, py + T * .96, px + T * .04, py + T * .77);
+        c.fill();
+        c.fillStyle = light;
+        c.globalAlpha = .72;
+        c.beginPath();
+        c.moveTo(px + T * .16, py + T * .61);
+        c.bezierCurveTo(px + T * .20, py + T * .43, px + T * .31, py + T * .37, px + T * .41, py + T * .48);
+        c.bezierCurveTo(px + T * .50, py + T * .32, px + T * .62, py + T * .38, px + T * .68, py + T * .55);
+        c.bezierCurveTo(px + T * .48, py + T * .48, px + T * .33, py + T * .70, px + T * .16, py + T * .61);
+        c.fill();
+        c.globalAlpha = 1;
+        if (snowy) {
+          c.fillStyle = 'rgba(235, 246, 249, .9)';
+          c.beginPath();
+          c.moveTo(px + T * .22, py + T * .49);
+          c.quadraticCurveTo(px + T * .35, py + T * .27, px + T * .49, py + T * .43);
+          c.quadraticCurveTo(px + T * .62, py + T * .31, px + T * .75, py + T * .52);
+          c.quadraticCurveTo(px + T * .52, py + T * .47, px + T * .39, py + T * .58);
+          c.closePath(); c.fill();
         }
       } else if (feature === 3 || feature === 4) {
-        // Каменистые предгорья и разновысотные пики вместо одинаковых конусов.
-        c.fillStyle = snowy ? 'rgba(122, 151, 160, 0.34)' : 'rgba(55, 51, 44, 0.34)';
+        // Сплошной горный хребет с общей подошвой и соединёнными склонами.
+        const base = py + T * .91;
+        const peak = py + T * (.22 + (variant % 4) * .035);
+        const ridge = [
+          [px - T * .08, base], [px + T * .08, py + T * .60],
+          [px + T * .23, py + T * .39], [px + T * .35, py + T * .51],
+          [px + T * .53, peak], [px + T * .68, py + T * .48],
+          [px + T * .79, py + T * .36], [px + T * .96, py + T * .63],
+          [px + T * 1.08, base]
+        ];
+        c.fillStyle = snowy ? '#425e69' : '#494943';
+        c.beginPath(); c.moveTo(ridge[0][0], ridge[0][1]);
+        for (let i = 1; i < ridge.length; i++) c.lineTo(ridge[i][0], ridge[i][1]);
+        c.closePath(); c.fill();
+        // Освещённая сторона и широкие плиты скального массива.
+        c.fillStyle = snowy ? '#91a9ae' : '#81796a';
         c.beginPath();
-        c.ellipse(px + T * 0.5, py + T * 0.84, T * 0.47, T * 0.13, 0, 0, Math.PI * 2);
-        c.fill();
-
-        const mainWidth = T * (0.68 + (variant % 3) * 0.045);
-        const mainHeight = T * (0.66 + ((variant >>> 2) % 4) * 0.055);
-        drawMountain(px + T * 0.52, py + T * 0.86, mainWidth, mainHeight, variant, snowy);
-        if ((variant & 1) === 0) {
-          drawMountain(px + T * 0.22, py + T * 0.88, T * 0.34, T * 0.43, variant + 3, snowy);
-        } else {
-          drawMountain(px + T * 0.79, py + T * 0.88, T * 0.31, T * 0.38, variant + 5, snowy);
+        c.moveTo(px - T * .08, base); c.lineTo(px + T * .23, py + T * .39);
+        c.lineTo(px + T * .35, py + T * .51); c.lineTo(px + T * .53, peak);
+        c.lineTo(px + T * .48, py + T * .74); c.lineTo(px + T * .30, py + T * .69);
+        c.closePath(); c.fill();
+        c.fillStyle = snowy ? '#647f88' : '#625e55';
+        c.beginPath();
+        c.moveTo(px + T * .35, py + T * .51); c.lineTo(px + T * .53, peak);
+        c.lineTo(px + T * .68, py + T * .48); c.lineTo(px + T * .79, py + T * .36);
+        c.lineTo(px + T * .96, py + T * .63); c.lineTo(px + T * .82, py + T * .78);
+        c.lineTo(px + T * .60, py + T * .69); c.closePath(); c.fill();
+        c.strokeStyle = snowy ? 'rgba(220, 238, 242, .42)' : 'rgba(205, 191, 166, .38)';
+        c.lineWidth = Math.max(1, T * .018);
+        c.beginPath();
+        c.moveTo(px + T * .08, py + T * .69); c.lineTo(px + T * .23, py + T * .55);
+        c.lineTo(px + T * .34, py + T * .67);
+        c.moveTo(px + T * .57, py + T * .62); c.lineTo(px + T * .68, py + T * .57);
+        c.lineTo(px + T * .78, py + T * .68); c.stroke();
+        if (snowy) {
+          c.fillStyle = '#edf5f6';
+          c.beginPath();
+          c.moveTo(px + T * .53, peak); c.lineTo(px + T * .43, py + T * .43);
+          c.lineTo(px + T * .50, py + T * .47); c.lineTo(px + T * .57, py + T * .40);
+          c.lineTo(px + T * .68, py + T * .48); c.lineTo(px + T * .79, py + T * .36);
+          c.lineTo(px + T * .86, py + T * .50); c.lineTo(px + T * .70, py + T * .48);
+          c.closePath(); c.fill();
         }
       }
       c.restore();

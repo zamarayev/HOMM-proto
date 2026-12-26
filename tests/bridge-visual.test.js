@@ -351,12 +351,11 @@ test('3.3C5.1-4. Визуальная иерархия bridge vs road vs shorewa
   assert.ok(Math.hypot(roadRgb[0] - swRgb[0], roadRgb[1] - swRgb[1], roadRgb[2] - swRgb[2]) >= 40, 'shorewalk deck must differ clearly from dirt road');
   assert.ok(contrastRatio(swRgb, swBaseRgb) > contrastRatio(swRgb, swSeamRgb), 'shorewalk dark rails/frame must outrank plank seams');
 
-  // Порядок слоёв в AdventureView сохраняется: shorelines -> grid -> roads
+  // Порядок слоёв в AdventureView сохраняется: shorelines -> roads
   const src = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   const shorePos = src.indexOf('this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);');
-  const gridPos = src.indexOf('this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);');
   const roadPos = src.indexOf('this.drawRoads(c, m, x0, y0, x1, y1, T, cam');
-  assert.ok(shorePos >= 0 && gridPos > shorePos && roadPos > gridPos, 'layer order must stay shorelines -> grid -> roads');
+  assert.ok(shorePos >= 0 && roadPos > shorePos, 'layer order must stay shorelines -> roads');
 });
 
 test('3.3C5.1-5. Масштабирование T = 24, 48, 72, 108: балки читаются с T=24, швы не доминируют', () => {

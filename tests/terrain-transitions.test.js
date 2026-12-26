@@ -11,7 +11,6 @@ import {
   cornerDepth,
   getTerrainVariant,
   getTransitionBlendConfig,
-  getTacticalGridEdgeStyle,
   cellNeighborhoodSig,
   computeCellTransitions,
   isWaterTile,
@@ -330,57 +329,10 @@ test('in-place мутация m.terrain точечно инвалидирует 
   assert.equal(afterFar, firstFar);
 });
 
-test('адаптивный стиль тактической сетки по биому, однопроходная отрисовка и отсутствие двойных рёбер', () => {
-  const snowStyle = getTacticalGridEdgeStyle(3, 3);
-  const sandStyle = getTacticalGridEdgeStyle(2, 2);
-  const darkStyle = getTacticalGridEdgeStyle(4, 4);
-  const grassStyle = getTacticalGridEdgeStyle(0, 0);
-  assert.notEqual(snowStyle, grassStyle);
-  assert.notEqual(sandStyle, grassStyle);
-  assert.notEqual(darkStyle, grassStyle);
-  // На тёмных биомах сетка использует светлый полупрозрачный тон (RGB >= 200), на снегу/песке — приглушённый
-  assert.ok(darkStyle.includes('218'));
-  assert.ok(snowStyle.includes('104'));
-
-  // Регрессия однопроходности и уникальности рёбер на смешанной карте 3x3 с водой в (2,2)
-  const seenEdges = new Set();
-  const renderedEdges = [];
-  let curStyle = '';
-  let lastMove = null;
-  let strokeCalls = 0;
-  const ctxMock = {
-    set strokeStyle(v) { curStyle = v; },
-    get strokeStyle() { return curStyle; },
-    lineWidth: 0,
-    save() {},
-    restore() {},
-    beginPath() {},
-    moveTo(x, y) { lastMove = [x, y]; },
-    lineTo(x, y) {
-      const key = `${lastMove[0]},${lastMove[1]}->${x},${y}`;
-      assert.equal(seenEdges.has(key), false, `duplicate edge rendered: ${key}`);
-      seenEdges.add(key);
-      renderedEdges.push({ key, style: curStyle });
-    },
-    stroke() { strokeCalls++; }
-  };
-  // 3x3:
-  // row0: grass(0), snow(3), snow(3)
-  // row1: swamp(4), dirt(1), sand(2)
-  // row2: swamp(4), water(6), sand(2)
-  const m = {
-    width: 3,
-    height: 3,
-    terrain: new Uint8Array([
-      0, 3, 3,
-      4, 1, 2,
-      4, 6, 2
-    ])
-  };
-  AdventureView.prototype.drawTacticalGrid.call(null, ctxMock, m, 0, 0, 2, 2, 48, { x: 0, y: 0 });
-  // Всего в 3x3 (12 внутренних рёбер), из них 3 касаются воды (1,2) -> ровно 9 сухих внутренних рёбер
-  assert.equal(renderedEdges.length, 9);
-  assert.ok(strokeCalls >= 1 && strokeCalls <= 5);
+test('игровая сетка не рисуется поверх ландшафта', () => {
+  const viewSrc = fs.readFileSync(new URL('../src/render/adventure-view.js', import.meta.url), 'utf8');
+  assert.equal(viewSrc.includes('drawTacticalGrid'), false);
+  assert.equal(viewSrc.includes('getTacticalGridEdgeStyle'), false);
 });
 
 test('порядок слоёв рендера, детерминированность (нет Math.random) и неизменность логики (SAVE_VERSION=4)', () => {
@@ -388,10 +340,9 @@ test('порядок слоёв рендера, детерминированно
   const spritesSrc = fs.readFileSync(new URL('../src/render/sprites.js', import.meta.url), 'utf8');
   const idxTile = viewSrc.indexOf('this.drawTerrainTile(');
   const idxShore = viewSrc.indexOf('this.drawShorelines(');
-  const idxGrid = viewSrc.indexOf('this.drawTacticalGrid(');
   const idxRoad = viewSrc.indexOf('this.drawRoads(');
   const idxPath = viewSrc.indexOf('this.drawPath(');
-  assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
+  assert.ok(idxTile > 0 && idxShore > idxTile && idxRoad > idxShore && idxPath > idxRoad);
   assert.equal(viewSrc.includes('Math.random('), false);
   assert.equal(spritesSrc.includes('Math.random('), false);
   assert.equal(SAVE_VERSION, 4);
@@ -946,7 +897,6 @@ test('3.3A визуальный Canvas/PNG регрессионный тест: 
         AdventureView.prototype.drawTerrainTile.call(stub, ctx, m, x, y, x * T - cam.x, y * T - cam.y, T);
       }
       AdventureView.prototype.drawShorelines.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
-      AdventureView.prototype.drawTacticalGrid.call(stub, ctx, m, x0, y0, x1, y1, T, cam);
       return { ctx, vw, vh };
     };
 

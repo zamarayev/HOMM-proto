@@ -1,5 +1,5 @@
 // @ts-check
-import { createTileMap, tileIndex, isPassable } from '../../data/types.js';
+import { createTileMap, tileIndex, isPassable, MAP_FEATURE } from '../../data/types.js';
 import { TERRAIN } from '../../data/terrain.js';
 import { RESOURCES } from '../../data/resources.js';
 
@@ -36,6 +36,10 @@ function reachableTiles(map, start) {
       if (!dx && !dy) continue;
       const nx = cur.x + dx, ny = cur.y + dy;
       if (!isPassable(map, nx, ny)) continue;
+      // BFS должен соблюдать то же правило углов, что и A*, иначе объекты
+      // могут размещаться в карманах, куда герой фактически не пройдёт.
+      if (dx !== 0 && dy !== 0
+        && (!isPassable(map, cur.x + dx, cur.y) || !isPassable(map, cur.x, cur.y + dy))) continue;
       const idx = tileIndex(map, nx, ny);
       if (seen[idx]) continue;
       seen[idx] = 1;
@@ -101,6 +105,86 @@ export function createLargeMap(seed = 29) {
       }
     }
     map.terrain[tileIndex(map, start.town.x, start.town.y)] = 0;
+  }
+
+  // Природные массивы формируют обходы и узкие проходы. Дороги и стартовые площадки
+  // остаются свободными, поэтому генерация не запирает стартовые зоны.
+  const protectedStarts = LARGE_STARTS.map(s => s.hero);
+  const protectedAt = (x, y) => protectedStarts.some(p => Math.hypot(p.x - x, p.y - y) < 4);
+  const featureAt = (x, y) => map.features[tileIndex(map, x, y)] || 0;
+  const placeFeature = (x, y, feature) => {
+    if (x < 1 || y < 1 || x >= map.width - 1 || y >= map.height - 1) return;
+    const idx = tileIndex(map, x, y);
+    if (map.roads[idx] || protectedAt(x, y) || featureAt(x, y)) return;
+    map.features[idx] = feature;
+  };
+  // Центральный горный хребет с двумя естественными проходами. Дороги сохраняют
+  // открытые коридоры и не дают хребту полностью разделить карту.
+  for (let y = 6; y <= 33; y++) {
+    if ((y >= 15 && y <= 17) || (y >= 25 && y <= 27)) continue;
+    const bend = Math.round(Math.sin(y * 0.31) * 1.4);
+    for (const dx of [-1, 0, 1]) {
+      const x = 28 + bend + dx;
+      const snow = map.terrain[tileIndex(map, x, y)] === 3;
+      placeFeature(x, y, snow ? MAP_FEATURE.SNOW_MOUNTAIN : MAP_FEATURE.MOUNTAIN);
+    }
+  }
+  // Несколько крупных лесных и горных массивов с мягкими, нерегулярными краями.
+  const sceneryBlobs = [
+    { x: 13, y: 10, rx: 5, ry: 4, kind: 'forest' },
+    { x: 14, y: 29, rx: 5, ry: 4, kind: 'forest' },
+    { x: 41, y: 10, rx: 5, ry: 4, kind: 'forest' },
+    { x: 42, y: 29, rx: 5, ry: 4, kind: 'forest' },
+    { x: 8, y: 20, rx: 3, ry: 5, kind: 'mountain' },
+    { x: 48, y: 20, rx: 3, ry: 5, kind: 'mountain' }
+  ];
+  for (const blob of sceneryBlobs) {
+    for (let y = Math.floor(blob.y - blob.ry); y <= blob.y + blob.ry; y++) {
+      for (let x = Math.floor(blob.x - blob.rx); x <= blob.x + blob.rx; x++) {
+        const dx = (x - blob.x) / blob.rx, dy = (y - blob.y) / blob.ry;
+        const noise = ((x * 17 + y * 31 + x * y * 7) & 7) / 35;
+        if (dx * dx + dy * dy > 0.78 + noise) continue;
+        const snowy = map.terrain[tileIndex(map, x, y)] === 3;
+        const feature = blob.kind === 'forest'
+          ? (snowy ? MAP_FEATURE.SNOW_FOREST : MAP_FEATURE.FOREST)
+          : (snowy ? MAP_FEATURE.SNOW_MOUNTAIN : MAP_FEATURE.MOUNTAIN);
+        placeFeature(x, y, feature);
+      }
+    }
+  }
+
+  // Снежные массивы получают собственные типы препятствий, если в биоме есть свободные клетки.
+  const snowCells = [];
+  for (let y = 1; y < map.height - 1; y++) for (let x = 1; x < map.width - 1; x++) {
+    const idx = tileIndex(map, x, y);
+    if (map.terrain[idx] === 3 && !map.roads[idx] && !protectedAt(x, y) && !featureAt(x, y)) snowCells.push({ x, y });
+  }
+  const snowForest = snowCells[0];
+  const snowMountain = snowCells.find(p => snowForest && Math.hypot(p.x - snowForest.x, p.y - snowForest.y) >= 6);
+  if (snowForest) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowForest.x + dx, snowForest.y + dy, MAP_FEATURE.SNOW_FOREST);
+    }
+  }
+  if (snowMountain) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 2) placeFeature(snowMountain.x + dx, snowMountain.y + dy, MAP_FEATURE.SNOW_MOUNTAIN);
+    }
+  }
+
+  // Оставляем гарантированный коридор вокруг дорожной сети. Для диагональных
+  // сегментов открываем оба ортогональных угла, чтобы A* не считал дорогу запертой.
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (!map.roads[tileIndex(map, x, y)]) continue;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
+      const corridorIndex = tileIndex(map, nx, ny);
+      map.features[corridorIndex] = MAP_FEATURE.NONE;
+      // Диагональная дорога должна иметь проходимые ортогональные клетки угла,
+      // в том числе если исходный биом там был водой или другим непроходимым terrain.
+      if (!TERRAIN[map.terrain[corridorIndex]]?.passable) map.terrain[corridorIndex] = 1;
+    }
   }
 
   const occupied = new Set();

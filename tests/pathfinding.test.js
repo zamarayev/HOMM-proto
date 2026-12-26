@@ -80,10 +80,10 @@ test('лес и горы непроходимы, старые карты без 
 });
 
 test('герой не протискивается по диагонали между двумя непроходимыми клетками', () => {
-  const map = createTileMap(3, 3);
-  map.features[1] = 3;
-  map.features[3] = 1;
-  const route = findPath(map, P(0, 0), P(1, 1));
-  assert.ok(route);
-  assert.notDeepEqual({ x: route.tiles[0].x, y: route.tiles[0].y }, { x: 1, y: 1 });
+  const map = createTileMap(4, 4);
+  map.features[1 * map.width + 2] = 3;
+  map.features[2 * map.width + 1] = 1;
+  const route = findPath(map, P(1, 1), P(2, 2));
+  assert.ok(route, 'a longer route around the corner remains available');
+  assert.notDeepEqual({ x: route.tiles[0].x, y: route.tiles[0].y }, { x: 2, y: 2 });
 });

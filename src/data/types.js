@@ -3,6 +3,8 @@
 import { TERRAIN } from './terrain.js';
 
 /** @typedef {'wood'|'ore'|'mercury'|'sulfur'|'crystal'|'gems'|'gold'} ResourceId */
+/** Map feature ids: 0 none, 1 forest, 2 snowy forest, 3 mountain, 4 snowy mountain. */
+export const MAP_FEATURE = Object.freeze({ NONE: 0, FOREST: 1, SNOW_FOREST: 2, MOUNTAIN: 3, SNOW_MOUNTAIN: 4 });
 /** @typedef {Record<ResourceId, number>} ResourcePool */
 /** @typedef {{creatureId: string, count: number, topHp: number}} CreatureStack */
 /**
@@ -19,6 +21,7 @@ import { TERRAIN } from './terrain.js';
  * @property {number} width @property {number} height
  * @property {number[]} terrain  Индексы TERRAIN, построчно
  * @property {boolean[]} roads
+ * @property {number[]} [features]  Optional blocking scenery layer; absent in legacy saves.
  * @property {{type: string, x: number, y: number, [k: string]: any}[]} objects  Ресурсы, шахты, нейтралы, города
  */
 /**
@@ -63,13 +66,14 @@ export const createHero = o => ({
 export const createTileMap = (width, height, fill = 0) => ({
   width, height,
   terrain: Array(width * height).fill(fill),
+  features: Array(width * height).fill(0),
   roads: Array(width * height).fill(false),
   objects: []
 });
 export const tileIndex = (/** @type {TileMap} */ m, /** @type {number} */ x, /** @type {number} */ y) => y * m.width + x;
 export const inBounds = (/** @type {TileMap} */ m, /** @type {number} */ x, /** @type {number} */ y) => x >= 0 && y >= 0 && x < m.width && y < m.height;
 export const isPassable = (/** @type {TileMap} */ m, /** @type {number} */ x, /** @type {number} */ y) =>
-  inBounds(m, x, y) && TERRAIN[m.terrain[tileIndex(m, x, y)]].passable;
+  inBounds(m, x, y) && TERRAIN[m.terrain[tileIndex(m, x, y)]].passable && !(m.features?.[tileIndex(m, x, y)] > 0);
 
 /** @param {Partial<Town> & {id: string, name: string}} o @returns {Town} */
 export const createTown = o => ({

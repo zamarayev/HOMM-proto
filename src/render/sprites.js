@@ -10,11 +10,18 @@ const UNIT_ASSET_KEYS = {
   griffin: 'unit.griffin'
 };
 
+const MINE_ATLAS_FRAMES = Object.freeze({
+  ore: { x: 0, y: 0 },
+  mercury: { x: 64, y: 0 },
+  sulfur: { x: 0, y: 64 },
+  crystal: { x: 64, y: 64 }
+});
+
 /** @type {Map<string, { img: HTMLImageElement, ok: boolean }>} */
 const extraAtlasCache = new Map();
 
 /**
- * Отрисовка дополнительного кадра из загруженного PNG-атласа с уведомлением о загрузке.
+ * Отрисовка дополнительного кадра из загруженного атласа с уведомлением о загрузке.
  * @param {CanvasRenderingContext2D} c
  * @param {string} src
  * @param {number} fx @param {number} fy @param {number} fw @param {number} fh
@@ -311,6 +318,16 @@ export function drawMineSprite(c, resource, px, py, T, flagColor, swayPhase = 0)
   c.beginPath(); c.ellipse(0, 17.2 * ratio, 17 * ratio, 5.2 * ratio, 0, 0, Math.PI * 2); c.fill();
 
   if (drawAsset(c, 'mine.' + resource, 0, 0, 48 * scale)) {
+    drawMineFlag(c, flagColor, swayPhase);
+    c.restore();
+    return;
+  }
+  const atlasFrame = MINE_ATLAS_FRAMES[resource];
+  if (atlasFrame && drawExtraAtlas(
+    c, '/assets/atlas/mines.webp',
+    atlasFrame.x, atlasFrame.y, 64, 64,
+    0, 0, 48 * scale
+  )) {
     drawMineFlag(c, flagColor, swayPhase);
     c.restore();
     return;

@@ -1138,22 +1138,6 @@ export function getTransitionBlendConfig(baseTid, topTid) {
 }
 
 /**
- * Адаптивный цвет линии тактической сетки по паре соседних биомов суши
- * для снижения контраста на снегу/песке и сохранения читаемости на болоте и земле.
- * @param {number} tidA @param {number} tidB
- * @returns {string}
- */
-export function getTacticalGridEdgeStyle(tidA, tidB) {
-  if (tidA === 3 && tidB === 3) return 'rgba(104, 134, 162, 0.068)';
-  if (tidA === 3 || tidB === 3) return 'rgba(84, 108, 130, 0.045)';
-  if (tidA === 2 || tidB === 2) return 'rgba(116, 86, 42, 0.055)';
-  if ((tidA === 4 || tidA === 1) && (tidB === 4 || tidB === 1)) {
-    return 'rgba(218, 224, 198, 0.085)';
-  }
-  return 'rgba(18, 22, 14, 0.075)';
-}
-
-/**
  * Компактная 27-битная сигнатура локальной окрестности 3×3 клетки (O(1))
  * для обнаружения изменений внутри массива m.terrain без полного сканирования карты.
  * @param {any} m @param {number} x @param {number} y
@@ -3523,6 +3507,108 @@ export class AdventureView {
    * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
    * @param {any} [tileCtx]
    */
+  /**
+   * Процедурные природные препятствия поверх базового биома.
+   * Силуэты перекрывают соседние клетки, поэтому массивы не выглядят набором квадратных значков.
+   */
+  drawMapFeatures(c, m, x0, y0, x1, y1, T, cam) {
+    if (!Array.isArray(m.features)) return;
+    const left = Math.max(0, x0 - 1), top = Math.max(0, y0 - 1);
+    const right = Math.min(m.width - 1, x1 + 1), bottom = Math.min(m.height - 1, y1 + 1);
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+      const feature = m.features[y * m.width + x] || 0;
+      if (!feature) continue;
+      const px = x * T - cam.x, py = y * T - cam.y;
+      const hash = tileHash(x + 71, y + 113);
+      const jitter = ((hash & 7) - 3.5) * T * 0.012;
+      const snowy = feature === 2 || feature === 4;
+      c.save();
+      if (feature === 1 || feature === 2) {
+        // Подлесок/тень объединяет соседние клетки в цельный массив.
+        c.fillStyle = snowy ? 'rgba(95, 126, 145, 0.34)' : 'rgba(20, 43, 19, 0.42)';
+        c.beginPath();
+        c.ellipse(px + T * 0.5, py + T * 0.78, T * 0.53, T * 0.22, 0, 0, Math.PI * 2);
+        c.fill();
+        const trees = [
+          [0.28, 0.56, 0.43], [0.57, 0.43, 0.52], [0.76, 0.62, 0.38]
+        ];
+        for (let i = 0; i < trees.length; i++) {
+          const [tx, ty, scale] = trees[i];
+          const cx = px + T * tx + jitter * (i + 1) * 0.3;
+          const cy = py + T * ty;
+          const size = T * scale;
+          c.fillStyle = snowy ? '#526f7b' : '#3b5d2d';
+          c.beginPath();
+          c.moveTo(cx, cy - size * 0.9);
+          c.lineTo(cx - size * 0.48, cy + size * 0.42);
+          c.lineTo(cx + size * 0.48, cy + size * 0.42);
+          c.closePath(); c.fill();
+          c.fillStyle = snowy ? '#dceaf0' : '#527b38';
+          c.beginPath();
+          c.moveTo(cx, cy - size * 0.9);
+          c.lineTo(cx - size * 0.29, cy - size * 0.02);
+          c.lineTo(cx + size * 0.12, cy - size * 0.12);
+          c.closePath(); c.fill();
+          c.fillStyle = '#60472d';
+          c.fillRect(cx - T * 0.035, cy + size * 0.28, T * 0.07, size * 0.22);
+          if (snowy) {
+            c.fillStyle = 'rgba(247, 251, 255, 0.88)';
+            c.beginPath();
+            c.moveTo(cx, cy - size * 0.9);
+            c.lineTo(cx - size * 0.12, cy - size * 0.55);
+            c.lineTo(cx + size * 0.08, cy - size * 0.58);
+            c.closePath(); c.fill();
+          }
+        }
+      } else if (feature === 3 || feature === 4) {
+        // Предгорная подложка и перекрывающиеся пики формируют непрерывный хребет.
+        c.fillStyle = snowy ? 'rgba(112, 139, 151, 0.42)' : 'rgba(47, 47, 43, 0.48)';
+        c.beginPath();
+        c.ellipse(px + T * 0.5, py + T * 0.79, T * 0.62, T * 0.24, 0, 0, Math.PI * 2);
+        c.fill();
+        const peaks = [
+          [0.28, 0.78, 0.74], [0.57, 0.72, 0.96], [0.82, 0.8, 0.62]
+        ];
+        for (let i = 0; i < peaks.length; i++) {
+          const [cxr, base, height] = peaks[i];
+          const cx = px + T * cxr + jitter * (i + 1) * 0.2;
+          const by = py + T * base;
+          const peak = py + T * (base - height * 0.78);
+          const half = T * (0.22 + (i === 1 ? 0.04 : 0));
+          c.fillStyle = i === 1 ? '#555b5c' : '#686b65';
+          c.beginPath();
+          c.moveTo(cx - half, by);
+          c.lineTo(cx - half * 0.12, peak);
+          c.lineTo(cx + half, by);
+          c.closePath(); c.fill();
+          c.fillStyle = '#3e4546';
+          c.beginPath();
+          c.moveTo(cx - half * 0.12, peak);
+          c.lineTo(cx + half, by);
+          c.lineTo(cx + half * 0.18, by - T * 0.025);
+          c.closePath(); c.fill();
+          if (snowy) {
+            c.fillStyle = '#edf5f8';
+            c.beginPath();
+            c.moveTo(cx - half * 0.12, peak);
+            c.lineTo(cx - half * 0.42, peak + T * 0.24);
+            c.lineTo(cx - half * 0.08, peak + T * 0.18);
+            c.lineTo(cx + half * 0.1, peak + T * 0.27);
+            c.closePath(); c.fill();
+          } else {
+            c.fillStyle = 'rgba(151, 139, 116, 0.7)';
+            c.beginPath();
+            c.moveTo(cx - half * 0.12, peak + T * 0.28);
+            c.lineTo(cx - half * 0.02, peak + T * 0.48);
+            c.lineTo(cx + half * 0.1, peak + T * 0.32);
+            c.closePath(); c.fill();
+          }
+        }
+      }
+      c.restore();
+    }
+  }
+
   drawTerrainTile(c, m, x, y, px, py, T, tileCtx = null) {
     if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
     const tid = terrainAtClamped(m, x, y);
@@ -3686,54 +3772,6 @@ export class AdventureView {
     c.restore();
   }
 
-  /**
-   * Адаптивная тактическая сетка суши в один проход (без двойных рёбер, разрывов и без линий по воде).
-   * @param {CanvasRenderingContext2D} c
-   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
-   */
-  drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam) {
-    const isLand = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.terrain[y * m.width + x] !== 6;
-    /** @type {Map<string, number[]>} */
-    const buckets = new Map();
-    const pushSeg = (style, ax, ay, bx, by) => {
-      let arr = buckets.get(style);
-      if (!arr) { arr = []; buckets.set(style, arr); }
-      arr.push(ax, ay, bx, by);
-    };
-
-    for (let y = y0; y <= y1; y++) {
-      const py = y * T - cam.y;
-      for (let x = x0; x <= x1; x++) {
-        if (!isLand(x, y)) continue;
-        const tid = m.terrain[y * m.width + x];
-        const px = x * T - cam.x;
-        if (x > 0 && isLand(x - 1, y)) {
-          const leftTid = m.terrain[y * m.width + (x - 1)];
-          const lx = Math.round(px) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(leftTid, tid), lx, py, lx, py + T);
-        }
-        if (y > 0 && isLand(x, y - 1)) {
-          const topTid = m.terrain[(y - 1) * m.width + x];
-          const ty = Math.round(py) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(topTid, tid), px, ty, px + T, ty);
-        }
-      }
-    }
-
-    if (buckets.size === 0) return;
-    c.save();
-    c.lineWidth = 1;
-    for (const [style, segs] of buckets) {
-      c.strokeStyle = style;
-      c.beginPath();
-      for (let i = 0; i < segs.length; i += 4) {
-        c.moveTo(segs[i], segs[i + 1]);
-        c.lineTo(segs[i + 2], segs[i + 3]);
-      }
-      c.stroke();
-    }
-    c.restore();
-  }
 
   /** @param {((stats: any) => void) | null} fn */
   setBridgeDiagListener(fn) {
@@ -4424,11 +4462,7 @@ export class AdventureView {
       tSub = performance.now();
     }
 
-    this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
-    if (perf) {
-      perf.recordSubsystem('grid', performance.now() - tSub);
-      tSub = performance.now();
-    }
+    this.drawMapFeatures(c, m, x0, y0, x1, y1, T, cam);
 
     const bridgeCtx = prepareBridgeAtlasFrame();
     const roadCtx = prepareRoadAtlasFrame();

@@ -32,5 +32,14 @@ export function normalizeLoadedScenarioState(state) {
   } else if (!Number.isInteger(state.scenarioVersion) || state.scenarioVersion < 1) {
     state.scenarioVersion = 1;
   }
+  // Настенька — фиксированный персонаж игрока; восстановить её имя и женский пол
+  // даже в сохранениях, созданных до появления/фикса gender.
+  const nastenka = Array.isArray(state.heroes)
+    ? state.heroes.find(hero => hero.id === 'h2-demo-nastenka')
+    : null;
+  if (nastenka) {
+    nastenka.name = 'Настенька';
+    nastenka.gender = 'female';
+  }
   return state;
 }

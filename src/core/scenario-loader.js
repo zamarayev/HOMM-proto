@@ -1,0 +1,36 @@
+// @ts-check
+import { getScenarioDefinition } from '../scenarios/index.js';
+import { ensureDemoCpB1Entities } from '../data/mapgen.js';
+
+/**
+ * Создаёт новую игру из подключённого сценария.
+ * Сценарий отвечает за стартовые сущности и карту; игровые системы остаются общими.
+ * @param {string} scenarioId
+ * @param {number} [seed]
+ */
+export function createScenarioState(scenarioId = 'classic', seed) {
+  const scenario = getScenarioDefinition(scenarioId);
+  if (!scenario) throw new Error(`Unknown scenario: ${scenarioId}`);
+  const state = seed === undefined ? scenario.createState() : scenario.createState(seed);
+  state.scenarioId = scenario.id;
+  state.scenarioVersion = scenario.version;
+  return state;
+}
+
+/**
+ * Совместимость с сохранениями до появления сценариев.
+ * Старые saves считаются классической картой; их фактическая карта не пересоздаётся.
+ * Демонстрационная нормализация применяется только к таким legacy saves.
+ * @param {any} state
+ */
+export function normalizeLoadedScenarioState(state) {
+  if (!state || !state.map) return state;
+  if (!state.scenarioId) {
+    ensureDemoCpB1Entities(state);
+    state.scenarioId = 'classic';
+    state.scenarioVersion = 1;
+  } else if (!Number.isInteger(state.scenarioVersion) || state.scenarioVersion < 1) {
+    state.scenarioVersion = 1;
+  }
+  return state;
+}

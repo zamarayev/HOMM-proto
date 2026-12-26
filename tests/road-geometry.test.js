@@ -321,10 +321,9 @@ test('3.3C2-15. Порядок слоёв отрисовки, сохраннос
   const viewSrc = fs.readFileSync('src/render/adventure-view.js', 'utf8');
   const idxTile = viewSrc.indexOf('this.drawTerrainTile(');
   const idxShore = viewSrc.indexOf('this.drawShorelines(');
-  const idxGrid = viewSrc.indexOf('this.drawTacticalGrid(');
   const idxRoad = viewSrc.indexOf('this.drawRoads(');
   const idxPath = viewSrc.indexOf('this.drawPath(');
-  assert.ok(idxTile > 0 && idxShore > idxTile && idxGrid > idxShore && idxRoad > idxGrid && idxPath > idxRoad);
+  assert.ok(idxTile > 0 && idxShore > idxTile && idxRoad > idxShore && idxPath > idxRoad);
 
   // На seed=7 (0 площадок 2×2) прибрежные деревянные настилы сохраняются в батчевом виде (Package 3.3C6.2)
   const m = createDemoMap(7);

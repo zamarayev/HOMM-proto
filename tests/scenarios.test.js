@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScenarioState, normalizeLoadedScenarioState } from '../src/core/scenario-loader.js';
-import { createHero, createResourcePool, createTileMap } from '../src/data/types.js';
+import { createHero, createResourcePool, createTileMap, MAP_FEATURE, isPassable } from '../src/data/types.js';
+import { findPath } from '../src/core/pathfinding.js';
+import { LARGE_STARTS } from '../src/scenarios/large/map.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
 import { runAiTurn } from '../src/core/ai-player.js';
 
@@ -30,6 +32,49 @@ test('large scenario starts two heroes and two towns per side on a 56x40 map', (
     assert.ok(hero.y >= 0 && hero.y < state.map.height);
     assert.ok(state.towns.some(town => town.owner === hero.owner && town.x === hero.x && town.y === hero.y),
       `${hero.name} must start at its assigned castle`);
+  }
+});
+
+test('Nastenka remains a female hero in both scenarios and when loading older saves', () => {
+  for (const scenarioId of ['classic', 'large']) {
+    const state = createScenarioState(scenarioId);
+    const nastenka = state.heroes.find(hero => hero.id === 'h2-demo-nastenka');
+    assert.ok(nastenka);
+    assert.equal(nastenka.gender, 'female');
+    assert.equal(nastenka.name, 'Настенька');
+  }
+
+  const saved = createScenarioState('large');
+  const nastenka = saved.heroes.find(hero => hero.id === 'h2-demo-nastenka');
+  assert.ok(nastenka);
+  nastenka.gender = 'male';
+  nastenka.name = 'Nastenka';
+  normalizeLoadedScenarioState(saved);
+  assert.equal(nastenka.gender, 'female');
+  assert.equal(nastenka.name, 'Настенька');
+});
+
+test('large map guarantees every resource mine and rare-resource pile near both players across seeds', () => {
+  const resourceTypes = ['wood', 'ore', 'gold', 'mercury', 'sulfur', 'crystal', 'gems'];
+  const rareTypes = ['mercury', 'sulfur', 'crystal', 'gems'];
+
+  for (let seed = 1; seed <= 24; seed++) {
+    const state = createScenarioState('large', seed);
+    for (const owner of [0, 1]) {
+      const starts = LARGE_STARTS.filter(start => start.owner === owner).map(start => start.hero);
+      const inHomeRegion = (object, maxDistance = 16) => starts.some(start => Math.hypot(object.x - start.x, object.y - start.y) <= maxDistance);
+      const nearbyMines = state.map.objects.filter(object => object.type === 'mine' && inHomeRegion(object));
+      const nearbyPiles = state.map.objects.filter(object => object.type === 'resource' && inHomeRegion(object, 18));
+
+      for (const resource of resourceTypes) {
+        assert.ok(nearbyMines.some(mine => mine.resource === resource),
+          `seed ${seed}: player ${owner} has no nearby ${resource} mine`);
+      }
+      for (const resource of rareTypes) {
+        assert.ok(nearbyPiles.some(pile => pile.resource === resource),
+          `seed ${seed}: player ${owner} has no nearby ${resource} pickup`);
+      }
+    }
   }
 });
 
@@ -97,4 +142,41 @@ test('a neutral guard blocks pickup until the stack is defeated', () => {
   assert.equal(afterVictory[0].type, 'pickup');
   assert.equal(state.players[0].resources.gold, 500);
   assert.ok(!map.objects.some(object => object.id === resource.id));
+});
+
+test('large map generates all four blocking scenery types without sealing starting roads', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    const state = createScenarioState('large', seed);
+    const features = state.map.features;
+    assert.ok(Array.isArray(features) && features.length === state.map.width * state.map.height);
+    for (const type of [MAP_FEATURE.FOREST, MAP_FEATURE.SNOW_FOREST, MAP_FEATURE.MOUNTAIN, MAP_FEATURE.SNOW_MOUNTAIN]) {
+      assert.ok(features.includes(type), `seed ${seed}: missing scenery feature ${type}`);
+    }
+    for (const start of LARGE_STARTS) {
+      assert.equal(isPassable(state.map, start.hero.x, start.hero.y), true);
+      assert.ok(findPath(state.map, start.hero, { x: 28, y: 19 }), `seed ${seed}: start route blocked`);
+    }
+  }
+});
+
+test('AI heroes can route around blocking scenery to every strategic resource on representative Large seeds', () => {
+  for (const seed of [1, 7, 13, 24]) {
+    const state = createScenarioState('large', seed);
+    const strategicTargets = state.map.objects.filter(object => object.type === 'mine' || object.type === 'resource');
+    for (const start of LARGE_STARTS) {
+      for (const target of strategicTargets) {
+        assert.ok(
+          findPath(state.map, start.hero, { x: target.x, y: target.y }),
+          `seed ${seed}: hero at ${start.hero.x},${start.hero.y} cannot reach ${target.type} ${target.id}`
+        );
+      }
+    }
+    const ai = state.heroes.filter(hero => hero.owner === 1);
+    const summary = runAiTurn(state, 1);
+    assert.equal(summary.playerId, 1);
+    for (const hero of ai) {
+      assert.equal(isPassable(state.map, hero.x, hero.y), true,
+        `seed ${seed}: AI hero ${hero.id} ended on an impassable tile`);
+    }
+  }
 });

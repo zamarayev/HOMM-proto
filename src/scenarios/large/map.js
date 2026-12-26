@@ -1,5 +1,5 @@
 // @ts-check
-import { createTileMap, tileIndex, isPassable } from '../../data/types.js';
+import { createTileMap, tileIndex, isPassable, MAP_FEATURE } from '../../data/types.js';
 import { TERRAIN } from '../../data/terrain.js';
 import { RESOURCES } from '../../data/resources.js';
 
@@ -101,6 +101,52 @@ export function createLargeMap(seed = 29) {
       }
     }
     map.terrain[tileIndex(map, start.town.x, start.town.y)] = 0;
+  }
+
+  // Природные массивы формируют обходы и узкие проходы. Дороги и стартовые площадки
+  // остаются свободными, поэтому генерация не запирает стартовые зоны.
+  const protectedStarts = LARGE_STARTS.map(s => s.hero);
+  const protectedAt = (x, y) => protectedStarts.some(p => Math.hypot(p.x - x, p.y - y) < 4);
+  const featureAt = (x, y) => map.features[tileIndex(map, x, y)] || 0;
+  const placeFeature = (x, y, feature) => {
+    if (x < 1 || y < 1 || x >= map.width - 1 || y >= map.height - 1) return;
+    const idx = tileIndex(map, x, y);
+    if (map.roads[idx] || protectedAt(x, y) || featureAt(x, y)) return;
+    map.features[idx] = feature;
+  };
+  // Центральный горный хребет с двумя естественными проходами. Дороги сохраняют
+  // открытые коридоры и не дают хребту полностью разделить карту.
+  for (let y = 6; y <= 33; y++) {
+    if ((y >= 15 && y <= 17) || (y >= 25 && y <= 27)) continue;
+    const bend = Math.round(Math.sin(y * 0.31) * 1.4);
+    for (const dx of [-1, 0, 1]) {
+      const x = 28 + bend + dx;
+      const snow = map.terrain[tileIndex(map, x, y)] === 3;
+      placeFeature(x, y, snow ? MAP_FEATURE.SNOW_MOUNTAIN : MAP_FEATURE.MOUNTAIN);
+    }
+  }
+  // Несколько крупных лесных и горных массивов с мягкими, нерегулярными краями.
+  const sceneryBlobs = [
+    { x: 13, y: 10, rx: 5, ry: 4, kind: 'forest' },
+    { x: 14, y: 29, rx: 5, ry: 4, kind: 'forest' },
+    { x: 41, y: 10, rx: 5, ry: 4, kind: 'forest' },
+    { x: 42, y: 29, rx: 5, ry: 4, kind: 'forest' },
+    { x: 8, y: 20, rx: 3, ry: 5, kind: 'mountain' },
+    { x: 48, y: 20, rx: 3, ry: 5, kind: 'mountain' }
+  ];
+  for (const blob of sceneryBlobs) {
+    for (let y = Math.floor(blob.y - blob.ry); y <= blob.y + blob.ry; y++) {
+      for (let x = Math.floor(blob.x - blob.rx); x <= blob.x + blob.rx; x++) {
+        const dx = (x - blob.x) / blob.rx, dy = (y - blob.y) / blob.ry;
+        const noise = ((x * 17 + y * 31 + x * y * 7) & 7) / 35;
+        if (dx * dx + dy * dy > 0.78 + noise) continue;
+        const snowy = map.terrain[tileIndex(map, x, y)] === 3;
+        const feature = blob.kind === 'forest'
+          ? (snowy ? MAP_FEATURE.SNOW_FOREST : MAP_FEATURE.FOREST)
+          : (snowy ? MAP_FEATURE.SNOW_MOUNTAIN : MAP_FEATURE.MOUNTAIN);
+        placeFeature(x, y, feature);
+      }
+    }
   }
 
   const occupied = new Set();

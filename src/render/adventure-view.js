@@ -1138,22 +1138,6 @@ export function getTransitionBlendConfig(baseTid, topTid) {
 }
 
 /**
- * Адаптивный цвет линии тактической сетки по паре соседних биомов суши
- * для снижения контраста на снегу/песке и сохранения читаемости на болоте и земле.
- * @param {number} tidA @param {number} tidB
- * @returns {string}
- */
-export function getTacticalGridEdgeStyle(tidA, tidB) {
-  if (tidA === 3 && tidB === 3) return 'rgba(104, 134, 162, 0.068)';
-  if (tidA === 3 || tidB === 3) return 'rgba(84, 108, 130, 0.045)';
-  if (tidA === 2 || tidB === 2) return 'rgba(116, 86, 42, 0.055)';
-  if ((tidA === 4 || tidA === 1) && (tidB === 4 || tidB === 1)) {
-    return 'rgba(218, 224, 198, 0.085)';
-  }
-  return 'rgba(18, 22, 14, 0.075)';
-}
-
-/**
  * Компактная 27-битная сигнатура локальной окрестности 3×3 клетки (O(1))
  * для обнаружения изменений внутри массива m.terrain без полного сканирования карты.
  * @param {any} m @param {number} x @param {number} y
@@ -3686,54 +3670,6 @@ export class AdventureView {
     c.restore();
   }
 
-  /**
-   * Адаптивная тактическая сетка суши в один проход (без двойных рёбер, разрывов и без линий по воде).
-   * @param {CanvasRenderingContext2D} c
-   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
-   */
-  drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam) {
-    const isLand = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.terrain[y * m.width + x] !== 6;
-    /** @type {Map<string, number[]>} */
-    const buckets = new Map();
-    const pushSeg = (style, ax, ay, bx, by) => {
-      let arr = buckets.get(style);
-      if (!arr) { arr = []; buckets.set(style, arr); }
-      arr.push(ax, ay, bx, by);
-    };
-
-    for (let y = y0; y <= y1; y++) {
-      const py = y * T - cam.y;
-      for (let x = x0; x <= x1; x++) {
-        if (!isLand(x, y)) continue;
-        const tid = m.terrain[y * m.width + x];
-        const px = x * T - cam.x;
-        if (x > 0 && isLand(x - 1, y)) {
-          const leftTid = m.terrain[y * m.width + (x - 1)];
-          const lx = Math.round(px) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(leftTid, tid), lx, py, lx, py + T);
-        }
-        if (y > 0 && isLand(x, y - 1)) {
-          const topTid = m.terrain[(y - 1) * m.width + x];
-          const ty = Math.round(py) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(topTid, tid), px, ty, px + T, ty);
-        }
-      }
-    }
-
-    if (buckets.size === 0) return;
-    c.save();
-    c.lineWidth = 1;
-    for (const [style, segs] of buckets) {
-      c.strokeStyle = style;
-      c.beginPath();
-      for (let i = 0; i < segs.length; i += 4) {
-        c.moveTo(segs[i], segs[i + 1]);
-        c.lineTo(segs[i + 2], segs[i + 3]);
-      }
-      c.stroke();
-    }
-    c.restore();
-  }
 
   /** @param {((stats: any) => void) | null} fn */
   setBridgeDiagListener(fn) {
@@ -4421,12 +4357,6 @@ export class AdventureView {
     this.drawShorelines(c, m, x0, y0, x1, y1, T, cam);
     if (perf) {
       perf.recordSubsystem('shorelineDraw', performance.now() - tSub);
-      tSub = performance.now();
-    }
-
-    this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
-    if (perf) {
-      perf.recordSubsystem('grid', performance.now() - tSub);
       tSub = performance.now();
     }
 

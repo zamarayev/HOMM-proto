@@ -3507,6 +3507,108 @@ export class AdventureView {
    * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
    * @param {any} [tileCtx]
    */
+  /**
+   * Процедурные природные препятствия поверх базового биома.
+   * Силуэты перекрывают соседние клетки, поэтому массивы не выглядят набором квадратных значков.
+   */
+  drawMapFeatures(c, m, x0, y0, x1, y1, T, cam) {
+    if (!Array.isArray(m.features)) return;
+    const left = Math.max(0, x0 - 1), top = Math.max(0, y0 - 1);
+    const right = Math.min(m.width - 1, x1 + 1), bottom = Math.min(m.height - 1, y1 + 1);
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+      const feature = m.features[y * m.width + x] || 0;
+      if (!feature) continue;
+      const px = x * T - cam.x, py = y * T - cam.y;
+      const hash = tileHash(x + 71, y + 113);
+      const jitter = ((hash & 7) - 3.5) * T * 0.012;
+      const snowy = feature === 2 || feature === 4;
+      c.save();
+      if (feature === 1 || feature === 2) {
+        // Подлесок/тень объединяет соседние клетки в цельный массив.
+        c.fillStyle = snowy ? 'rgba(95, 126, 145, 0.34)' : 'rgba(20, 43, 19, 0.42)';
+        c.beginPath();
+        c.ellipse(px + T * 0.5, py + T * 0.78, T * 0.53, T * 0.22, 0, 0, Math.PI * 2);
+        c.fill();
+        const trees = [
+          [0.28, 0.56, 0.43], [0.57, 0.43, 0.52], [0.76, 0.62, 0.38]
+        ];
+        for (let i = 0; i < trees.length; i++) {
+          const [tx, ty, scale] = trees[i];
+          const cx = px + T * tx + jitter * (i + 1) * 0.3;
+          const cy = py + T * ty;
+          const size = T * scale;
+          c.fillStyle = snowy ? '#526f7b' : '#3b5d2d';
+          c.beginPath();
+          c.moveTo(cx, cy - size * 0.9);
+          c.lineTo(cx - size * 0.48, cy + size * 0.42);
+          c.lineTo(cx + size * 0.48, cy + size * 0.42);
+          c.closePath(); c.fill();
+          c.fillStyle = snowy ? '#dceaf0' : '#527b38';
+          c.beginPath();
+          c.moveTo(cx, cy - size * 0.9);
+          c.lineTo(cx - size * 0.29, cy - size * 0.02);
+          c.lineTo(cx + size * 0.12, cy - size * 0.12);
+          c.closePath(); c.fill();
+          c.fillStyle = '#60472d';
+          c.fillRect(cx - T * 0.035, cy + size * 0.28, T * 0.07, size * 0.22);
+          if (snowy) {
+            c.fillStyle = 'rgba(247, 251, 255, 0.88)';
+            c.beginPath();
+            c.moveTo(cx, cy - size * 0.9);
+            c.lineTo(cx - size * 0.12, cy - size * 0.55);
+            c.lineTo(cx + size * 0.08, cy - size * 0.58);
+            c.closePath(); c.fill();
+          }
+        }
+      } else if (feature === 3 || feature === 4) {
+        // Предгорная подложка и перекрывающиеся пики формируют непрерывный хребет.
+        c.fillStyle = snowy ? 'rgba(112, 139, 151, 0.42)' : 'rgba(47, 47, 43, 0.48)';
+        c.beginPath();
+        c.ellipse(px + T * 0.5, py + T * 0.79, T * 0.62, T * 0.24, 0, 0, Math.PI * 2);
+        c.fill();
+        const peaks = [
+          [0.28, 0.78, 0.74], [0.57, 0.72, 0.96], [0.82, 0.8, 0.62]
+        ];
+        for (let i = 0; i < peaks.length; i++) {
+          const [cxr, base, height] = peaks[i];
+          const cx = px + T * cxr + jitter * (i + 1) * 0.2;
+          const by = py + T * base;
+          const peak = py + T * (base - height * 0.78);
+          const half = T * (0.22 + (i === 1 ? 0.04 : 0));
+          c.fillStyle = i === 1 ? '#555b5c' : '#686b65';
+          c.beginPath();
+          c.moveTo(cx - half, by);
+          c.lineTo(cx - half * 0.12, peak);
+          c.lineTo(cx + half, by);
+          c.closePath(); c.fill();
+          c.fillStyle = '#3e4546';
+          c.beginPath();
+          c.moveTo(cx - half * 0.12, peak);
+          c.lineTo(cx + half, by);
+          c.lineTo(cx + half * 0.18, by - T * 0.025);
+          c.closePath(); c.fill();
+          if (snowy) {
+            c.fillStyle = '#edf5f8';
+            c.beginPath();
+            c.moveTo(cx - half * 0.12, peak);
+            c.lineTo(cx - half * 0.42, peak + T * 0.24);
+            c.lineTo(cx - half * 0.08, peak + T * 0.18);
+            c.lineTo(cx + half * 0.1, peak + T * 0.27);
+            c.closePath(); c.fill();
+          } else {
+            c.fillStyle = 'rgba(151, 139, 116, 0.7)';
+            c.beginPath();
+            c.moveTo(cx - half * 0.12, peak + T * 0.28);
+            c.lineTo(cx - half * 0.02, peak + T * 0.48);
+            c.lineTo(cx + half * 0.1, peak + T * 0.32);
+            c.closePath(); c.fill();
+          }
+        }
+      }
+      c.restore();
+    }
+  }
+
   drawTerrainTile(c, m, x, y, px, py, T, tileCtx = null) {
     if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
     const tid = terrainAtClamped(m, x, y);
@@ -4359,6 +4461,8 @@ export class AdventureView {
       perf.recordSubsystem('shorelineDraw', performance.now() - tSub);
       tSub = performance.now();
     }
+
+    this.drawMapFeatures(c, m, x0, y0, x1, y1, T, cam);
 
     const bridgeCtx = prepareBridgeAtlasFrame();
     const roadCtx = prepareRoadAtlasFrame();

@@ -158,3 +158,25 @@ test('large map generates all four blocking scenery types without sealing starti
     }
   }
 });
+
+test('AI heroes can route around blocking scenery to every strategic resource on representative Large seeds', () => {
+  for (const seed of [1, 7, 13, 24]) {
+    const state = createScenarioState('large', seed);
+    const strategicTargets = state.map.objects.filter(object => object.type === 'mine' || object.type === 'resource');
+    for (const start of LARGE_STARTS) {
+      for (const target of strategicTargets) {
+        assert.ok(
+          findPath(state.map, start.hero, { x: target.x, y: target.y }),
+          `seed ${seed}: hero at ${start.hero.x},${start.hero.y} cannot reach ${target.type} ${target.id}`
+        );
+      }
+    }
+    const ai = state.heroes.filter(hero => hero.owner === 1);
+    const summary = runAiTurn(state, 1);
+    assert.equal(summary.playerId, 1);
+    for (const hero of ai) {
+      assert.equal(isPassable(state.map, hero.x, hero.y), true,
+        `seed ${seed}: AI hero ${hero.id} ended on an impassable tile`);
+    }
+  }
+});

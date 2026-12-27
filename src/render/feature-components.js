@@ -74,6 +74,14 @@ function featureHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
 }
 
+/**
+ * Build stable tree placements for a connected forest. Coordinates are in tile units;
+ * anchorY is the bottom/root point used for painter's-order sorting.
+ * @param {ArrayLike<number>} features
+ * @param {number} width
+ * @param {FeatureComponent} group
+ * @returns {Array<{frame:number,x:number,y:number,size:number,anchorY:number,cellIndex:number}>}
+ */
 export function buildForestPlacements(features, width, group) {
   if (!features || !Number.isInteger(width) || width <= 0 || !group || !Array.isArray(group.cells)) return [];
   const placements = [];
@@ -86,12 +94,13 @@ export function buildForestPlacements(features, width, group) {
     const jitter = (((h >>> 5) & 31) / 31 - 0.5) * 0.22;
     const size = 1.45 + ((h >>> 10) & 7) * 0.045;
     const anchorY = y + 0.94 + (((h >>> 17) & 7) / 7) * 0.035;
-    placements.push({ frame, x: x + 0.5 + jitter, y: anchorY, size, anchorY });
+    placements.push({ frame, x: x + 0.5 + jitter, y: anchorY, size, anchorY, cellIndex: index });
     if (((h >>> 21) & 3) === 0) {
       const side = (h & 1) ? 1 : -1;
       const shrubY = y + 0.98;
       placements.push({
         frame: 7,
+        cellIndex: index,
         x: x + 0.5 + jitter + side * (0.27 + ((h >>> 23) & 7) * 0.012),
         y: shrubY,
         size: 0.52 + ((h >>> 26) & 3) * 0.055,
@@ -104,13 +113,26 @@ export function buildForestPlacements(features, width, group) {
 }
 
 const forestPlacementCache = new WeakMap();
-/** @param {FeatureComponent} group @param {ArrayLike<number>} features @param {number} width */
-function getCachedForestPlacements(group, features, width) {
-  const cached = forestPlacementCache.get(group);
-  if (cached) return cached;
-  const placements = buildForestPlacements(features, width, group);
-  forestPlacementCache.set(group, placements);
-  return placements;
+/** @param {FeatureComponent} group */
+function getCachedForestPlacements(group) {
+  let placementsByCell = forestPlacementCache.get(group);
+  if (!placementsByCell) {
+    placementsByCell = new Map();
+    forestPlacementCache.set(group, placementsByCell);
+  }
+  return placementsByCell;
+}
+
+
+const forestPlacementCache = new WeakMap();
+/** @param {FeatureComponent} group */
+function getCachedForestPlacements(group) {
+  let placementsByCell = forestPlacementCache.get(group);
+  if (!placementsByCell) {
+    placementsByCell = new Map();
+    forestPlacementCache.set(group, placementsByCell);
+  }
+  return placementsByCell;
 }
 
 
@@ -170,6 +192,38 @@ export function getMountainFrameIndex(features, width, height, index) {
  * @param {number} tileSize
  * @param {{x:number,y:number}} camera
  */
+const visibleCellSetCache = new WeakMap();
+/**
+ * Return only component cells inside an inclusive viewport rectangle.
+ * The viewport is expanded by the caller for sprite overhang. Membership is cached,
+ * so work is proportional to the visible rectangle rather than the full component.
+ * @param {FeatureComponent} group
+ * @param {number} width
+ * @param {number} left @param {number} top @param {number} right @param {number} bottom
+ * @returns {number[]}
+ */
+export function getVisibleFeatureCells(group, width, left, top, right, bottom) {
+  if (!group || !Array.isArray(group.cells) || !Number.isInteger(width) || width <= 0
+    || ![left, top, right, bottom].every(Number.isFinite) || right < left || bottom < top) return [];
+  let cellSet = visibleCellSetCache.get(group);
+  if (!cellSet) {
+    cellSet = new Set(group.cells);
+    visibleCellSetCache.set(group, cellSet);
+  }
+  const visible = [];
+  const minX = Math.max(0, Math.ceil(left));
+  const minY = Math.max(0, Math.ceil(top));
+  const maxX = Math.min(width - 1, Math.floor(right));
+  const maxY = Math.floor(bottom);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const index = y * width + x;
+      if (cellSet.has(index)) visible.push(index);
+    }
+  }
+  return visible;
+}
+
 export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize, camera) {
   if (!Array.isArray(map?.features) || !(tileSize > 0)) return;
   const components = getFeatureComponents(map.features, map.width, map.height);
@@ -178,6 +232,8 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
   const viewRight = Math.min(map.width - 1, x1 + margin), viewBottom = Math.min(map.height - 1, y1 + margin);
   for (const group of components) {
     if (group.maxX < viewLeft || group.minX > viewRight || group.maxY < viewTop || group.minY > viewBottom) continue;
+    const visibleCells = getVisibleFeatureCells(group, map.width, viewLeft, viewTop, viewRight, viewBottom);
+    if (visibleCells.length === 0) continue;
     const snowy = group.feature === 2 || group.feature === 4;
     const forest = group.feature === 1 || group.feature === 2;
     const T = tileSize;
@@ -186,7 +242,7 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       // Shared forest floor first: soft overlapping ground cover follows the connected footprint.
       c.fillStyle = snowy ? 'rgba(63, 91, 101, .48)' : 'rgba(28, 61, 29, .48)';
       c.beginPath();
-      for (const index of group.cells) {
+      for (const index of visibleCells) {
         const x = index % map.width, y = Math.floor(index / map.width);
         const h = featureHash(x + 31, y + 79);
         const ox = (((h >>> 3) & 15) / 15 - 0.5) * T * 0.16;
@@ -199,8 +255,21 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       const forestAtlas = prepareForestAtlasFrame(snowy);
       if (forestAtlas.ready) {
         // Draw individual transparent tree sprites in painter's order by their ground anchor, not cell origin.
-        const placements = getCachedForestPlacements(group, map.features, map.width);
-        for (const item of placements) {
+        const placementsByCell = getCachedForestPlacements(group);
+        const visiblePlacements = [];
+        for (const index of visibleCells) {
+          let cellPlacements = placementsByCell.get(index);
+          if (!cellPlacements) {
+            // Generate placements lazily: first entering a large forest must not build
+            // and sort decorative sprites for the entire off-screen component.
+            cellPlacements = buildForestPlacements(map.features, map.width, { ...group, cells: [index] });
+            placementsByCell.set(index, cellPlacements);
+          }
+          visiblePlacements.push(...cellPlacements);
+        }
+        // Preserve painter's order, but sort only the small set that can touch this viewport.
+        visiblePlacements.sort((a, b) => a.anchorY - b.anchorY || a.x - b.x || a.frame - b.frame);
+        for (const item of visiblePlacements) {
           const size = T * item.size;
           const cx = item.x * T - camera.x;
           const baseY = item.y * T - camera.y;
@@ -213,7 +282,7 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       // Keep the established procedural renderer as a safe fallback if an atlas fails to load.
       c.fillStyle = snowy ? 'rgba(63, 91, 101, .64)' : 'rgba(17, 43, 22, .72)';
       c.beginPath();
-      for (const index of group.cells) {
+      for (const index of visibleCells) {
         const x = index % map.width, y = Math.floor(index / map.width);
         c.ellipse((x + .5) * T - camera.x, (y + .57) * T - camera.y, T * .69, T * .49, 0, 0, Math.PI * 2);
       }
@@ -223,7 +292,7 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       c.rect(group.minX * T - camera.x - T * .24, group.minY * T - camera.y - T * .24,
         (group.maxX - group.minX + 1) * T + T * .48, (group.maxY - group.minY + 1) * T + T * .48);
       c.clip();
-      for (const index of group.cells) {
+      for (const index of visibleCells) {
         const x = index % map.width, y = Math.floor(index / map.width);
         const h = featureHash(x + 71, y + 113);
         const cx = (x + .5 + ((h & 15) / 100 - .075)) * T - camera.x;
@@ -258,7 +327,7 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       c.strokeStyle = snowy ? 'rgba(205, 229, 234, .34)' : 'rgba(93, 125, 61, .42)';
       c.lineWidth = Math.max(1, T * .055);
       c.beginPath();
-      for (const index of group.cells) {
+      for (const index of visibleCells) {
         const x = index % map.width, y = Math.floor(index / map.width);
         const px = x * T - camera.x, py = y * T - camera.y;
         if (x === 0 || Number(map.features[index - 1]) !== group.feature) { c.moveTo(px, py + T * .2); c.lineTo(px, py + T * .8); }
@@ -273,14 +342,14 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
         // A shared low rock/snow apron joins overlapping illustrated peaks into one landform.
         c.fillStyle = snowy ? 'rgba(91, 119, 132, .46)' : 'rgba(69, 65, 57, .48)';
         c.beginPath();
-        for (const index of group.cells) {
+        for (const index of visibleCells) {
           const x = index % map.width, y = Math.floor(index / map.width);
           c.ellipse((x + .5) * T - camera.x, (y + .56) * T - camera.y, T * .68, T * .39, 0, 0, Math.PI * 2);
         }
         c.fill();
 
         // Draw back-to-front in stable map order; overlap hides seams between individual illustrations.
-        const orderedCells = group.cells.slice().sort((a, b) => {
+        const orderedCells = visibleCells.slice().sort((a, b) => {
           const ay = Math.floor(a / map.width), by = Math.floor(b / map.width);
           return ay - by || (a % map.width) - (b % map.width);
         });

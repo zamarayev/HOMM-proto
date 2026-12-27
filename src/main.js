@@ -4,6 +4,7 @@ import { CREATURES } from './data/creatures.js';
 import { RESOURCES } from './data/resources.js';
 import { createScenarioState, normalizeLoadedScenarioState } from './core/scenario-loader.js';
 import { calendar, endTurn } from './core/turn-system.js';
+import { initializeTownRecoveryState } from './core/town-recovery.js';
 import { runAiTurnAnimated } from './core/ai-player.js';
 import { findOwnedHero } from './core/hero-selection.js';
 import { GameModeMachine, MODES } from './core/state-machine.js';
@@ -57,6 +58,7 @@ function persistGameState() {
 const loadedState = bridgeTestMode ? null : load();
 let state = ensureTownGarrisons(bridgeTestMode ? createBridgeTestPlaceholderState()
   : loadedState ? normalizeLoadedScenarioState(loadedState) : createScenarioState('classic'));
+initializeTownRecoveryState(state);
 const machine = new GameModeMachine(MODES.ADVENTURE_MAP);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const mapEl = /** @type {HTMLCanvasElement} */ ($('map'));
@@ -64,6 +66,7 @@ const townEl = $('town-screen');
 const combatEl = $('combat-screen');
 const encounterEl = $('encounter-modal');
 const heroModalEl = $('hero-modal');
+const defeatEl = $('defeat-screen');
 const settingsModalEl = $('settings-modal');
 const scenarioSelect = /** @type {HTMLSelectElement} */ ($('scenario-select'));
 const btnHero = /** @type {HTMLButtonElement} */ ($('btn-hero'));
@@ -120,6 +123,18 @@ const hero = () => findOwnedHero(state.heroes, selectedHeroId, 0);
 const activeTown = () => playerTowns().find(t => t.id === selectedTownId) ?? playerTowns()[0] ?? null;
 const player0 = () => state.players[0];
 function say(t) { $('msg').textContent = t; }
+
+function showHumanDefeatScreen() {
+  if (!defeatEl) return;
+  const player = player0();
+  const dayLabel = document.getElementById('defeat-day');
+  const nameLabel = document.getElementById('defeat-player');
+  if (dayLabel) dayLabel.textContent = `День ${state.day}`;
+  if (nameLabel) nameLabel.textContent = player?.name ?? 'Игрок';
+  defeatEl.hidden = false;
+  resetNavTap();
+  setPending(null);
+}
 
 function syncContextButton() {
   const isTown = selectedContext.type === 'town';
@@ -1035,6 +1050,13 @@ $('end').onclick = async () => {
       );
       return [{ type: 'ai_turn', player: player.id ?? playerIndex, summary: result }];
     }, save);
+    const humanDefeat = ev.find(event => event.type === 'player_defeated' && event.player === 0);
+    if (humanDefeat || player0()?.defeated) {
+      showHumanDefeatScreen();
+      save(state);
+      say('Поражение. Семидневный срок восстановления истёк.');
+      return;
+    }
     const c = calendar(state.day);
     hud();
     if (pending) {
@@ -1202,7 +1224,9 @@ $('reset').onclick = () => {
   activeEncounter = null;
   clearSave();
   state = ensureTownGarrisons(createScenarioState(scenarioSelect.value || 'classic'));
+  initializeTownRecoveryState(state);
   save(state);
+  defeatEl.hidden = true;
   selectedTownId = state.towns[0]?.id ?? 't1';
   selectContext('hero', state.heroes[0]?.id ?? 'h1', true);
   if (machine.mode !== MODES.ADVENTURE_MAP) machine.transition(MODES.ADVENTURE_MAP);
@@ -1211,6 +1235,7 @@ $('reset').onclick = () => {
   if (newHero) view.centerOn(newHero.x, newHero.y);
   say(`Новая игра: ${scenarioSelect.options[scenarioSelect.selectedIndex]?.text ?? 'Классическая карта'}.`);
 };
+$('defeat-new-game').onclick = () => $('reset').click();
 addEventListener('resize', () => {
   if (machine.mode === MODES.ADVENTURE_MAP) view.resize();
   else if (machine.mode === MODES.COMBAT_SCREEN) combatView.resize();
@@ -1222,6 +1247,10 @@ addEventListener('resize', () => {
 addEventListener('visibilitychange', () => { if (document.hidden) persistGameState(); });
 
 hud();
+if (!bridgeTestMode && player0()?.defeated) {
+  showHumanDefeatScreen();
+  say('Поражение. Начните новую игру, чтобы сыграть снова.');
+}
 if (!bridgeTestMode) {
   const startingHero = hero();
   if (startingHero) {

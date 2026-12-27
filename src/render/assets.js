@@ -577,6 +577,40 @@ export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
 }
 
 /**
+ * Подготавливает контекст одного из 4×4 атласов гор.
+ * Индекс кадра 0..15 соответствует row-major порядку.
+ * @param {boolean} snowy
+ */
+export function prepareMountainAtlasFrame(snowy = false) {
+  const name = snowy ? 'snow_mountains' : 'mountains';
+  const entry = getAtlas(name);
+  const img = entry.ok && !entry.failed ? entry.img : null;
+  const ready = Boolean(
+    img
+    && img.naturalWidth === 512
+    && img.naturalHeight === 512
+  );
+  if (!ready || !img) return NOT_READY_TILE_FRAME;
+  return {
+    ready: true,
+    img,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {number} frame
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     * @returns {boolean}
+     */
+    drawFrame(c, frame, dx, dy, dw, dh) {
+      if (!Number.isInteger(frame) || frame < 0 || frame >= 16) return false;
+      const sx = (frame % 4) * 128;
+      const sy = Math.floor(frame / 4) * 128;
+      c.drawImage(img, sx, sy, 128, 128, dx, dy, dw, dh);
+      return true;
+    }
+  };
+}
+
+/**
  * Подготавливает единый контекст отрисовки ландшафтных тайлов на один кадр:
  * проверяет готовность terrain_expansion и tiles ровно один раз за кадр
  * и предразрешает прямоугольники выборки без regex и повторных вызовов getAtlas/ensureAtlasMeta.

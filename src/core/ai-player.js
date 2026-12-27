@@ -91,12 +91,18 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const storedForcedAssault = state.aiForcedTownAssaults?.[playerKey];
   const previousForcedAssault = storedForcedAssault?.lostDay === lastTownLossDay
     ? storedForcedAssault : null;
+  const recoveryTaskCommitted = lostLastTown && forcedTownTargetId != null
+    && (getAiTaskSnapshot(state, playerId)?.tasks ?? []).some(task =>
+      String(task.targetId) === forcedTownTargetId
+      && ownHeroes.some(hero => String(hero.id) === String(task.assignedHeroId))
+      && ['assigned', 'active', 'paused'].includes(task.status)
+      && (task.type === 'capture_town' || task.metadata?.objectiveType === 'recapture_town'));
   // Do not wait until crisis day seven when the selected target needs several
   // movement days: launch on the last day that still allows arrival by the deadline.
   const launchForcedAssault = lostLastTown
     && shouldBeginForcedTownAssault(state, playerId, currentDay, forcedTownTarget, ownHeroes);
   const forcedTownRecovery = isAiForcedTownRecoveryActive(state, playerId, currentDay)
-    || (lostLastTown && (launchForcedAssault || Boolean(previousForcedAssault)));
+    || (lostLastTown && (launchForcedAssault || recoveryTaskCommitted || Boolean(previousForcedAssault)));
   // Once launched, the emergency route is sticky: falling ETA after today's
   // movement must not release the hero into ordinary mine/resource planning.
   if (forcedTownRecovery && forcedTownTargetId) {

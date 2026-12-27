@@ -224,7 +224,7 @@ function getAtlas(name) {
       entry.ok = false;
       entry.failed = true;
     };
-    const extension = name === BRIDGE_JUNCTION_ATLAS ? 'svg' : 'png';
+    const extension = name === BRIDGE_JUNCTION_ATLAS || name === 'forest' || name === 'snow_forest' ? 'svg' : 'png';
     img.src = `/assets/atlas/${name}.${extension}`;
     atlases.set(name, entry);
   }
@@ -607,6 +607,37 @@ export function prepareMountainAtlasFrame(snowy = false) {
       const sx = (frame % MOUNTAIN_ATLAS_SIZE.columns) * MOUNTAIN_ATLAS_SIZE.tileWidth;
       const sy = Math.floor(frame / MOUNTAIN_ATLAS_SIZE.columns) * MOUNTAIN_ATLAS_SIZE.tileHeight;
       c.drawImage(img, sx, sy, MOUNTAIN_ATLAS_SIZE.tileWidth, MOUNTAIN_ATLAS_SIZE.tileHeight, dx, dy, dw, dh);
+      return true;
+    }
+  };
+}
+
+
+/**
+ * Prepare one of the transparent 8-frame forest sprite atlases.
+ * Each 256×256 frame is anchored at its bottom centre by the caller.
+ * @param {boolean} snowy
+ */
+export function prepareForestAtlasFrame(snowy = false) {
+  const name = snowy ? 'snow_forest' : 'forest';
+  const entry = getAtlas(name);
+  const img = entry.ok && !entry.failed ? entry.img : null;
+  const ready = Boolean(img && img.naturalWidth === 1024 && img.naturalHeight === 512);
+  if (!ready || !img) return NOT_READY_TILE_FRAME;
+  return {
+    ready: true,
+    img,
+    /**
+     * @param {CanvasRenderingContext2D} c
+     * @param {number} frame
+     * @param {number} dx @param {number} dy @param {number} dw @param {number} dh
+     * @returns {boolean}
+     */
+    drawFrame(c, frame, dx, dy, dw, dh) {
+      if (!Number.isInteger(frame) || frame < 0 || frame >= 8) return false;
+      const sx = (frame % 4) * 256;
+      const sy = Math.floor(frame / 4) * 256;
+      c.drawImage(img, sx, sy, 256, 256, dx, dy, dw, dh);
       return true;
     }
   };

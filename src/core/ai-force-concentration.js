@@ -60,7 +60,8 @@ export function getTownAssaultArrivalDays(state, hero, town) {
   if (!state?.map || !hero || !town) return Number.MAX_SAFE_INTEGER;
   const path = findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero));
   if (!path) return Number.MAX_SAFE_INTEGER;
-  if (!path.tiles.length) return 1;
+  // A hero already standing on the town tile cannot trigger its capture by stepping onto it.
+  if (!path.tiles.length) return Number.MAX_SAFE_INTEGER;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
   const movementPoints = Math.max(0, Number(hero.movementPoints) || 0);

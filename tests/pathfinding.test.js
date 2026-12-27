@@ -69,3 +69,21 @@ test('путь обходит шахты, монстров, города и др
   assert.ok(mineTarget);
   assert.deepEqual(mineTarget.tiles.at(-1) && { x: mineTarget.tiles.at(-1).x, y: mineTarget.tiles.at(-1).y }, { x: 2, y: 1 });
 });
+
+test('лес и горы непроходимы, старые карты без слоя препятствий остаются совместимыми', () => {
+  const map = createTileMap(5, 3);
+  map.features[1 * map.width + 2] = 3;
+  assert.equal(isPassable(map, 2, 1), false);
+  assert.equal(findPath(map, P(0, 1), P(4, 1)).tiles.some(t => t.x === 2 && t.y === 1), false);
+  const legacy = { width: 3, height: 3, terrain: Array(9).fill(0), roads: Array(9).fill(false), objects: [] };
+  assert.equal(isPassable(legacy, 1, 1), true);
+});
+
+test('герой не протискивается по диагонали между двумя непроходимыми клетками', () => {
+  const map = createTileMap(4, 4);
+  map.features[1 * map.width + 2] = 3;
+  map.features[2 * map.width + 1] = 1;
+  const route = findPath(map, P(1, 1), P(2, 2));
+  assert.ok(route, 'a longer route around the corner remains available');
+  assert.notDeepEqual({ x: route.tiles[0].x, y: route.tiles[0].y }, { x: 2, y: 2 });
+});

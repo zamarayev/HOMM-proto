@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="512" viewBox="0 0 1024 512">
+<defs>
+ <linearGradient id="canopy" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b8d1d5"/><stop offset=".48" stop-color="#3e6570"/><stop offset="1" stop-color="#263f49"/></linearGradient>
+ <linearGradient id="bough" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#b8d1d5"/><stop offset=".55" stop-color="#3e6570"/><stop offset="1" stop-color="#263f49"/></linearGradient>
+ <linearGradient id="bark" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#655e50"/><stop offset=".48" stop-color="#918879"/><stop offset="1" stop-color="#655e50"/></linearGradient>
+ <g id="spruce">
+  <path d="M126 246 Q120 195 124 135 L132 40 Q137 18 141 42 L150 138 Q153 198 146 246Z" fill="url(#bark)" stroke="#302b22" stroke-width="3"/>
+  <path d="M134 38 C119 68 100 80 78 93 C91 98 102 100 111 99 C91 121 72 135 53 146 C76 151 91 150 103 145 C80 168 64 184 43 197 C71 204 91 199 110 190 C92 211 80 225 63 238 Q132 260 202 238 C185 222 174 208 156 190 C176 198 193 201 219 197 C199 182 184 164 161 145 C179 151 197 151 223 146 C204 132 183 117 165 99 C178 101 190 99 204 93 C182 80 160 66 144 38Z" fill="url(#bough)" stroke="#263f49" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M134 42 Q126 83 100 105 Q119 106 132 94 Q121 132 86 151 Q113 153 132 135 Q119 177 79 198 Q111 199 133 179 Q121 218 98 235 Q135 249 169 235 Q149 213 143 179 Q166 199 193 198 Q157 176 145 135 Q166 153 193 151 Q159 130 146 94 Q164 106 182 105 Q151 81 140 42Z" fill="none" stroke="#b8d1d5" stroke-width="5" stroke-linecap="round" opacity=".72"/>
+ </g>
+ <g id="fir">
+  <path d="M126 247 Q130 172 127 45 Q135 22 143 46 Q141 176 149 247Z" fill="url(#bark)" stroke="#302b22" stroke-width="3"/>
+  <path d="M136 43 Q116 81 86 91 Q101 105 116 101 Q88 127 56 137 Q79 153 105 145 Q82 173 43 190 Q74 202 109 185 Q89 216 67 235 Q132 260 202 235 Q180 214 161 185 Q195 202 226 190 Q188 171 164 145 Q192 153 216 137 Q184 125 157 101 Q176 105 190 91 Q157 79 136 43Z" fill="url(#bough)" stroke="#263f49" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M135 50 Q121 97 94 111 M136 95 Q115 145 77 158 M139 141 Q118 190 83 207 M141 65 Q158 104 181 112 M142 111 Q168 151 200 158 M143 158 Q166 197 196 207" fill="none" stroke="#b8d1d5" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+ </g>
+ <g id="pine">
+  <path d="M126 248 Q132 174 129 80 L139 43 L147 86 Q145 175 151 248Z" fill="url(#bark)" stroke="#302b22" stroke-width="3"/>
+  <path d="M137 53 C105 70 88 82 67 104 C92 100 107 99 125 91 C96 116 74 134 52 160 C83 153 105 145 130 127 C111 158 90 186 69 215 C102 208 124 194 139 174 C155 197 177 210 210 215 C190 185 167 157 148 127 C174 146 196 153 226 160 C202 133 179 113 151 91 C170 99 188 101 212 104 C189 82 167 69 137 53Z" fill="url(#bough)" stroke="#263f49" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M91 111 Q128 115 137 91 Q154 116 190 111 M75 167 Q124 171 139 139 Q157 171 203 167 M91 210 Q130 212 139 183 Q157 212 188 210" fill="none" stroke="#b8d1d5" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <g id="sapling">
+  <path d="M128 247 Q125 177 131 89 L139 54 L146 92 Q145 182 150 247Z" fill="url(#bark)" stroke="#302b22" stroke-width="3"/>
+  <path d="M138 59 Q117 91 94 103 Q113 110 130 99 Q107 132 82 145 Q109 151 132 134 Q117 174 95 203 Q135 222 178 203 Q157 173 145 134 Q166 151 193 145 Q166 129 147 99 Q163 109 181 103 Q155 89 138 59Z" fill="url(#bough)" stroke="#263f49" stroke-width="4" stroke-linejoin="round"/>
+ </g>
+ <g id="oak">
+  <path d="M124 247 Q119 191 132 134 L120 103 L95 83 L104 74 L137 105 L153 78 L166 83 L147 124 L153 247Z" fill="url(#bark)" stroke="#302b22" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M128 133 Q89 133 65 105 M142 126 Q174 123 197 95 M130 111 Q118 75 111 63" fill="none" stroke="#918879" stroke-width="9" stroke-linecap="round"/>
+  <g fill="url(#canopy)" stroke="#263f49" stroke-width="3">
+   <circle cx="72" cy="91" r="37"/><circle cx="103" cy="67" r="40"/><circle cx="142" cy="66" r="43"/><circle cx="178" cy="91" r="38"/><circle cx="104" cy="111" r="39"/><circle cx="151" cy="111" r="42"/><circle cx="198" cy="116" r="29"/>
+  </g>
+  <g fill="#b8d1d5" opacity=".72"><circle cx="88" cy="69" r="10"/><circle cx="126" cy="48" r="12"/><circle cx="164" cy="82" r="11"/><circle cx="108" cy="104" r="9"/><circle cx="180" cy="119" r="8"/></g>
+ </g>
+ <g id="brush">
+  <path d="M30 244 Q42 203 62 218 Q74 169 96 209 Q120 167 139 212 Q163 181 181 217 Q209 191 225 244Z" fill="url(#canopy)" stroke="#263f49" stroke-width="4"/>
+  <g fill="#b8d1d5" opacity=".72"><circle cx="68" cy="218" r="11"/><circle cx="111" cy="204" r="12"/><circle cx="157" cy="216" r="10"/><circle cx="193" cy="226" r="8"/></g>
+  <path d="M64 241 Q72 214 79 202 M143 243 Q149 216 163 203" fill="none" stroke="#918879" stroke-width="5" stroke-linecap="round"/>
+ </g>
+</defs>
+<!-- Frame 0: tall spruce -->
+<g transform="translate(0 0)"><use xlink:href="#spruce"/></g>
+<!-- Frame 1: dense fir -->
+<g transform="translate(256 0)"><use xlink:href="#fir"/></g>
+<!-- Frame 2: broad pine -->
+<g transform="translate(512 0)"><use xlink:href="#pine"/></g>
+<!-- Frame 3: young tree -->
+<g transform="translate(768 0)"><use xlink:href="#sapling"/></g>
+<!-- Frame 4: deciduous oak -->
+<g transform="translate(0 256)"><use xlink:href="#oak"/></g>
+<!-- Frame 5: compact conifer cluster -->
+<g transform="translate(256 256)"><use xlink:href="#spruce" transform="translate(-35 10) scale(.72 .86)"/><use xlink:href="#fir" transform="translate(42 0) scale(.86 .96)"/><use xlink:href="#sapling" transform="translate(5 35) scale(.62 .68)"/></g>
+<!-- Frame 6: mixed trees and shrubs -->
+<g transform="translate(512 256)"><use xlink:href="#oak" transform="translate(-35 10) scale(.76 .82)"/><use xlink:href="#spruce" transform="translate(48 0) scale(.72 .9)"/><use xlink:href="#brush" transform="translate(8 35) scale(.9 .7)"/></g>
+<!-- Frame 7: low undergrowth -->
+<g transform="translate(768 256)"><use xlink:href="#brush"/><path d="M36 244 Q48 210 63 191 M195 244 Q185 212 173 194" fill="none" stroke="#8faeb0" stroke-width="7" stroke-linecap="round"/></g>
+<g fill="none" stroke="#f3fbfc" stroke-width="7" stroke-linecap="round" opacity=".88"><path d="M134 40 L119 86 M135 91 L103 135 M140 141 L103 187 M140 190 L119 222 M390 43 L374 87 M391 93 L358 139 M397 142 L359 188 M652 53 L632 107 M651 119 L616 165 M140 286 L111 329 M140 344 L109 385"/></g>
+</svg>

@@ -13,6 +13,8 @@ const ASSETS = [
   './assets/atlas/tiles.png',
   './assets/atlas/mountains.png',
   './assets/atlas/snow_mountains.png',
+  './assets/atlas/forest.svg',
+  './assets/atlas/snow_forest.svg',
   './assets/atlas/mountain-atlas.json',
   './assets/atlas/terrain_expansion.png',
   './assets/atlas/terrain_expansion.json',

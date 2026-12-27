@@ -192,7 +192,7 @@ export function getVisibleFeatureCells(group, width, left, top, right, bottom) {
   const visible = [];
   const minX = Math.max(0, Math.ceil(left));
   const minY = Math.max(0, Math.ceil(top));
-  const maxX = Math.floor(right);
+  const maxX = Math.min(width - 1, Math.floor(right));
   const maxY = Math.floor(bottom);
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {

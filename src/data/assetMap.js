@@ -116,6 +116,9 @@ export const SHOREWALK_ATLAS_KEYS = Object.freeze([
   'shorewalk.bridge_join'
 ]);
 
+export const MOUNTAIN_ATLAS_SIZE = Object.freeze({ width: 512, height: 512, columns: 4, rows: 4, tileWidth: 128, tileHeight: 128, frameCount: 16 });
+export const MOUNTAIN_ATLASES = Object.freeze({ normal: 'mountains', snow: 'snow_mountains' });
+
 export const TERRAIN_EXPANSION_ATLAS = 'terrain_expansion';
 export const TERRAIN_EXPANSION_SIZE = Object.freeze({
   width: 256,

@@ -1,58 +1,56 @@
-# Production release candidate — current AI strategy package
+# Production release candidate — Stage gameplay and world presentation
 
 Status: **CANDIDATE — NOT APPROVED FOR PRODUCTION**
-Branch: `release/ai-production-candidate-2026-12`
-Base: `main` at `f9400f8534a0b56351dd3e9a525b833b3ece0d59`
-Integration source audited: `develop` at `01fc1cb48de898cb38a76461b2e6b745af3cf9cf`
+Branch: `release/stage-gameplay-graphics-2026-12`
+Base: `main` at `53bce5afabd59e3ce5809ea49c4d29cf0a5fca63`
+Source: `preprod` at `d9e9f9fa8bf41594c236dcf83b0b27d6a3bd2495`
 Target: `main` (Production)
 
 ## Purpose
 
-This is an allow-list release assembled directly on the current Production baseline. It is **not** a merge of `develop`.
-It packages the AI behavior currently tested on Stage, including the positive castle-exchange, counterattack, and passive-garrison behavior observed by the owner after PR #109.
+Bring the reviewed Stage-only game and presentation changes into a release branch based on the current Production baseline. This is a selective file-level promotion, not a merge of all Stage, develop, or historical feature branches.
 
 ## Included
 
-- Current AI orchestration in `src/core/ai-player.js`, with the town-recovery-only `player.defeated` turn guard deliberately omitted.
-- Global task planning, task manager, task arbitration, hero roles, objective replanning, and serializable task/expedition state.
-- Combat evaluation and risk estimation, strategic scoring categories, strategic scoring, route valuation, and resource valuation.
-- Town threat assessment, recoverability, surveillance, counter-pressure, and passive garrison reinforcement.
-- AI-only lost-town ownership records and viable recapture priority. This is strategic AI behavior, not the global seven-day defeat/recovery lifecycle.
-- Kingdom development/building priorities and corresponding AI recruitment behavior.
-- Duskhold creature roster cost adjustment: the four native creature types use gold-only costs, preserving rare resources for higher-tier strategic needs.
-- Service worker cache version bump from `homm-proto-v46` to `homm-proto-v47`, so installed PWAs do not retain the previous cached application files.
-- Corresponding focused AI tests, including regressions for task persistence, recapture, defense, counter-pressure, recruitment, and kingdom development.
+- Modular scenario loading with the existing classic scenario and the new 56×40 large-map scenario, including scenario selection in the settings UI.
+- Large-map generation: four starting areas, connected roads, resource/mine placement, neutral guards, natural obstacles, and deterministic generation.
+- Map feature data and pathfinding support for forests/mountains as blocking scenery; prevent diagonal corner-cutting through two blocked cells.
+- Guarded mine/resource interactions: underlying rewards are not granted while a neutral guard remains.
+- Connected forest and mountain rendering, including normal and snowy atlases and their metadata.
+- Unified mine/resource artwork for the seven resource types.
+- Updated mobile toolbar/settings layout.
+- Service-worker cache version and precache entries for the newly shipped modules and atlases.
+- Focused scenario, pathfinding, bridge/rendering, terrain-transition, performance-monitor, and feature-component regression tests.
 
-## Additive AI save data
+## Already present in Production
 
-The AI package stores optional metadata on the existing game-state JSON: task snapshots, town-excursion returns, town ownership snapshots, AI lost-town recovery records, and town-surveillance observations. The existing serializer already preserves additional state properties. `SAVE_VERSION` remains `4`; no migration or required field was added. Older saves without these optional fields initialize them lazily.
+The AI task-planning, defense/recruitment, empty-town priority, and AI-only seven-day last-town breakthrough implementation are already present in `main`. Their source/test blobs were checked against `preprod` and are identical; this candidate does not need to copy them again.
 
 ## Explicitly excluded
 
-- `src/core/town-recovery.js` and its global player town-recovery lifecycle.
-- Seven-day defeat countdown, `player.townRecovery`, `player.defeated`, defeat events, defeat screen, and restart UI.
-- Town-recovery hooks in `src/core/adventure.js`, `src/core/turn-system.js`, and `src/main.js`.
-- The seven-day lifecycle test additions in `tests/end-day-cycle.test.js`, plus `tests/town-recovery.test.js` and `tests/town-recovery-integration.test.js`.
-- `index.html` UI/layout changes and `.github/workflows/deploy-preprod.yml`.
-- Map generation, terrain, roads, bridges, geometry, pathfinding, movement costs, collision rules, battle semantics, unrelated UI, and unrelated documentation changes.
-- Any other changes present only on `develop` that are not listed above.
+- The global seven-day townless defeat/recovery lifecycle for both human and AI players, including `src/core/town-recovery.js`, defeat UI/events, and related turn-system hooks. This is not the AI-only forced breakthrough already shipped.
+- Stage deployment workflow changes and Stage-specific workflow configuration. Production's `.github/workflows/deploy-preprod.yml` and `.github/workflows/quality-checks.yml` remain based on `main`.
+- Stage's alternate branch/deployment policy text. This candidate updates the Production policy only to clarify the current release scope.
+- Unmerged or unrelated work that exists only on `develop` or other feature branches.
+- Save-format changes: `SAVE_VERSION` remains `4`; no required migration is introduced.
+- Changes to combat semantics, economy balance, or unrelated AI behavior beyond the verified current Production baseline.
 
-## Release assembly rules
+## Release assembly and review rules
 
-1. Production baseline is always `main`; `develop` is an integration source, never a Production release base.
-2. Only files explicitly listed in this allow-list may be copied from the integration source.
-3. The candidate must be reviewed as an exact diff against `main`; no full merge of `develop`.
-4. Excluded seven-day defeat/recovery behavior must remain absent even if it is already merged into `develop`.
-5. A later change on `develop` is not included unless explicitly reviewed and added to this manifest.
-6. Creating or merging this PR does not authorize Production deployment. Deployment requires separate explicit owner approval.
+1. The branch is based on the exact current `main` HEAD.
+2. Only the reviewed Stage file set is copied; no branch merge or history rewrite is performed.
+3. Main-only project context documents are preserved.
+4. Production deployment and merge remain subject to the owner's explicit approvals.
+5. After release, syncing `preprod` to `main` is a separate, reviewed operation.
 
 ## Validation checklist
 
-- [ ] Review exact diff against `main`; verify only allow-listed source, tests, service-worker cache bump, and this manifest are present.
-- [ ] Confirm no import or hook to `src/core/town-recovery.js`, no seven-day timer, defeat flow, UI, or `player.defeated` guard.
-- [ ] Confirm `SAVE_VERSION` remains `4` and older saves without optional AI metadata remain valid.
-- [ ] Confirm no map, pathfinding, movement, battle, or unrelated UI changes.
-- [ ] Run the full test suite, lint, and production build on the assembled candidate.
-- [ ] Review CI results and any test gaps.
-- [ ] Owner reviews and explicitly approves merge to `main`.
-- [ ] Owner separately approves Production deployment.
+- [ ] Review every changed file against `main`; confirm the candidate contains only the scope above.
+- [ ] Confirm the global human-and-AI defeat lifecycle remains absent.
+- [ ] Confirm `SAVE_VERSION = 4` and legacy saves without scenario metadata still load as the classic scenario.
+- [ ] Confirm Stage deployment workflow and Production CI workflow were not replaced by Stage variants.
+- [ ] Run full `npm test`, `npm run lint`, and `npm run build` through GitHub Actions.
+- [ ] Inspect CI results and resolve any failures.
+- [ ] Review visual/runtime behavior where an available deployment or browser check permits it.
+- [ ] Wait for explicit owner approval before merging to `main`.
+- [ ] Wait for separate explicit approval before Production deployment.

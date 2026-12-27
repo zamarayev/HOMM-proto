@@ -21,6 +21,7 @@ import {
   roundRectPath
 } from './sprites.js';
 import { BASE_LAYOUT_RATIOS } from './scale-config.js';
+import { drawConnectedFeatureComponents } from './feature-components.js';
 
 function ownerFlagColor(owner, faction = null) {
   if (owner === 0) return '#3b82f6';
@@ -1135,22 +1136,6 @@ export function getTransitionBlendConfig(baseTid, topTid) {
     return { softAlpha: 0.22, fringeAlpha: 0 };
   }
   return { softAlpha: 0.30, fringeAlpha: 0 };
-}
-
-/**
- * Адаптивный цвет линии тактической сетки по паре соседних биомов суши
- * для снижения контраста на снегу/песке и сохранения читаемости на болоте и земле.
- * @param {number} tidA @param {number} tidB
- * @returns {string}
- */
-export function getTacticalGridEdgeStyle(tidA, tidB) {
-  if (tidA === 3 && tidB === 3) return 'rgba(104, 134, 162, 0.068)';
-  if (tidA === 3 || tidB === 3) return 'rgba(84, 108, 130, 0.045)';
-  if (tidA === 2 || tidB === 2) return 'rgba(116, 86, 42, 0.055)';
-  if ((tidA === 4 || tidA === 1) && (tidB === 4 || tidB === 1)) {
-    return 'rgba(218, 224, 198, 0.085)';
-  }
-  return 'rgba(18, 22, 14, 0.075)';
 }
 
 /**
@@ -3523,6 +3508,18 @@ export class AdventureView {
    * @param {number} x @param {number} y @param {number} px @param {number} py @param {number} T
    * @param {any} [tileCtx]
    */
+  /**
+   * Процедурные природные препятствия поверх базового биома.
+   * Силуэты перекрывают соседние клетки, поэтому массивы не выглядят набором квадратных значков.
+   */
+  /**
+   * Рисует природные массивы с вариативными силуэтами и объёмными гранями.
+   * Каждый тайл использует стабильный hash, поэтому картинка не мерцает между кадрами.
+   */
+  drawMapFeatures(c, m, x0, y0, x1, y1, T, cam) {
+    drawConnectedFeatureComponents(c, m, x0, y0, x1, y1, T, cam);
+  }
+
   drawTerrainTile(c, m, x, y, px, py, T, tileCtx = null) {
     if (!isMapValid(m) || x < 0 || y < 0 || x >= m.width || y >= m.height || !(T > 0)) return;
     const tid = terrainAtClamped(m, x, y);
@@ -3686,54 +3683,6 @@ export class AdventureView {
     c.restore();
   }
 
-  /**
-   * Адаптивная тактическая сетка суши в один проход (без двойных рёбер, разрывов и без линий по воде).
-   * @param {CanvasRenderingContext2D} c
-   * @param {any} m @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} T @param {any} cam
-   */
-  drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam) {
-    const isLand = (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.terrain[y * m.width + x] !== 6;
-    /** @type {Map<string, number[]>} */
-    const buckets = new Map();
-    const pushSeg = (style, ax, ay, bx, by) => {
-      let arr = buckets.get(style);
-      if (!arr) { arr = []; buckets.set(style, arr); }
-      arr.push(ax, ay, bx, by);
-    };
-
-    for (let y = y0; y <= y1; y++) {
-      const py = y * T - cam.y;
-      for (let x = x0; x <= x1; x++) {
-        if (!isLand(x, y)) continue;
-        const tid = m.terrain[y * m.width + x];
-        const px = x * T - cam.x;
-        if (x > 0 && isLand(x - 1, y)) {
-          const leftTid = m.terrain[y * m.width + (x - 1)];
-          const lx = Math.round(px) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(leftTid, tid), lx, py, lx, py + T);
-        }
-        if (y > 0 && isLand(x, y - 1)) {
-          const topTid = m.terrain[(y - 1) * m.width + x];
-          const ty = Math.round(py) + 0.5;
-          pushSeg(getTacticalGridEdgeStyle(topTid, tid), px, ty, px + T, ty);
-        }
-      }
-    }
-
-    if (buckets.size === 0) return;
-    c.save();
-    c.lineWidth = 1;
-    for (const [style, segs] of buckets) {
-      c.strokeStyle = style;
-      c.beginPath();
-      for (let i = 0; i < segs.length; i += 4) {
-        c.moveTo(segs[i], segs[i + 1]);
-        c.lineTo(segs[i + 2], segs[i + 3]);
-      }
-      c.stroke();
-    }
-    c.restore();
-  }
 
   /** @param {((stats: any) => void) | null} fn */
   setBridgeDiagListener(fn) {
@@ -4424,11 +4373,7 @@ export class AdventureView {
       tSub = performance.now();
     }
 
-    this.drawTacticalGrid(c, m, x0, y0, x1, y1, T, cam);
-    if (perf) {
-      perf.recordSubsystem('grid', performance.now() - tSub);
-      tSub = performance.now();
-    }
+    this.drawMapFeatures(c, m, x0, y0, x1, y1, T, cam);
 
     const bridgeCtx = prepareBridgeAtlasFrame();
     const roadCtx = prepareRoadAtlasFrame();

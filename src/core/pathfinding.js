@@ -63,6 +63,9 @@ export function findPath(map, from, to, blocked = null) {
     for (const [dx, dy] of DIRS) {
       const nx = cx + dx, ny = cy + dy;
       if (!isPassable(map, nx, ny)) continue;
+      // Запрещаем диагональное «протискивание» между двумя непроходимыми клетками.
+      if (dx !== 0 && dy !== 0
+        && (!isPassable(map, cx + dx, cy) || !isPassable(map, cx, cy + dy))) continue;
       const ni = ny * w + nx;
       if (blocked?.has(ni) && ni !== goal && ni !== start) continue;
       if (closed[ni]) continue;

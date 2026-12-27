@@ -181,7 +181,7 @@ test('5. Агрегация подсистем и реальная интегр�
     assert.ok(snap.shore.transitionCacheMisses > 0);
     assert.equal(snap.subsystems.terrain.calls, 2);
     assert.equal(snap.subsystems.shorelineDraw.calls, 2);
-    assert.equal(snap.subsystems.grid.calls, 2);
+    assert.equal(snap.subsystems.grid.calls, 0);
     assert.equal(snap.subsystems.roads.calls, 2);
     assert.equal(snap.subsystems.objects.calls, 2);
     assert.equal(snap.subsystems.heroes.calls, 2);

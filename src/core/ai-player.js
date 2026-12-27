@@ -82,12 +82,15 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
   const currentDay = Number(state.day ?? 1);
   const playerKey = String(playerId);
-  const lostLastTown = ownTowns.length === 0 && getAiLastTownLossDay(state, playerId) != null;
+  const lastTownLossDay = getAiLastTownLossDay(state, playerId);
+  const lostLastTown = ownTowns.length === 0 && lastTownLossDay != null;
   const forcedTownTarget = lostLastTown
     ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
     : null;
   const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
-  const previousForcedAssault = state.aiForcedTownAssaults?.[playerKey];
+  const storedForcedAssault = state.aiForcedTownAssaults?.[playerKey];
+  const previousForcedAssault = storedForcedAssault?.lostDay === lastTownLossDay
+    ? storedForcedAssault : null;
   // Do not wait until crisis day seven when the selected target needs several
   // movement days: launch on the last day that still allows arrival by the deadline.
   const launchForcedAssault = lostLastTown
@@ -101,6 +104,7 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
       || Array.isArray(state.aiForcedTownAssaults)) state.aiForcedTownAssaults = {};
     state.aiForcedTownAssaults[playerKey] = {
       targetId: forcedTownTargetId,
+      lostDay: lastTownLossDay,
       startedDay: Number.isInteger(previousForcedAssault?.startedDay)
         ? previousForcedAssault.startedDay : currentDay
     };

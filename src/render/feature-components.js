@@ -68,7 +68,7 @@ export function buildForestPlacements(features, width, group) {
     const roll = h % 16;
     const frame = roll < 4 ? 0 : roll < 7 ? 1 : roll < 9 ? 2 : roll < 11 ? 3 : roll < 13 ? 4 : roll === 13 ? 5 : 6;
     const jitter = (((h >>> 5) & 31) / 31 - 0.5) * 0.22;
-    const size = 1.18 + ((h >>> 10) & 7) * 0.045;
+    const size = 1.45 + ((h >>> 10) & 7) * 0.045;
     const anchorY = y + 0.94 + (((h >>> 17) & 7) / 7) * 0.035;
     placements.push({ frame, x: x + 0.5 + jitter, y: anchorY, size, anchorY });
     if (((h >>> 21) & 3) === 0) {
@@ -217,22 +217,63 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
         continue;
       }
 
-      // Procedural fallback while the dedicated transparent forest atlas is loading or unavailable.
+      // Keep the established procedural renderer as a safe fallback if an atlas fails to load.
+      c.fillStyle = snowy ? 'rgba(63, 91, 101, .64)' : 'rgba(17, 43, 22, .72)';
+      c.beginPath();
+      for (const index of group.cells) {
+        const x = index % map.width, y = Math.floor(index / map.width);
+        c.ellipse((x + .5) * T - camera.x, (y + .57) * T - camera.y, T * .69, T * .49, 0, 0, Math.PI * 2);
+      }
+      c.fill();
+      c.save();
+      c.beginPath();
+      c.rect(group.minX * T - camera.x - T * .24, group.minY * T - camera.y - T * .24,
+        (group.maxX - group.minX + 1) * T + T * .48, (group.maxY - group.minY + 1) * T + T * .48);
+      c.clip();
       for (const index of group.cells) {
         const x = index % map.width, y = Math.floor(index / map.width);
         const h = featureHash(x + 71, y + 113);
         const cx = (x + .5 + ((h & 15) / 100 - .075)) * T - camera.x;
-        const baseY = (y + .92) * T - camera.y;
-        const size = T * (.82 + ((h >>> 8) & 7) * .035);
-        const top = baseY - size;
-        c.fillStyle = snowy ? '#355963' : '#24502a';
-        c.beginPath();
-        c.moveTo(cx, top);
-        c.lineTo(cx - size * .36, baseY - size * .12);
-        c.quadraticCurveTo(cx, baseY + size * .05, cx + size * .36, baseY - size * .12);
-        c.closePath();
-        c.fill();
+        const baseY = (y + .86) * T - camera.y;
+        const count = 2 + ((h >>> 5) & 1);
+        for (let n = 0; n < count; n++) {
+          const dx = (n - (count - 1) / 2) * T * .27;
+          const size = T * (.76 + ((h >>> (8 + n * 3)) & 7) * .035);
+          const top = baseY - size;
+          c.fillStyle = snowy ? ['#294751', '#355963', '#456b73'][n] : ['#153a20', '#24502a', '#315f31'][n];
+          c.beginPath();
+          c.moveTo(cx + dx, top);
+          c.lineTo(cx + dx - size * .36, baseY - size * .42);
+          c.lineTo(cx + dx - size * .23, baseY - size * .43);
+          c.lineTo(cx + dx - size * .43, baseY - size * .12);
+          c.quadraticCurveTo(cx + dx, baseY + size * .04, cx + dx + size * .43, baseY - size * .12);
+          c.lineTo(cx + dx + size * .23, baseY - size * .43);
+          c.lineTo(cx + dx + size * .36, baseY - size * .42);
+          c.closePath();
+          c.fill();
+          c.fillStyle = snowy ? 'rgba(218, 238, 241, .78)' : 'rgba(105, 148, 73, .62)';
+          c.beginPath();
+          c.moveTo(cx + dx, top + size * .05);
+          c.lineTo(cx + dx - size * .19, baseY - size * .48);
+          c.lineTo(cx + dx - size * .04, baseY - size * .53);
+          c.lineTo(cx + dx + size * .13, baseY - size * .45);
+          c.closePath();
+          c.fill();
+        }
       }
+      c.restore();
+      c.strokeStyle = snowy ? 'rgba(205, 229, 234, .34)' : 'rgba(93, 125, 61, .42)';
+      c.lineWidth = Math.max(1, T * .055);
+      c.beginPath();
+      for (const index of group.cells) {
+        const x = index % map.width, y = Math.floor(index / map.width);
+        const px = x * T - camera.x, py = y * T - camera.y;
+        if (x === 0 || Number(map.features[index - 1]) !== group.feature) { c.moveTo(px, py + T * .2); c.lineTo(px, py + T * .8); }
+        if (x + 1 === map.width || Number(map.features[index + 1]) !== group.feature) { c.moveTo(px + T, py + T * .2); c.lineTo(px + T, py + T * .8); }
+        if (y === 0 || Number(map.features[index - map.width]) !== group.feature) { c.moveTo(px + T * .2, py); c.lineTo(px + T * .8, py); }
+        if (y + 1 === map.height || Number(map.features[index + map.width]) !== group.feature) { c.moveTo(px + T * .2, py + T); c.lineTo(px + T * .8, py + T); }
+      }
+      c.stroke();
     } else {
       const mountainAtlas = prepareMountainAtlasFrame(snowy);
       if (mountainAtlas.ready) {

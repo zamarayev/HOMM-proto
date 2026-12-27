@@ -144,3 +144,42 @@ test('forced target selection prefers an on-time town over a weaker town that ca
   const selected = chooseForcedTownAssaultTarget(state, 1, [hero]);
   assert.equal(selected?.id, 'reachable');
 });
+
+
+test('arrival estimate counts whole tiles instead of dividing aggregate path cost', () => {
+  const state = fixture();
+  const hero = state.heroes[0];
+  state.heroes = [hero];
+  state.map = createTileMap(20, 3, 4);
+  const target = createTown({ id: 'swamp-town', owner: 0, name: 'Swamp', x: 18, y: 1 });
+  state.towns = [target];
+  hero.x = 1;
+  hero.y = 1;
+  hero.movementMax = 1500;
+  hero.movementPoints = 1500;
+
+  // 17 swamp steps cost 2,975 movement points, but only 8 whole steps fit
+  // into a 1,500-point day: the hero needs three turns, not two.
+  assert.equal(getTownAssaultArrivalDays(state, hero, target), 3);
+});
+
+test('forced target selection uses the recorded loss day when the explicit timer field is absent', () => {
+  const state = fixture();
+  const hero = state.heroes[0];
+  state.heroes = [hero];
+  state.map = createTileMap(60, 5, 4);
+  hero.x = 1;
+  hero.y = 1;
+  hero.movementMax = 1500;
+  hero.movementPoints = 1500;
+  state.day = 5;
+  state.aiTownRecoveryRecords = { '1': { 'lost-town': { lostDay: 2 } } };
+  const weakerButOnTime = createTown({ id: 'weaker-on-time', owner: 0, name: 'Weak', x: 20, y: 1 });
+  weakerButOnTime.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const strongerAndNear = createTown({ id: 'stronger-near', owner: 0, name: 'Near', x: 5, y: 1 });
+  strongerAndNear.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.towns = [weakerButOnTime, strongerAndNear];
+
+  const selected = chooseForcedTownAssaultTarget(state, 1, [hero]);
+  assert.equal(selected?.id, 'weaker-on-time');
+});

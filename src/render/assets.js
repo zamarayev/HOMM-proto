@@ -22,6 +22,8 @@ import {
   TERRAIN_EXPANSION_INSET,
   TERRAIN_EXPANSION_SIZE,
   TERRAIN_EXPANSION_VARIANTS,
+  MOUNTAIN_ATLAS_SIZE,
+  MOUNTAIN_ATLASES,
   registerTerrainAtlasFrames
 } from '../data/assetMap.js';
 
@@ -582,13 +584,13 @@ export function resolveTileSourceRect(entry, atlasWidth = 0, atlasHeight = 0) {
  * @param {boolean} snowy
  */
 export function prepareMountainAtlasFrame(snowy = false) {
-  const name = snowy ? 'snow_mountains' : 'mountains';
+  const name = snowy ? MOUNTAIN_ATLASES.snow : MOUNTAIN_ATLASES.normal;
   const entry = getAtlas(name);
   const img = entry.ok && !entry.failed ? entry.img : null;
   const ready = Boolean(
     img
-    && img.naturalWidth === 512
-    && img.naturalHeight === 512
+    && img.naturalWidth === MOUNTAIN_ATLAS_SIZE.width
+    && img.naturalHeight === MOUNTAIN_ATLAS_SIZE.height
   );
   if (!ready || !img) return NOT_READY_TILE_FRAME;
   return {
@@ -601,10 +603,10 @@ export function prepareMountainAtlasFrame(snowy = false) {
      * @returns {boolean}
      */
     drawFrame(c, frame, dx, dy, dw, dh) {
-      if (!Number.isInteger(frame) || frame < 0 || frame >= 16) return false;
-      const sx = (frame % 4) * 128;
-      const sy = Math.floor(frame / 4) * 128;
-      c.drawImage(img, sx, sy, 128, 128, dx, dy, dw, dh);
+      if (!Number.isInteger(frame) || frame < 0 || frame >= MOUNTAIN_ATLAS_SIZE.frameCount) return false;
+      const sx = (frame % MOUNTAIN_ATLAS_SIZE.columns) * MOUNTAIN_ATLAS_SIZE.tileWidth;
+      const sy = Math.floor(frame / MOUNTAIN_ATLAS_SIZE.columns) * MOUNTAIN_ATLAS_SIZE.tileHeight;
+      c.drawImage(img, sx, sy, MOUNTAIN_ATLAS_SIZE.tileWidth, MOUNTAIN_ATLAS_SIZE.tileHeight, dx, dy, dw, dh);
       return true;
     }
   };

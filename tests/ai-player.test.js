@@ -2085,7 +2085,7 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   state.heroes = [hero];
   hero.x = 1;
   hero.y = 2;
-  hero.movementMax = 1500;
+  hero.movementMax = 1000;
   hero.movementPoints = 75;
 
   const lostTown = state.towns[0];
@@ -2097,7 +2097,8 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   state.day = 2;
   lostTown.owner = 0;
   updateAiTownRecoveryState(state, 1);
-  state.day = 8;
+  // This route cannot fit inside the remaining seven-day window at 1,000
+  // movement points per day, so the emergency route must start immediately.
 
   const temptingMine = {
     type: 'mine', id: 'off-route-breakthrough-mine',
@@ -2119,9 +2120,9 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   };
 
   let previousDistance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
-  for (let day = 8; day <= 10; day++) {
+  for (let day = 2; day <= 4; day++) {
     state.day = day;
-    hero.movementPoints = 1500;
+    hero.movementPoints = 1000;
     const turnResult = runAiTurn(state, 1);
     const distance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
     const remainingPath = findPath(state.map, { x: hero.x, y: hero.y }, lostTown, getAdventureBlockers(state, hero));
@@ -2293,4 +2294,17 @@ test('AI does not rush a guarded enemy town even when it is within half a day', 
 
   assert.equal(selected?.id, mine.id,
     'an infeasible guarded town must not receive the empty-town rush override');
+});
+
+
+test('defeated AI player does not execute another turn', () => {
+  const state = fixture();
+  const aiPlayer = state.players.find(player => player.id === 1);
+  aiPlayer.defeated = true;
+  const before = JSON.stringify(state);
+  const result = runAiTurn(state, 1);
+  assert.equal(result.moved, 0);
+  assert.deepEqual(result.built, []);
+  assert.deepEqual(result.recruited, []);
+  assert.equal(JSON.stringify(state), before);
 });

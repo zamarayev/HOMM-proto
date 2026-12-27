@@ -128,10 +128,10 @@ export function getAiTownRecoveryBuildingPriority(town, basePriority) {
 }
 
 /**
- * Returns elapsed game days since ownership was lost. This is informational
- * only: ordinary expeditions and non-final town recovery have no day limit.
- * The separate seven-day defeat countdown for losing the last castle is a
- * future game rule and is intentionally not implemented here.
+ * Returns elapsed game days since this town's ownership was lost. This is
+ * informational only: ordinary expeditions and non-final town recovery have no
+ * day limit. The shared seven-day defeat lifecycle is handled independently by
+ * town-recovery.js.
  * @param {{lostDay:number}} record
  * @param {number} day
  */

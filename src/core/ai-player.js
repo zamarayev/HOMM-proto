@@ -13,13 +13,13 @@ import { getEnemyHeroThreatBonuses, scoreStrategicObjective } from './ai-strateg
 import { estimateAiCombatRisk } from './ai-combat-risk.js';
 import { AI_COMBAT_MIN_WIN_RATE, evaluateCombatEngagement } from './ai-combat-evaluation.js';
 import { AI_TOWN_EXCURSION_MAX_GARRISON_ATTACK_WIN_RATE, findSafeTownExcursionRoute, findValuableIntermediateRoute } from './ai-route-value.js';
-import { buildForceConcentrationPlan, chooseForcedTownAssaultTarget } from './ai-force-concentration.js';
+import { buildForceConcentrationPlan, chooseForcedTownAssaultTarget, shouldBeginForcedTownAssault } from './ai-force-concentration.js';
 import { chooseRegroupAssignment, chooseRecruitmentFallback, recruitFallbackAtTown } from './ai-fallback.js';
 import { AI_HERO_ROLES, createHeroRoleAssignments, setHeroRole } from './ai-hero-roles.js';
 import { createAiGlobalTaskPlan } from './ai-global-task-planner.js';
 import { getTownExcursionReturn, setTownExcursionReturn, clearTownExcursionReturn, getAiTaskSnapshot } from './ai-task-persistence.js';
 import { evaluateObjectiveReplanning } from './ai-replanning.js';
-import { getAiTownRecoveryRecords, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority, isAiForcedTownRecoveryActive } from './ai-town-recovery.js';
+import { getAiTownRecoveryRecords, getAiLastTownLossDay, updateAiTownRecoveryState, getAiTownRecoveryBuildingPriority, isAiForcedTownRecoveryActive } from './ai-town-recovery.js';
 import { updateAiTownSurveillance, getStrategicCounterattackBonus } from './ai-town-surveillance.js';
 import { createKingdomDevelopmentContext, getRecruitmentCompositionMultiplier, rankKingdomBuildingCandidates, rankKingdomDevelopmentActions, scoreKingdomRecruitment } from './ai-kingdom-development.js';
 import { evaluateTaskInterruption } from './ai-task-arbitration.js';
@@ -73,18 +73,51 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const player = state?.players?.find((p, i) => (p.id ?? i) === playerId);
   const summary = { playerId, built: [], recruited: [], moved: 0, captured: 0, battles: 0, losses: 0 };
   const postCaptureReinforcedTownIds = new Set();
-  if (!player?.isAI || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
+  if (!player?.isAI || player.defeated || !state?.map || !Array.isArray(state.heroes) || !Array.isArray(state.towns)) return summary;
 
   const ownTowns = state.towns.filter(t => t.owner === playerId);
   const ownHeroes = state.heroes
     .filter(h => h.owner === playerId)
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
-  const forcedTownRecovery = isAiForcedTownRecoveryActive(state, playerId, Number(state.day ?? 1));
-  const forcedTownTarget = forcedTownRecovery
+  const currentDay = Number(state.day ?? 1);
+  const playerKey = String(playerId);
+  const lastTownLossDay = getAiLastTownLossDay(state, playerId);
+  const lostLastTown = ownTowns.length === 0 && lastTownLossDay != null;
+  const forcedTownTarget = lostLastTown
     ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
     : null;
   const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
+  const storedForcedAssault = state.aiForcedTownAssaults?.[playerKey];
+  const previousForcedAssault = storedForcedAssault?.lostDay === lastTownLossDay
+    ? storedForcedAssault : null;
+  const recoveryTaskCommitted = lostLastTown && forcedTownTargetId != null
+    && (getAiTaskSnapshot(state, playerId)?.tasks ?? []).some(task =>
+      String(task.targetId) === forcedTownTargetId
+      && ownHeroes.some(hero => String(hero.id) === String(task.assignedHeroId))
+      && ['assigned', 'active', 'paused'].includes(task.status)
+      && (task.type === 'capture_town' || task.metadata?.objectiveType === 'recapture_town'));
+  // Do not wait until crisis day seven when the selected target needs several
+  // movement days: launch on the last day that still allows arrival by the deadline.
+  const launchForcedAssault = lostLastTown
+    && shouldBeginForcedTownAssault(state, playerId, currentDay, forcedTownTarget, ownHeroes);
+  const forcedTownRecovery = isAiForcedTownRecoveryActive(state, playerId, currentDay)
+    || (lostLastTown && (launchForcedAssault || recoveryTaskCommitted || Boolean(previousForcedAssault)));
+  // Once launched, the emergency route is sticky: falling ETA after today's
+  // movement must not release the hero into ordinary mine/resource planning.
+  if (forcedTownRecovery && forcedTownTargetId) {
+    if (!state.aiForcedTownAssaults || typeof state.aiForcedTownAssaults !== 'object'
+      || Array.isArray(state.aiForcedTownAssaults)) state.aiForcedTownAssaults = {};
+    state.aiForcedTownAssaults[playerKey] = {
+      targetId: forcedTownTargetId,
+      lostDay: lastTownLossDay,
+      startedDay: Number.isInteger(previousForcedAssault?.startedDay)
+        ? previousForcedAssault.startedDay : currentDay
+    };
+  } else if (!lostLastTown && state.aiForcedTownAssaults) {
+    delete state.aiForcedTownAssaults[playerKey];
+    if (!Object.keys(state.aiForcedTownAssaults).length) delete state.aiForcedTownAssaults;
+  }
   updateAiTownSurveillance(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 

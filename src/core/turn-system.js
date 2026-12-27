@@ -3,6 +3,7 @@ import { RESOURCE_IDS, addResources, createResourcePool } from '../data/types.js
 import { CREATURES } from '../data/creatures.js';
 import { RESOURCES } from '../data/resources.js';
 import { townDailyGold } from '../data/buildings.js';
+import { advanceTownRecoveryDay } from './town-recovery.js';
 
 export const DAYS_IN_WEEK = 7, WEEKS_IN_MONTH = 4;
 
@@ -48,9 +49,11 @@ export function endTurn(state) {
     return events;
   }
   state.currentPlayer = 0;
+  const previousDay = state.day;
   state.day += 1;
   const cal = calendar(state.day);
   events.push({ type: 'day', ...cal });
+  events.push(...advanceTownRecoveryDay(state, previousDay));
   for (const h of state.heroes) h.movementPoints = h.movementMax;
   for (const t of state.towns) {
     t.builtToday = false;

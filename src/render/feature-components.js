@@ -81,9 +81,9 @@ function featureHash(x, y) {
  */
 export const MOUNTAIN_FRAME_FAMILIES = Object.freeze({
   core: Object.freeze([0, 5, 9, 15]),
-  horizontal: Object.freeze([1, 2, 13]),
+  horizontal: Object.freeze([1, 2, 10]),
   vertical: Object.freeze([3, 4, 8, 12, 14]),
-  corner: Object.freeze([6, 7, 10, 11])
+  corner: Object.freeze([6, 7, 11, 13])
 });
 
 /**

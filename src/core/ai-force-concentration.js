@@ -30,6 +30,16 @@ function armyHp(army) {
   }, 0);
 }
 
+function getStoredTownLossDay(state, playerId) {
+  const explicit = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  if (Number.isInteger(explicit) && explicit > 0) return explicit;
+  const records = state?.aiTownRecoveryRecords?.[String(playerId)];
+  const days = Object.values(records && typeof records === 'object' && !Array.isArray(records) ? records : {})
+    .map(record => Number(record?.lostDay))
+    .filter(day => Number.isInteger(day) && day > 0);
+  return days.length ? Math.max(...days) : null;
+}
+
 function armyPower(army) {
   return (army ?? []).reduce((sum, stack) => {
     const creature = stack && CREATURES[stack.creatureId];
@@ -69,7 +79,7 @@ export function getTownAssaultArrivalDays(state, hero, town) {
  * @param {any[]} heroes
  */
 export function shouldBeginForcedTownAssault(state, playerId, day, target, heroes) {
-  const lostDay = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  const lostDay = getStoredTownLossDay(state, playerId);
   if (!Number.isInteger(lostDay) || lostDay <= 0 || !target) return false;
   const deadlineDay = lostDay + 6;
   const daysAvailable = deadlineDay - Number(day) + 1;

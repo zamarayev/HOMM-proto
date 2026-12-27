@@ -89,20 +89,13 @@ export function buildForestPlacements(features, width, group) {
 }
 
 const forestPlacementCache = new WeakMap();
-/** @param {FeatureComponent} group @param {ArrayLike<number>} features @param {number} width */
-function getCachedForestPlacements(group, features, width) {
-  const cached = forestPlacementCache.get(group);
-  if (cached) return cached;
-  const placementsByCell = new Map();
-  for (const placement of buildForestPlacements(features, width, group)) {
-    let cellPlacements = placementsByCell.get(placement.cellIndex);
-    if (!cellPlacements) {
-      cellPlacements = [];
-      placementsByCell.set(placement.cellIndex, cellPlacements);
-    }
-    cellPlacements.push(placement);
+/** @param {FeatureComponent} group */
+function getCachedForestPlacements(group) {
+  let placementsByCell = forestPlacementCache.get(group);
+  if (!placementsByCell) {
+    placementsByCell = new Map();
+    forestPlacementCache.set(group, placementsByCell);
   }
-  forestPlacementCache.set(group, placementsByCell);
   return placementsByCell;
 }
 
@@ -249,10 +242,17 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       const forestAtlas = prepareForestAtlasFrame(snowy);
       if (forestAtlas.ready) {
         // Draw individual transparent tree sprites in painter's order by their ground anchor, not cell origin.
-        const placementsByCell = getCachedForestPlacements(group, map.features, map.width);
+        const placementsByCell = getCachedForestPlacements(group);
         const visiblePlacements = [];
         for (const index of visibleCells) {
-          visiblePlacements.push(...(placementsByCell.get(index) ?? []));
+          let cellPlacements = placementsByCell.get(index);
+          if (!cellPlacements) {
+            // Generate placements lazily: first entering a large forest must not build
+            // and sort decorative sprites for the entire off-screen component.
+            cellPlacements = buildForestPlacements(map.features, map.width, { ...group, cells: [index] });
+            placementsByCell.set(index, cellPlacements);
+          }
+          visiblePlacements.push(...cellPlacements);
         }
         // Preserve painter's order, but sort only the small set that can touch this viewport.
         visiblePlacements.sort((a, b) => a.anchorY - b.anchorY || a.x - b.x || a.frame - b.frame);

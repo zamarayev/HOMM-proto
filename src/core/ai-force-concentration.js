@@ -30,6 +30,44 @@ function armyHp(army) {
   }, 0);
 }
 
+function armyPower(army) {
+  return (army ?? []).reduce((sum, stack) => {
+    const creature = stack && CREATURES[stack.creatureId];
+    if (!creature || stack.count <= 0) return sum;
+    return sum + stack.count * (creature.attack + creature.defense + creature.minDmg + creature.maxDmg);
+  }, 0);
+}
+
+/**
+ * Selects the weakest reachable enemy town for the seven-day last-town
+ * breakthrough. Strength includes the town garrison and every defending hero.
+ * @param {any} state
+ * @param {number} playerId
+ * @param {any[]} heroes
+ */
+export function chooseForcedTownAssaultTarget(state, playerId, heroes) {
+  const candidates = [];
+  for (const town of (state?.towns ?? []).filter(entry => entry.owner !== playerId)) {
+    const reachable = (heroes ?? []).filter(hero => String(hero.owner) === String(playerId)
+      && armyAlive(hero.army)
+      && findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero))?.tiles?.length);
+    if (!reachable.length) continue;
+    const defensePower = targetStages(state, town, playerId)
+      .reduce((sum, stage) => sum + armyPower(stage.army), 0);
+    const averageDistance = reachable.reduce((sum, hero) => {
+      const path = findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero));
+      return sum + (path?.total ?? Number.MAX_SAFE_INTEGER);
+    }, 0) / reachable.length;
+    candidates.push({ town, defensePower, averageDistance });
+  }
+  candidates.sort((a, b) =>
+    a.defensePower - b.defensePower
+    || a.averageDistance - b.averageDistance
+    || String(a.town.id).localeCompare(String(b.town.id))
+  );
+  return candidates.length ? { ...candidates[0].town, objectiveType: 'recapture_town' } : null;
+}
+
 function stableSeed(day, playerId, targetId, sample) {
   const value = [day ?? 1, playerId, targetId, sample].join(':');
   let hash = 2166136261;
@@ -156,7 +194,7 @@ export function evaluateForceConcentration(state, playerId, heroes, target) {
  * @param {Set<string>} [excludedHeroIds]
  * @returns {Map<string, {targetType:'town'|'hero',targetId:string}>}
  */
-export function buildForceConcentrationPlan(state, playerId, heroes, excludedHeroIds = new Set()) {
+export function buildForceConcentrationPlan(state, playerId, heroes, excludedHeroIds = new Set(), forcedTargetId = null) {
   const eligible = (heroes ?? [])
     .filter(hero => String(hero.owner) === String(playerId)
       && !excludedHeroIds.has(String(hero.id))
@@ -170,16 +208,20 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
     });
   if (eligible.length < 2) return new Map();
 
-  const targets = [
-    ...(state.towns ?? []).filter(town => town.owner !== playerId)
-      .map(town => ({ ...town, objectiveType: 'town' })),
-    ...(state.heroes ?? []).filter(hero => hero.owner !== playerId && armyAlive(hero.army)
-      && !(state.towns ?? []).some(town => town.owner !== playerId
-        && town.x === hero.x && town.y === hero.y))
-      .map(hero => ({ ...hero, objectiveType: 'hero' }))
-  ].sort((a, b) =>
-    a.objectiveType.localeCompare(b.objectiveType) || String(a.id).localeCompare(String(b.id))
-  );
+  const targets = forcedTargetId != null
+    ? (state.towns ?? []).filter(town => town.owner !== playerId
+      && String(town.id) === String(forcedTargetId))
+      .map(town => ({ ...town, objectiveType: 'town' }))
+    : [
+      ...(state.towns ?? []).filter(town => town.owner !== playerId)
+        .map(town => ({ ...town, objectiveType: 'town' })),
+      ...(state.heroes ?? []).filter(hero => hero.owner !== playerId && armyAlive(hero.army)
+        && !(state.towns ?? []).some(town => town.owner !== playerId
+          && town.x === hero.x && town.y === hero.y))
+        .map(hero => ({ ...hero, objectiveType: 'hero' }))
+    ].sort((a, b) =>
+      a.objectiveType.localeCompare(b.objectiveType) || String(a.id).localeCompare(String(b.id))
+    );
 
   let best = null;
   for (const target of targets) {
@@ -201,9 +243,10 @@ export function buildForceConcentrationPlan(state, playerId, heroes, excludedHer
       simulateAssault([hero], stages, seed).winRate
     ));
     const gain = combined.winRate - bestSolo;
-    // Concentrate only when the combined force materially improves on the best solo assault.
-    // A high absolute win rate alone is not a reason to pull multiple heroes off separate objectives.
-    if (!(combined.winRate >= 70 && gain >= 20)) continue;
+    // During a forced last-town breakthrough, every reachable hero joins the
+    // selected weakest-town assault even when the projected odds are poor.
+    // Outside that emergency, retain the normal opportunity-cost and safety gates.
+    if (forcedTargetId == null && !(combined.winRate >= 70 && gain >= 20)) continue;
 
     const pathCost = participants.reduce((sum, entry) => sum + entry.pathCost, 0) / participants.length;
     const strategic = scoreStrategicObjective({

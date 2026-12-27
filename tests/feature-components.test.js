@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES, buildForestPlacements, getVisibleFeatureCells } from '../src/render/feature-components.js';
+import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES, buildForestPlacements, getVisibleFeatureCells, getForestCanvasCache } from '../src/render/feature-components.js';
 
 test('groups orthogonally adjacent features into one component', () => {
   const features = [1, 1, 0, 1, 1, 0];
@@ -77,7 +77,6 @@ test('mountain frame selection does not connect normal and snowy feature IDs or 
   assert.equal(getMountainFrameIndex(features, 3, 3, 99), 0);
 });
 
-
 test('forest placements are deterministic, varied, and sorted by ground anchor', () => {
   const features = [1, 1, 1, 0, 1, 1, 0, 0, 1];
   const group = buildFeatureComponents(features, 3, 3)[0];
@@ -116,4 +115,52 @@ test('viewport culling checks only the expanded visible rectangle of a large com
   ]);
   assert.equal(visible.length, 16);
   assert.equal(getVisibleFeatureCells(group, 10, 10, 0, 12, 4).length, 0);
+});
+
+
+test('forest canvas cache rasterizes visible trees once and reuses the image while panning within the same cells', () => {
+  const savedDocument = globalThis.document;
+  const created = [];
+  let frameDraws = 0;
+  globalThis.document = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      const ctx = {
+        drawImage() {}, fill() {}, beginPath() {}, ellipse() {},
+        set fillStyle(value) {}
+      };
+      const canvas = { width: 0, height: 0, getContext: () => ctx };
+      created.push(canvas);
+      return canvas;
+    }
+  };
+  try {
+    const features = new Array(100).fill(0);
+    [22, 23, 32, 33].forEach(index => { features[index] = 1; });
+    const group = buildFeatureComponents(features, 10, 10)[0];
+    const atlas = { ready: true, drawFrame() { frameDraws++; return true; } };
+    const map = { width: 10, height: 10, features };
+    const first = getForestCanvasCache(group, [22, 23, 32, 33], map, 48, false, atlas);
+    assert.ok(first);
+    assert.equal(created.length, 1);
+    assert.ok(frameDraws >= 4);
+
+    const drawsAfterBuild = frameDraws;
+    const reused = getForestCanvasCache(group, [22, 23, 32, 33], map, 48, false, atlas);
+    assert.equal(reused, first);
+    assert.equal(created.length, 1);
+    assert.equal(frameDraws, drawsAfterBuild);
+
+    const changedCells = getForestCanvasCache(group, [22, 23, 32], map, 48, false, atlas);
+    assert.ok(changedCells);
+    assert.notEqual(changedCells, first);
+    assert.equal(created.length, 2);
+
+    const changedZoom = getForestCanvasCache(group, [22, 23, 32], map, 52, false, atlas);
+    assert.ok(changedZoom);
+    assert.notEqual(changedZoom, changedCells);
+    assert.equal(created.length, 3);
+  } finally {
+    globalThis.document = savedDocument;
+  }
 });

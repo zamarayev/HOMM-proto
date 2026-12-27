@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildForceConcentrationPlan, AI_FORCE_CONCENTRATION_RUNS } from '../src/core/ai-force-concentration.js';
+import {
+  buildForceConcentrationPlan, chooseForcedTownAssaultTarget, AI_FORCE_CONCENTRATION_RUNS
+} from '../src/core/ai-force-concentration.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
 
@@ -74,4 +76,24 @@ test('force concentration leaves empty enemy towns to individual hero objectives
   const plan = buildForceConcentrationPlan(state, 1, state.heroes);
   assert.equal(plan.size, 2);
   assert.ok([...plan.values()].every(value => value.targetId === 'enemy-town'));
+});
+
+test('forced breakthrough selects the weakest reachable town and gathers multiple heroes despite poor odds', () => {
+  const state = fixture();
+  state.towns[0].garrison[0] = createCreatureStack('spearman', 1000, CREATURES.spearman.hp);
+  const weakerTown = createTown({
+    id: 'weaker-town', owner: 0, name: 'Weaker', faction: 'castle', x: 5, y: 4
+  });
+  weakerTown.garrison[0] = createCreatureStack('spearman', 120, CREATURES.spearman.hp);
+  state.towns.push(weakerTown);
+
+  const target = chooseForcedTownAssaultTarget(state, 1, state.heroes);
+  assert.equal(target?.id, 'weaker-town');
+
+  const plan = buildForceConcentrationPlan(
+    state, 1, state.heroes, new Set(), target.id
+  );
+  assert.equal(plan.size, 2);
+  assert.ok([...plan.values()].every(assignment => assignment.targetId === 'weaker-town'),
+    'all reachable heroes must converge on the selected weakest town even when the assault is unlikely to win');
 });

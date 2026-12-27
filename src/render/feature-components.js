@@ -50,6 +50,30 @@ export function buildFeatureComponents(features, width, height) {
 }
 
 const componentCache = new WeakMap();
+
+/**
+ * Cache component topology by the immutable feature-array identity and map dimensions.
+ * @param {ArrayLike<number>} features
+ * @param {number} width
+ * @param {number} height
+ * @returns {FeatureComponent[]}
+ */
+export function getFeatureComponents(features, width, height) {
+  if (!features || (typeof features !== 'object' && typeof features !== 'function')) {
+    return buildFeatureComponents(features, width, height);
+  }
+  const cached = componentCache.get(/** @type {object} */ (features));
+  if (cached && cached.width === width && cached.height === height) return cached.components;
+  const components = buildFeatureComponents(features, width, height);
+  componentCache.set(/** @type {object} */ (features), { width, height, components });
+  return components;
+}
+
+/** Stable integer hash for decorative variation. @param {number} x @param {number} y */
+function featureHash(x, y) {
+  return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
+}
+
 /**
  * Build stable tree placements for a connected forest. Coordinates are in tile units;
  * anchorY is the bottom/root point used for painter's-order sorting.
@@ -100,28 +124,94 @@ function getCachedForestPlacements(group) {
 }
 
 
+const forestCanvasCache = new WeakMap();
+const MAX_FOREST_CACHE_PIXELS = 4 * 1024 * 1024;
+
 /**
- * Cache component topology by the immutable feature-array identity and map dimensions.
- * @param {ArrayLike<number>} features
- * @param {number} width
- * @param {number} height
- * @returns {FeatureComponent[]}
+ * Reuse a rasterized forest viewport while its visible cells and zoom remain unchanged.
+ * This avoids issuing one drawImage call per tree on every animation frame.
+ * @param {FeatureComponent} group
+ * @param {number[]} visibleCells
+ * @param {any} map
+ * @param {number} tileSize
+ * @param {boolean} snowy
+ * @param {{ready:boolean,drawFrame:(c:CanvasRenderingContext2D,frame:number,dx:number,dy:number,dw:number,dh:number)=>boolean}} atlas
+ * @returns {{canvas:HTMLCanvasElement,left:number,top:number}|null}
  */
-export function getFeatureComponents(features, width, height) {
-  if (!features || (typeof features !== 'object' && typeof features !== 'function')) {
-    return buildFeatureComponents(features, width, height);
+export function getForestCanvasCache(group, visibleCells, map, tileSize, snowy, atlas) {
+  if (!group || !Array.isArray(visibleCells) || visibleCells.length === 0
+    || !(tileSize > 0) || !atlas?.ready
+    || typeof document !== 'object' || !document || typeof document.createElement !== 'function') return null;
+
+  let minX = map.width, minY = map.height, maxX = -1, maxY = -1;
+  for (const index of visibleCells) {
+    const x = index % map.width, y = Math.floor(index / map.width);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
-  const cached = componentCache.get(/** @type {object} */ (features));
-  if (cached && cached.width === width && cached.height === height) return cached.components;
-  const components = buildFeatureComponents(features, width, height);
-  componentCache.set(/** @type {object} */ (features), { width, height, components });
-  return components;
+  const left = Math.max(0, minX - 1), top = Math.max(0, minY - 1);
+  const right = Math.min(map.width - 1, maxX + 1), bottom = Math.min(map.height - 1, maxY + 1);
+  const width = Math.ceil((right - left + 1) * tileSize);
+  const height = Math.ceil((bottom - top + 1) * tileSize);
+  if (!(width > 0) || !(height > 0) || width * height > MAX_FOREST_CACHE_PIXELS) return null;
+
+  const cached = forestCanvasCache.get(group);
+  if (cached && cached.tileSize === tileSize && cached.snowy === snowy
+    && cached.left === left && cached.top === top && cached.right === right && cached.bottom === bottom
+    && cached.visibleCells.length === visibleCells.length
+    && cached.visibleCells.every((index, i) => index === visibleCells[i])) return cached;
+
+  let canvas;
+  try {
+    canvas = document.createElement('canvas');
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof ctx.drawImage !== 'function') return null;
+
+    const T = tileSize;
+    ctx.fillStyle = snowy ? 'rgba(63, 91, 101, .48)' : 'rgba(28, 61, 29, .48)';
+    ctx.beginPath();
+    for (const index of visibleCells) {
+      const x = index % map.width, y = Math.floor(index / map.width);
+      const h = featureHash(x + 31, y + 79);
+      const ox = (((h >>> 3) & 15) / 15 - 0.5) * T * 0.16;
+      const oy = (((h >>> 7) & 15) / 15 - 0.5) * T * 0.08;
+      ctx.ellipse((x - left + .5) * T + ox, (y - top + .69) * T + oy,
+        T * (.61 + ((h >>> 12) & 7) * .018), T * (.34 + ((h >>> 16) & 7) * .012), 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    const placementsByCell = getCachedForestPlacements(group);
+    const placements = [];
+    for (const index of visibleCells) {
+      let cellPlacements = placementsByCell.get(index);
+      if (!cellPlacements) {
+        cellPlacements = buildForestPlacements(map.features, map.width, { ...group, cells: [index] });
+        placementsByCell.set(index, cellPlacements);
+      }
+      placements.push(...cellPlacements);
+    }
+    placements.sort((a, b) => a.anchorY - b.anchorY || a.x - b.x || a.frame - b.frame);
+    for (const item of placements) {
+      const size = T * item.size;
+      const x = (item.x - left) * T;
+      const y = (item.y - top) * T;
+      atlas.drawFrame(ctx, item.frame, x - size * .5, y - size, size, size);
+    }
+  } catch {
+    return null;
+  }
+
+  const result = { canvas, left, top, right, bottom, tileSize, snowy, visibleCells: visibleCells.slice() };
+  forestCanvasCache.set(group, result);
+  return result;
 }
 
-/** Stable integer hash for decorative variation. @param {number} x @param {number} y */
-function featureHash(x, y) {
-  return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
-}
+
 
 /**
  * Stable frame families for the 4×4 mountain atlas.
@@ -226,7 +316,19 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
     const T = tileSize;
     c.save();
     if (forest) {
-      // Shared forest floor first: soft overlapping ground cover follows the connected footprint.
+      const forestAtlas = prepareForestAtlasFrame(snowy);
+      if (forestAtlas.ready) {
+        const cachedForest = getForestCanvasCache(group, visibleCells, map, T, snowy, forestAtlas);
+        if (cachedForest) {
+          c.drawImage(cachedForest.canvas,
+            cachedForest.left * T - camera.x,
+            cachedForest.top * T - camera.y);
+          c.restore();
+          continue;
+        }
+      }
+
+      // Safe procedural fallback if raster caching is unavailable or too large.
       c.fillStyle = snowy ? 'rgba(63, 91, 101, .48)' : 'rgba(28, 61, 29, .48)';
       c.beginPath();
       for (const index of visibleCells) {
@@ -238,23 +340,17 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
           T * (.61 + ((h >>> 12) & 7) * .018), T * (.34 + ((h >>> 16) & 7) * .012), 0, 0, Math.PI * 2);
       }
       c.fill();
-
-      const forestAtlas = prepareForestAtlasFrame(snowy);
       if (forestAtlas.ready) {
-        // Draw individual transparent tree sprites in painter's order by their ground anchor, not cell origin.
         const placementsByCell = getCachedForestPlacements(group);
         const visiblePlacements = [];
         for (const index of visibleCells) {
           let cellPlacements = placementsByCell.get(index);
           if (!cellPlacements) {
-            // Generate placements lazily: first entering a large forest must not build
-            // and sort decorative sprites for the entire off-screen component.
             cellPlacements = buildForestPlacements(map.features, map.width, { ...group, cells: [index] });
             placementsByCell.set(index, cellPlacements);
           }
           visiblePlacements.push(...cellPlacements);
         }
-        // Preserve painter's order, but sort only the small set that can touch this viewport.
         visiblePlacements.sort((a, b) => a.anchorY - b.anchorY || a.x - b.x || a.frame - b.frame);
         for (const item of visiblePlacements) {
           const size = T * item.size;

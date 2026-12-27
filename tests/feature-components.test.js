@@ -70,7 +70,7 @@ test('mountain frame selection covers every 4-way neighborhood mask deterministi
 test('mountain frame selection does not connect normal and snowy feature IDs or cross map edges', () => {
   const features = [0, 4, 0, 3, 3, 4, 0, 3, 0];
   const normalCenter = getMountainFrameIndex(features, 3, 3, 4);
-  assert.ok(MOUNTAIN_FRAME_FAMILIES.core.includes(normalCenter));
+  assert.ok(MOUNTAIN_FRAME_FAMILIES.corner.includes(normalCenter));
   const isolatedSnow = getMountainFrameIndex(features, 3, 3, 1);
   assert.ok(MOUNTAIN_FRAME_FAMILIES.core.includes(isolatedSnow));
   assert.equal(getMountainFrameIndex(features, 3, 3, -1), 0);

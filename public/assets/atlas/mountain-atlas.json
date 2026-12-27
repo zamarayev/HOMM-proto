@@ -1,0 +1,262 @@
+{
+  "atlas": {
+    "width": 512,
+    "height": 512,
+    "columns": 4,
+    "rows": 4,
+    "tileWidth": 128,
+    "tileHeight": 128,
+    "frameCount": 16
+  },
+  "source": {
+    "normal": "mountains.png",
+    "snow": "snow_mountains.png",
+    "format": "RGBA PNG"
+  },
+  "composition": "Frames are overlapping illustrated mountain motifs, not edge-matched autotile masks. Connectivity is resolved from map.features; neighboring motifs overlap over a shared apron.",
+  "frames": [
+    {
+      "id": "massif_peak_a",
+      "index": 0,
+      "row": 0,
+      "column": 0,
+      "x": 0,
+      "y": 0,
+      "width": 128,
+      "height": 128,
+      "family": "core"
+    },
+    {
+      "id": "ridge_horizontal_a",
+      "index": 1,
+      "row": 0,
+      "column": 1,
+      "x": 128,
+      "y": 0,
+      "width": 128,
+      "height": 128,
+      "family": "horizontal"
+    },
+    {
+      "id": "ridge_horizontal_b",
+      "index": 2,
+      "row": 0,
+      "column": 2,
+      "x": 256,
+      "y": 0,
+      "width": 128,
+      "height": 128,
+      "family": "horizontal"
+    },
+    {
+      "id": "spire_vertical_a",
+      "index": 3,
+      "row": 0,
+      "column": 3,
+      "x": 384,
+      "y": 0,
+      "width": 128,
+      "height": 128,
+      "family": "vertical"
+    },
+    {
+      "id": "spire_vertical_b",
+      "index": 4,
+      "row": 1,
+      "column": 0,
+      "x": 0,
+      "y": 128,
+      "width": 128,
+      "height": 128,
+      "family": "vertical"
+    },
+    {
+      "id": "massif_peak_b",
+      "index": 5,
+      "row": 1,
+      "column": 1,
+      "x": 128,
+      "y": 128,
+      "width": 128,
+      "height": 128,
+      "family": "core"
+    },
+    {
+      "id": "ridge_diagonal_a",
+      "index": 6,
+      "row": 1,
+      "column": 2,
+      "x": 256,
+      "y": 128,
+      "width": 128,
+      "height": 128,
+      "family": "corner"
+    },
+    {
+      "id": "ridge_corner_a",
+      "index": 7,
+      "row": 1,
+      "column": 3,
+      "x": 384,
+      "y": 128,
+      "width": 128,
+      "height": 128,
+      "family": "corner"
+    },
+    {
+      "id": "spire_vertical_broad",
+      "index": 8,
+      "row": 2,
+      "column": 0,
+      "x": 0,
+      "y": 256,
+      "width": 128,
+      "height": 128,
+      "family": "vertical"
+    },
+    {
+      "id": "massif_peak_c",
+      "index": 9,
+      "row": 2,
+      "column": 1,
+      "x": 128,
+      "y": 256,
+      "width": 128,
+      "height": 128,
+      "family": "core"
+    },
+    {
+      "id": "ridge_horizontal_c",
+      "index": 10,
+      "row": 2,
+      "column": 2,
+      "x": 256,
+      "y": 256,
+      "width": 128,
+      "height": 128,
+      "family": "horizontal"
+    },
+    {
+      "id": "ridge_corner_b",
+      "index": 11,
+      "row": 2,
+      "column": 3,
+      "x": 384,
+      "y": 256,
+      "width": 128,
+      "height": 128,
+      "family": "corner"
+    },
+    {
+      "id": "spire_vertical_c",
+      "index": 12,
+      "row": 3,
+      "column": 0,
+      "x": 0,
+      "y": 384,
+      "width": 128,
+      "height": 128,
+      "family": "vertical"
+    },
+    {
+      "id": "ridge_diagonal_b",
+      "index": 13,
+      "row": 3,
+      "column": 1,
+      "x": 128,
+      "y": 384,
+      "width": 128,
+      "height": 128,
+      "family": "corner"
+    },
+    {
+      "id": "spire_vertical_d",
+      "index": 14,
+      "row": 3,
+      "column": 2,
+      "x": 256,
+      "y": 384,
+      "width": 128,
+      "height": 128,
+      "family": "vertical"
+    },
+    {
+      "id": "foothill_or_scree",
+      "index": 15,
+      "row": 3,
+      "column": 3,
+      "x": 384,
+      "y": 384,
+      "width": 128,
+      "height": 128,
+      "family": "core"
+    }
+  ],
+  "families": {
+    "core": {
+      "frames": [
+        0,
+        5,
+        9,
+        15
+      ],
+      "compatibleWith": [
+        "core",
+        "horizontal",
+        "vertical",
+        "corner"
+      ]
+    },
+    "horizontal": {
+      "frames": [
+        1,
+        2,
+        10
+      ],
+      "compatibleWith": [
+        "core",
+        "horizontal",
+        "corner"
+      ]
+    },
+    "vertical": {
+      "frames": [
+        3,
+        4,
+        8,
+        12,
+        14
+      ],
+      "compatibleWith": [
+        "core",
+        "vertical",
+        "corner"
+      ]
+    },
+    "corner": {
+      "frames": [
+        6,
+        7,
+        11,
+        13
+      ],
+      "compatibleWith": [
+        "core",
+        "horizontal",
+        "vertical",
+        "corner"
+      ]
+    }
+  },
+  "selection": {
+    "neighbors": "four-way, same feature id only",
+    "bitOrder": {
+      "north": 1,
+      "east": 2,
+      "south": 4,
+      "west": 8
+    },
+    "variant": "stable coordinate hash; never Math.random"
+  },
+  "note": "Family compatibility describes visual overlap composition, not exact alpha-edge pixel continuity."
+}

@@ -64,10 +64,18 @@ export function getTownAssaultArrivalDays(state, hero, town) {
   if (!path.tiles.length) return Number.MAX_SAFE_INTEGER;
   const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
     ? hero.movementMax : 1500;
-  const movementPoints = Math.max(0, Number(hero.movementPoints) || 0);
-  if (movementPoints <= 0) return 1 + Math.ceil(path.total / movementMax);
-  if (path.total <= movementPoints) return 1;
-  return 1 + Math.ceil((path.total - movementPoints) / movementMax);
+  let days = 1;
+  let movementLeft = Math.max(0, Number(hero.movementPoints) || 0);
+  for (const tile of path.tiles) {
+    const cost = Number(tile.cost);
+    if (!Number.isFinite(cost) || cost > movementMax) return Number.MAX_SAFE_INTEGER;
+    if (cost > movementLeft) {
+      days++;
+      movementLeft = movementMax;
+    }
+    movementLeft -= cost;
+  }
+  return days;
 }
 
 /**
@@ -102,7 +110,7 @@ export function shouldBeginForcedTownAssault(state, playerId, day, target, heroe
  */
 export function chooseForcedTownAssaultTarget(state, playerId, heroes) {
   const candidates = [];
-  const lostDay = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  const lostDay = getStoredTownLossDay(state, playerId);
   const deadlineDay = Number.isInteger(lostDay) && lostDay > 0 ? lostDay + 6 : Number(state?.day ?? 1);
   const daysAvailable = Math.max(0, deadlineDay - Number(state?.day ?? 1) + 1);
   for (const town of (state?.towns ?? []).filter(entry => entry.owner !== playerId)) {

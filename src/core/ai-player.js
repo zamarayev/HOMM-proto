@@ -81,15 +81,33 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
     .sort((a, b) => armyStrength(b) - armyStrength(a) || String(a.id).localeCompare(String(b.id)));
   const townRecoveryRecords = updateAiTownRecoveryState(state, playerId);
   const currentDay = Number(state.day ?? 1);
+  const playerKey = String(playerId);
   const lostLastTown = ownTowns.length === 0 && getAiLastTownLossDay(state, playerId) != null;
   const forcedTownTarget = lostLastTown
     ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
     : null;
+  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
+  const previousForcedAssault = state.aiForcedTownAssaults?.[playerKey];
   // Do not wait until crisis day seven when the selected target needs several
   // movement days: launch on the last day that still allows arrival by the deadline.
+  const launchForcedAssault = lostLastTown
+    && shouldBeginForcedTownAssault(state, playerId, currentDay, forcedTownTarget, ownHeroes);
   const forcedTownRecovery = isAiForcedTownRecoveryActive(state, playerId, currentDay)
-    || (lostLastTown && shouldBeginForcedTownAssault(state, playerId, currentDay, forcedTownTarget, ownHeroes));
-  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
+    || (lostLastTown && (launchForcedAssault || Boolean(previousForcedAssault)));
+  // Once launched, the emergency route is sticky: falling ETA after today's
+  // movement must not release the hero into ordinary mine/resource planning.
+  if (forcedTownRecovery && forcedTownTargetId) {
+    if (!state.aiForcedTownAssaults || typeof state.aiForcedTownAssaults !== 'object'
+      || Array.isArray(state.aiForcedTownAssaults)) state.aiForcedTownAssaults = {};
+    state.aiForcedTownAssaults[playerKey] = {
+      targetId: forcedTownTargetId,
+      startedDay: Number.isInteger(previousForcedAssault?.startedDay)
+        ? previousForcedAssault.startedDay : currentDay
+    };
+  } else if (!lostLastTown && state.aiForcedTownAssaults) {
+    delete state.aiForcedTownAssaults[playerKey];
+    if (!Object.keys(state.aiForcedTownAssaults).length) delete state.aiForcedTownAssaults;
+  }
   updateAiTownSurveillance(state, playerId);
   const recoveringLostTown = Object.keys(townRecoveryRecords).length > 0;
 

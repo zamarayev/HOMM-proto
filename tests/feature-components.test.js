@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES, buildForestPlacements } from '../src/render/feature-components.js';
+import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES, buildForestPlacements, getVisibleFeatureCells } from '../src/render/feature-components.js';
 
 test('groups orthogonally adjacent features into one component', () => {
   const features = [1, 1, 0, 1, 1, 0];
@@ -101,4 +101,19 @@ test('forest placements do not mutate map feature data', () => {
   const group = buildFeatureComponents(features, 2, 2)[0];
   buildForestPlacements(features, 2, group);
   assert.deepEqual(features, before);
+});
+
+test('viewport culling checks only the expanded visible rectangle of a large component', () => {
+  const features = new Array(100).fill(1);
+  const group = buildFeatureComponents(features, 10, 10)[0];
+
+  const visible = getVisibleFeatureCells(group, 10, 3, 2, 6, 5);
+  assert.deepEqual(visible, [
+    23, 24, 25, 26,
+    33, 34, 35, 36,
+    43, 44, 45, 46,
+    53, 54, 55, 56
+  ]);
+  assert.equal(visible.length, 16);
+  assert.equal(getVisibleFeatureCells(group, 10, 10, 0, 12, 4).length, 0);
 });

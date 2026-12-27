@@ -39,33 +39,82 @@ function armyPower(army) {
 }
 
 /**
- * Selects the weakest reachable enemy town for the seven-day last-town
- * breakthrough. Strength includes the town garrison and every defending hero.
+ * Estimates the number of AI turns needed for a hero to reach a town.
+ * Arrival on the current turn counts as one; a hero with no movement left
+ * must wait for its next movement refresh.
+ * @param {any} state
+ * @param {any} hero
+ * @param {any} town
+ */
+export function getTownAssaultArrivalDays(state, hero, town) {
+  if (!state?.map || !hero || !town) return Number.MAX_SAFE_INTEGER;
+  const path = findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero));
+  if (!path) return Number.MAX_SAFE_INTEGER;
+  if (!path.tiles.length) return 1;
+  const movementMax = Number.isFinite(hero.movementMax) && hero.movementMax > 0
+    ? hero.movementMax : 1500;
+  const movementPoints = Math.max(0, Number(hero.movementPoints) || 0);
+  if (movementPoints <= 0) return 1 + Math.ceil(path.total / movementMax);
+  if (path.total <= movementPoints) return 1;
+  return 1 + Math.ceil((path.total - movementPoints) / movementMax);
+}
+
+/**
+ * Start the emergency route no later than the last turn on which the selected
+ * town can still be reached by the end of crisis day seven.
+ * @param {any} state
+ * @param {number} playerId
+ * @param {number} day
+ * @param {any} target
+ * @param {any[]} heroes
+ */
+export function shouldBeginForcedTownAssault(state, playerId, day, target, heroes) {
+  const lostDay = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  if (!Number.isInteger(lostDay) || lostDay <= 0 || !target) return false;
+  const deadlineDay = lostDay + 6;
+  const daysAvailable = deadlineDay - Number(day) + 1;
+  if (daysAvailable <= 0) return true;
+  const arrivalDays = (heroes ?? [])
+    .filter(hero => String(hero.owner) === String(playerId) && armyAlive(hero.army))
+    .map(hero => getTownAssaultArrivalDays(state, hero, target));
+  const earliestArrival = arrivalDays.length ? Math.min(...arrivalDays) : Number.MAX_SAFE_INTEGER;
+  return earliestArrival >= daysAvailable;
+}
+
+/**
+ * Selects the weakest reachable enemy town that can still be reached by the
+ * deadline. If none can, select the quickest reachable town and begin now.
+ * Strength includes the town garrison and every defending hero.
  * @param {any} state
  * @param {number} playerId
  * @param {any[]} heroes
  */
 export function chooseForcedTownAssaultTarget(state, playerId, heroes) {
   const candidates = [];
+  const lostDay = Number(state?.aiLastTownLossDays?.[String(playerId)]);
+  const deadlineDay = Number.isInteger(lostDay) && lostDay > 0 ? lostDay + 6 : Number(state?.day ?? 1);
+  const daysAvailable = Math.max(0, deadlineDay - Number(state?.day ?? 1) + 1);
   for (const town of (state?.towns ?? []).filter(entry => entry.owner !== playerId)) {
-    const reachable = (heroes ?? []).filter(hero => String(hero.owner) === String(playerId)
-      && armyAlive(hero.army)
-      && findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero))?.tiles?.length);
-    if (!reachable.length) continue;
+    const arrivals = (heroes ?? [])
+      .filter(hero => String(hero.owner) === String(playerId) && armyAlive(hero.army))
+      .map(hero => getTownAssaultArrivalDays(state, hero, town));
+    const arrivalDays = arrivals.length ? Math.min(...arrivals) : Number.MAX_SAFE_INTEGER;
+    if (arrivalDays === Number.MAX_SAFE_INTEGER) continue;
     const defensePower = targetStages(state, town, playerId)
       .reduce((sum, stage) => sum + armyPower(stage.army), 0);
-    const averageDistance = reachable.reduce((sum, hero) => {
-      const path = findPath(state.map, { x: hero.x, y: hero.y }, town, getAdventureBlockers(state, hero));
-      return sum + (path?.total ?? Number.MAX_SAFE_INTEGER);
-    }, 0) / reachable.length;
-    candidates.push({ town, defensePower, averageDistance });
+    candidates.push({ town, defensePower, arrivalDays });
   }
-  candidates.sort((a, b) =>
-    a.defensePower - b.defensePower
-    || a.averageDistance - b.averageDistance
-    || String(a.town.id).localeCompare(String(b.town.id))
+  const onTime = candidates.filter(candidate => candidate.arrivalDays <= daysAvailable);
+  const pool = onTime.length ? onTime : candidates;
+  pool.sort((a, b) => onTime.length
+    ? a.defensePower - b.defensePower
+      || a.arrivalDays - b.arrivalDays
+      || String(a.town.id).localeCompare(String(b.town.id))
+    : a.arrivalDays - b.arrivalDays
+      || a.defensePower - b.defensePower
+      || String(a.town.id).localeCompare(String(b.town.id))
   );
-  return candidates.length ? { ...candidates[0].town, objectiveType: 'recapture_town' } : null;
+  return pool.length ? { ...pool[0].town, objectiveType: 'recapture_town' } : null;
 }
 
 function stableSeed(day, playerId, targetId, sample) {

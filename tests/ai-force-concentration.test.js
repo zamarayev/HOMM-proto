@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildForceConcentrationPlan, chooseForcedTownAssaultTarget, AI_FORCE_CONCENTRATION_RUNS
+  buildForceConcentrationPlan, chooseForcedTownAssaultTarget, getTownAssaultArrivalDays,
+  shouldBeginForcedTownAssault, AI_FORCE_CONCENTRATION_RUNS
 } from '../src/core/ai-force-concentration.js';
 import { createHero, createTown, createResourcePool, createCreatureStack, createTileMap } from '../src/data/types.js';
 import { CREATURES } from '../src/data/creatures.js';
@@ -96,4 +97,50 @@ test('forced breakthrough selects the weakest reachable town and gathers multipl
   assert.equal(plan.size, 2);
   assert.ok([...plan.values()].every(assignment => assignment.targetId === 'weaker-town'),
     'all reachable heroes must converge on the selected weakest town even when the assault is unlikely to win');
+});
+
+
+test('forced breakthrough starts on the last launch day needed to reach a town by crisis day seven', () => {
+  const state = fixture();
+  const hero = state.heroes[0];
+  state.heroes = [hero];
+  state.map = createTileMap(60, 60, 0);
+  const target = createTown({ id: 'distant-town', owner: 0, name: 'Distant', x: 55, y: 55 });
+  target.garrison[0] = createCreatureStack('spearman', 10, CREATURES.spearman.hp);
+  state.towns = [target];
+  hero.x = 1;
+  hero.y = 1;
+  hero.movementMax = 1500;
+  hero.movementPoints = 1500;
+  state.aiLastTownLossDays = { '1': 2 };
+
+  const arrivalDays = getTownAssaultArrivalDays(state, hero, target);
+  assert.ok(arrivalDays > 1);
+  state.day = 2;
+  assert.equal(shouldBeginForcedTownAssault(state, 1, state.day, target, [hero]), false,
+    'do not enter emergency mode while there is still a spare day before the latest launch date');
+  state.day = 2 + 6 - arrivalDays + 1;
+  assert.equal(shouldBeginForcedTownAssault(state, 1, state.day, target, [hero]), true,
+    'launch as soon as the remaining crisis days equal the travel time');
+});
+
+test('forced target selection prefers an on-time town over a weaker town that cannot be reached by the deadline', () => {
+  const state = fixture();
+  const hero = state.heroes[0];
+  state.heroes = [hero];
+  state.map = createTileMap(60, 60, 0);
+  hero.x = 1;
+  hero.y = 1;
+  hero.movementMax = 1500;
+  hero.movementPoints = 1500;
+  state.day = 5;
+  state.aiLastTownLossDays = { '1': 2 };
+  const tooFar = createTown({ id: 'weak-but-too-far', owner: 0, name: 'Far', x: 59, y: 59 });
+  tooFar.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  const reachable = createTown({ id: 'reachable', owner: 0, name: 'Near', x: 5, y: 1 });
+  reachable.garrison[0] = createCreatureStack('spearman', 20, CREATURES.spearman.hp);
+  state.towns = [tooFar, reachable];
+
+  const selected = chooseForcedTownAssaultTarget(state, 1, [hero]);
+  assert.equal(selected?.id, 'reachable');
 });

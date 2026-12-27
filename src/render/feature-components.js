@@ -3,6 +3,7 @@
  * Connected natural feature groups for the adventure map renderer.
  * Feature IDs: 1/2 = forest, 3/4 = mountains; snow variants stay separate.
  */
+import { prepareMountainAtlasFrame } from './assets.js';
 
 /** @typedef {{ feature:number, cells:number[], minX:number, minY:number, maxX:number, maxY:number }} FeatureComponent */
 
@@ -71,6 +72,54 @@ export function getFeatureComponents(features, width, height) {
 /** Stable integer hash for decorative variation. @param {number} x @param {number} y */
 function featureHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
+}
+
+/**
+ * Stable frame families for the 4×4 mountain atlas.
+ * Every source frame belongs to one family; neighboring families describe
+ * the local topology rather than requiring pixel-perfect edge-matched tiles.
+ */
+export const MOUNTAIN_FRAME_FAMILIES = Object.freeze({
+  core: Object.freeze([0, 5, 9, 15]),
+  horizontal: Object.freeze([1, 2, 13]),
+  vertical: Object.freeze([3, 4, 8, 12, 14]),
+  corner: Object.freeze([6, 7, 10, 11])
+});
+
+/**
+ * Select a deterministic atlas frame from the four-way neighborhood of a mountain cell.
+ * Bit order: N=1, E=2, S=4, W=8. Different feature types never connect.
+ * @param {ArrayLike<number>} features
+ * @param {number} width
+ * @param {number} height
+ * @param {number} index
+ * @returns {number}
+ */
+export function getMountainFrameIndex(features, width, height, index) {
+  if (!features || !Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0
+    || !Number.isInteger(index) || index < 0 || index >= width * height) return 0;
+  const feature = Number(features[index]) || 0;
+  if (feature !== 3 && feature !== 4) return 0;
+  const x = index % width;
+  const y = Math.floor(index / width);
+  let mask = 0;
+  if (y > 0 && Number(features[index - width]) === feature) mask |= 1;
+  if (x + 1 < width && Number(features[index + 1]) === feature) mask |= 2;
+  if (y + 1 < height && Number(features[index + width]) === feature) mask |= 4;
+  if (x > 0 && Number(features[index - 1]) === feature) mask |= 8;
+
+  const degree = ((mask & 1) ? 1 : 0) + ((mask & 2) ? 1 : 0)
+    + ((mask & 4) ? 1 : 0) + ((mask & 8) ? 1 : 0);
+  let family = MOUNTAIN_FRAME_FAMILIES.core;
+  if (degree === 1) {
+    family = (mask & 10) ? MOUNTAIN_FRAME_FAMILIES.horizontal : MOUNTAIN_FRAME_FAMILIES.vertical;
+  } else if (degree === 2) {
+    family = mask === 10 ? MOUNTAIN_FRAME_FAMILIES.horizontal
+      : mask === 5 ? MOUNTAIN_FRAME_FAMILIES.vertical
+        : MOUNTAIN_FRAME_FAMILIES.corner;
+  }
+  const hash = featureHash(x + 137, y + 251);
+  return family[hash % family.length];
 }
 
 /**
@@ -154,6 +203,35 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
       }
       c.stroke();
     } else {
+      const mountainAtlas = prepareMountainAtlasFrame(snowy);
+      if (mountainAtlas.ready) {
+        // A shared low rock/snow apron joins overlapping illustrated peaks into one landform.
+        c.fillStyle = snowy ? 'rgba(91, 119, 132, .46)' : 'rgba(69, 65, 57, .48)';
+        c.beginPath();
+        for (const index of group.cells) {
+          const x = index % map.width, y = Math.floor(index / map.width);
+          c.ellipse((x + .5) * T - camera.x, (y + .56) * T - camera.y, T * .68, T * .39, 0, 0, Math.PI * 2);
+        }
+        c.fill();
+
+        // Draw back-to-front in stable map order; overlap hides seams between individual illustrations.
+        const orderedCells = group.cells.slice().sort((a, b) => {
+          const ay = Math.floor(a / map.width), by = Math.floor(b / map.width);
+          return ay - by || (a % map.width) - (b % map.width);
+        });
+        for (const index of orderedCells) {
+          const x = index % map.width, y = Math.floor(index / map.width);
+          const frame = getMountainFrameIndex(map.features, map.width, map.height, index);
+          const size = T * 1.66;
+          const cx = (x + .5) * T - camera.x;
+          const cy = (y + .5) * T - camera.y;
+          mountainAtlas.drawFrame(c, frame, cx - size * .5, cy - size * .92, size, size);
+        }
+        c.restore();
+        continue;
+      }
+
+      // Procedural fallback remains available until the PNG atlas has loaded.
       // A continuous foothill and ridge spanning the component bounds.
       const left = group.minX * T - camera.x - T * .12;
       const right = (group.maxX + 1) * T - camera.x + T * .12;

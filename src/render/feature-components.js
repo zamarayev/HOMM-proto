@@ -124,17 +124,6 @@ function getCachedForestPlacements(group) {
 }
 
 
-const forestPlacementCache = new WeakMap();
-/** @param {FeatureComponent} group */
-function getCachedForestPlacements(group) {
-  let placementsByCell = forestPlacementCache.get(group);
-  if (!placementsByCell) {
-    placementsByCell = new Map();
-    forestPlacementCache.set(group, placementsByCell);
-  }
-  return placementsByCell;
-}
-
 
 /**
  * Stable frame families for the 4×4 mountain atlas.
@@ -184,14 +173,6 @@ export function getMountainFrameIndex(features, width, height, index) {
   return family[hash % family.length];
 }
 
-/**
- * Draw each connected forest or mountain group as a single visual mass.
- * @param {CanvasRenderingContext2D} c
- * @param {any} map
- * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
- * @param {number} tileSize
- * @param {{x:number,y:number}} camera
- */
 const visibleCellSetCache = new WeakMap();
 /**
  * Return only component cells inside an inclusive viewport rectangle.
@@ -224,6 +205,14 @@ export function getVisibleFeatureCells(group, width, left, top, right, bottom) {
   return visible;
 }
 
+/**
+ * Draw each connected forest or mountain group as a single visual mass.
+ * @param {CanvasRenderingContext2D} c
+ * @param {any} map
+ * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
+ * @param {number} tileSize
+ * @param {{x:number,y:number}} camera
+ */
 export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize, camera) {
   if (!Array.isArray(map?.features) || !(tileSize > 0)) return;
   const components = getFeatureComponents(map.features, map.width, map.height);

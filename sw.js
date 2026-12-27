@@ -1,5 +1,5 @@
 // Cache-first оболочка приложения. При изменении файлов поднимай CACHE.
-const CACHE = 'homm-proto-v55';
+const CACHE = 'homm-proto-v58';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png',
@@ -12,9 +12,9 @@ const ASSETS = [
   './assets/atlas/interface.png',
   './assets/atlas/tiles.png',
   './assets/atlas/mountains.png',
-  './assets/atlas/snow_mountains.png',
   './assets/atlas/forest.svg',
   './assets/atlas/snow_forest.svg',
+  './assets/atlas/snow_mountains.png',
   './assets/atlas/mountain-atlas.json',
   './assets/atlas/terrain_expansion.png',
   './assets/atlas/terrain_expansion.json',
@@ -34,7 +34,7 @@ const ASSETS = [
   './src/scenarios/large/map.js',
   './src/audio/sfx.js',
   './src/core/state-machine.js', './src/core/pathfinding.js', './src/core/adventure.js',
-  './src/core/turn-system.js', './src/core/save.js', './src/core/town.js', './src/core/combat.js',
+  './src/core/turn-system.js', './src/core/town-recovery.js', './src/core/save.js', './src/core/town.js', './src/core/combat.js',
   './src/data/mapgen.js', './src/data/types.js', './src/data/terrain.js',
   './src/data/creatures.js', './src/data/resources.js', './src/data/buildings.js', './src/data/assetMap.js',
   './src/render/sprites.js', './src/render/assets.js', './src/render/scale-config.js', './src/render/adventure-view.js', './src/render/feature-components.js', './src/render/town-view.js', './src/render/combat-view.js', './src/render/hero-view.js',

@@ -1,4 +1,4 @@
-name: Deploy Preprod (manual)
+name: Deploy Stage Preview (manual)
 
 on:
   workflow_dispatch:
@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: vercel-preprod
+  group: vercel-stage
   cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Build and deploy Preview
+    name: Build and deploy Stage Preview
     if: ${{ github.ref == 'refs/heads/preprod' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -98,4 +98,5 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Deployment summary
-        run: echo "Preprod Preview URL: ${{ steps.deploy.outputs.url }}"
+        run: |
+          echo "Stage Preview URL: ${{ steps.deploy.outputs.url }}"

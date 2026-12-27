@@ -2097,7 +2097,8 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   state.day = 2;
   lostTown.owner = 0;
   updateAiTownRecoveryState(state, 1);
-  state.day = 8;
+  // The distant town needs essentially the whole seven-day window, so the
+  // emergency route must begin immediately on the loss day rather than day seven.
 
   const temptingMine = {
     type: 'mine', id: 'off-route-breakthrough-mine',
@@ -2119,7 +2120,7 @@ test('forced last-town breakthrough overrides a stale mine task and stays on the
   };
 
   let previousDistance = Math.abs(lostTown.x - hero.x) + Math.abs(lostTown.y - hero.y);
-  for (let day = 8; day <= 10; day++) {
+  for (let day = 2; day <= 4; day++) {
     state.day = day;
     hero.movementPoints = 1500;
     const turnResult = runAiTurn(state, 1);

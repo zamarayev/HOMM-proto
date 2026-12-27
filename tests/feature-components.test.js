@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES } from '../src/render/feature-components.js';
+import { buildFeatureComponents, getFeatureComponents, getMountainFrameIndex, MOUNTAIN_FRAME_FAMILIES, buildForestPlacements } from '../src/render/feature-components.js';
 
 test('groups orthogonally adjacent features into one component', () => {
   const features = [1, 1, 0, 1, 1, 0];
@@ -75,4 +75,29 @@ test('mountain frame selection does not connect normal and snowy feature IDs or 
   assert.ok(MOUNTAIN_FRAME_FAMILIES.core.includes(isolatedSnow));
   assert.equal(getMountainFrameIndex(features, 3, 3, -1), 0);
   assert.equal(getMountainFrameIndex(features, 3, 3, 99), 0);
+});
+
+test('forest placements are deterministic, varied, and sorted by ground anchor', () => {
+  const features = [1, 1, 1, 0, 1, 1, 0, 0, 1];
+  const group = buildFeatureComponents(features, 3, 3)[0];
+  const first = buildForestPlacements(features, 3, group);
+  const second = buildForestPlacements(features, 3, group);
+  assert.deepEqual(first, second);
+  assert.ok(first.length >= group.cells.length);
+  assert.ok(first.some(item => item.frame === 7), 'some cells add low undergrowth');
+  for (const item of first) {
+    assert.ok(Number.isInteger(item.frame) && item.frame >= 0 && item.frame < 8);
+    assert.ok(Number.isFinite(item.x) && Number.isFinite(item.y) && item.size > 0);
+  }
+  for (let i = 1; i < first.length; i++) {
+    assert.ok(first[i - 1].anchorY <= first[i].anchorY);
+  }
+});
+
+test('forest placements do not mutate map feature data', () => {
+  const features = [1, 1, 0, 1];
+  const before = [...features];
+  const group = buildFeatureComponents(features, 2, 2)[0];
+  buildForestPlacements(features, 2, group);
+  assert.deepEqual(features, before);
 });

@@ -3,7 +3,7 @@
  * Connected natural feature groups for the adventure map renderer.
  * Feature IDs: 1/2 = forest, 3/4 = mountains; snow variants stay separate.
  */
-import { prepareMountainAtlasFrame } from './assets.js';
+import { prepareForestAtlasFrame, prepareMountainAtlasFrame } from './assets.js';
 
 /** @typedef {{ feature:number, cells:number[], minX:number, minY:number, maxX:number, maxY:number }} FeatureComponent */
 
@@ -74,6 +74,46 @@ function featureHash(x, y) {
   return ((x * 73856093) ^ (y * 19349663) ^ (x * y * 83492791)) >>> 0;
 }
 
+export function buildForestPlacements(features, width, group) {
+  if (!features || !Number.isInteger(width) || width <= 0 || !group || !Array.isArray(group.cells)) return [];
+  const placements = [];
+  for (const index of group.cells) {
+    const x = index % width;
+    const y = Math.floor(index / width);
+    const h = featureHash(x + 71, y + 113);
+    const roll = h % 16;
+    const frame = roll < 4 ? 0 : roll < 7 ? 1 : roll < 9 ? 2 : roll < 11 ? 3 : roll < 13 ? 4 : roll === 13 ? 5 : 6;
+    const jitter = (((h >>> 5) & 31) / 31 - 0.5) * 0.22;
+    const size = 1.45 + ((h >>> 10) & 7) * 0.045;
+    const anchorY = y + 0.94 + (((h >>> 17) & 7) / 7) * 0.035;
+    placements.push({ frame, x: x + 0.5 + jitter, y: anchorY, size, anchorY });
+    if (((h >>> 21) & 3) === 0) {
+      const side = (h & 1) ? 1 : -1;
+      const shrubY = y + 0.98;
+      placements.push({
+        frame: 7,
+        x: x + 0.5 + jitter + side * (0.27 + ((h >>> 23) & 7) * 0.012),
+        y: shrubY,
+        size: 0.52 + ((h >>> 26) & 3) * 0.055,
+        anchorY: shrubY
+      });
+    }
+  }
+  placements.sort((a, b) => a.anchorY - b.anchorY || a.x - b.x || a.frame - b.frame);
+  return placements;
+}
+
+const forestPlacementCache = new WeakMap();
+/** @param {FeatureComponent} group @param {ArrayLike<number>} features @param {number} width */
+function getCachedForestPlacements(group, features, width) {
+  const cached = forestPlacementCache.get(group);
+  if (cached) return cached;
+  const placements = buildForestPlacements(features, width, group);
+  forestPlacementCache.set(group, placements);
+  return placements;
+}
+
+
 /**
  * Stable frame families for the 4×4 mountain atlas.
  * Every source frame belongs to one family; neighboring families describe
@@ -143,7 +183,34 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
     const T = tileSize;
     c.save();
     if (forest) {
-      // One overlapping undergrowth mass per connected group, rather than a badge per tile.
+      // Shared forest floor first: soft overlapping ground cover follows the connected footprint.
+      c.fillStyle = snowy ? 'rgba(63, 91, 101, .48)' : 'rgba(28, 61, 29, .48)';
+      c.beginPath();
+      for (const index of group.cells) {
+        const x = index % map.width, y = Math.floor(index / map.width);
+        const h = featureHash(x + 31, y + 79);
+        const ox = (((h >>> 3) & 15) / 15 - 0.5) * T * 0.16;
+        const oy = (((h >>> 7) & 15) / 15 - 0.5) * T * 0.08;
+        c.ellipse((x + .5) * T - camera.x + ox, (y + .69) * T - camera.y + oy,
+          T * (.61 + ((h >>> 12) & 7) * .018), T * (.34 + ((h >>> 16) & 7) * .012), 0, 0, Math.PI * 2);
+      }
+      c.fill();
+
+      const forestAtlas = prepareForestAtlasFrame(snowy);
+      if (forestAtlas.ready) {
+        // Draw individual transparent tree sprites in painter's order by their ground anchor, not cell origin.
+        const placements = getCachedForestPlacements(group, map.features, map.width);
+        for (const item of placements) {
+          const size = T * item.size;
+          const cx = item.x * T - camera.x;
+          const baseY = item.y * T - camera.y;
+          forestAtlas.drawFrame(c, item.frame, cx - size * .5, baseY - size, size, size);
+        }
+        c.restore();
+        continue;
+      }
+
+      // Keep the established procedural renderer as a safe fallback if an atlas fails to load.
       c.fillStyle = snowy ? 'rgba(63, 91, 101, .64)' : 'rgba(17, 43, 22, .72)';
       c.beginPath();
       for (const index of group.cells) {
@@ -151,7 +218,6 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
         c.ellipse((x + .5) * T - camera.x, (y + .57) * T - camera.y, T * .69, T * .49, 0, 0, Math.PI * 2);
       }
       c.fill();
-      // Dense, overlapping conifer crowns clipped to the connected footprint.
       c.save();
       c.beginPath();
       c.rect(group.minX * T - camera.x - T * .24, group.minY * T - camera.y - T * .24,
@@ -189,7 +255,6 @@ export function drawConnectedFeatureComponents(c, map, x0, y0, x1, y1, tileSize,
         }
       }
       c.restore();
-      // Soft, broken transition fringe around the perimeter.
       c.strokeStyle = snowy ? 'rgba(205, 229, 234, .34)' : 'rgba(93, 125, 61, .42)';
       c.lineWidth = Math.max(1, T * .055);
       c.beginPath();

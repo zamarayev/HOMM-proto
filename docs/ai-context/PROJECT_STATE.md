@@ -31,7 +31,7 @@ Repository: https://github.com/zamarayev/HOMM-proto
 - URL: https://github.com/zamarayev/HOMM-proto/pull/148
 - Title: AI: invalidate stale paused tasks before resuming.
 - Branch: `fix/ai-paused-task-validation`.
-- Last verified head at this snapshot: `ed6d4a95c9a8f9eaa8330fedd57f1def59eb368d`.
+- The PR head changes as documentation and validation updates are committed; use the live PR page for its current SHA.
 - Scope: reconcile paused tasks restored from save; require the active task target to match the selected route; add regression tests and correct AI/project documentation.
 - CI was queued/in progress at the last check. Re-check the live PR before merge.
 - **Do not merge without explicit owner approval.**

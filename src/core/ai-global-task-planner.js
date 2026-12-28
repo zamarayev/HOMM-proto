@@ -156,7 +156,8 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
     },
     hasAssignment(heroId) { return assignments.has(String(heroId)); },
     hasAssignmentForTarget(heroId, targetId) {
-      const task = this.getTask(heroId);
+      const assignment = assignments.get(String(heroId));
+      const task = assignment ? manager.getTask(assignment.taskId) : null;
       return Boolean(task && targetId != null && task.targetId === String(targetId));
     },
     reconcile(isTargetValid) {

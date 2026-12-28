@@ -1,6 +1,9 @@
-name: Deploy Stage Preview (manual)
+name: Deploy Stage Preview
 
 on:
+  push:
+    branches:
+      - preprod
   workflow_dispatch:
 
 permissions:

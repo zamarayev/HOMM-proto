@@ -1,6 +1,7 @@
 // @ts-check
 import { getScenarioDefinition } from '../scenarios/index.js';
 import { ensureDemoCpB1Entities } from '../data/mapgen.js';
+import { updateAiTownRecoveryState } from './ai-town-recovery.js';
 
 /**
  * Создаёт новую игру из подключённого сценария.

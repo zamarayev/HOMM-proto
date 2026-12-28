@@ -184,6 +184,39 @@ test('multiple hero assignments and shared concentration reservations survive sa
 });
 
 
+test('reconciliation invalidates a paused task restored from save when its target is stale', () => {
+  const state = {};
+  const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 4 });
+  assert.equal(first.claim({
+    heroId: 'a', taskType: 'objective', targetId: 'captured-mine',
+    metadata: { objectiveType: 'mine' }
+  }), true);
+  const taskId = first.getAssignment('a').taskId;
+  assert.equal(first.pause('a'), true);
+
+  const restoredState = JSON.parse(JSON.stringify(state));
+  const restored = createAiGlobalTaskPlan(heroes, {
+    state: restoredState, playerId: 1, day: 5,
+    snapshot: restoredState.aiTaskSnapshots['1']
+  });
+  assert.equal(restored.getTask('a'), null, 'paused work is not an active assignment');
+  assert.equal(restored.hasAssignment('a'), false);
+  assert.equal(restored.reconcile(task => task.targetId !== 'captured-mine'), true);
+  assert.equal(restored.resumePaused('a'), false, 'a stale paused task must not be resumed');
+  assert.equal(restored.claim({
+    heroId: 'b', taskType: 'objective', targetId: 'captured-mine'
+  }), true, 'invalidating the paused task must release its reservation');
+  assert.equal(restored.getTask('b').targetId, 'captured-mine');
+  assert.equal(restoredState.aiTaskSnapshots['1'].tasks.find(task => task.id === taskId).status, 'invalid');
+});
+
+test('route assignment guard only accepts the task target currently assigned to the hero', () => {
+  const plan = createAiGlobalTaskPlan(heroes);
+  assert.equal(plan.claim({ heroId: 'a', taskType: 'objective', targetId: 'mine-1' }), true);
+  assert.equal(plan.hasAssignmentForTarget('a', 'mine-1'), true);
+  assert.equal(plan.hasAssignmentForTarget('a', 'mine-2'), false);
+});
+
 test('global task plan pauses a strategic assignment and resumes it after defense', () => {
   const state = {};
   const first = createAiGlobalTaskPlan(heroes, { state, playerId: 1, day: 4 });

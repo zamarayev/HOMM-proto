@@ -7,6 +7,7 @@ import { findPath } from '../src/core/pathfinding.js';
 import { LARGE_STARTS } from '../src/scenarios/large/map.js';
 import { applyBattleResult, visitTile } from '../src/core/adventure.js';
 import { runAiTurn } from '../src/core/ai-player.js';
+import { getAiLastTownLossDay } from '../src/core/ai-town-recovery.js';
 
 test('scenario registry creates the original classic map without changing its dimensions', () => {
   const state = createScenarioState('classic');

@@ -124,6 +124,34 @@ test('forced breakthrough starts on the last launch day needed to reach a town b
     'launch as soon as the remaining crisis days equal the travel time');
 });
 
+test('forced breakthrough retains its committed target while it remains reachable', () => {
+  const state = fixture();
+  const committedTown = state.towns[0];
+  const newlyWeakerTown = createTown({
+    id: 'newly-weaker-town', owner: 0, name: 'Newly weaker', x: 5, y: 4
+  });
+  newlyWeakerTown.garrison[0] = createCreatureStack('spearman', 1, CREATURES.spearman.hp);
+  state.towns.push(newlyWeakerTown);
+
+  const selected = chooseForcedTownAssaultTarget(state, 1, state.heroes, committedTown.id);
+  assert.equal(selected?.id, committedTown.id,
+    'a still-reachable committed target must win over a newly more attractive town');
+});
+
+test('forced breakthrough abandons its committed target only when it is no longer reachable', () => {
+  const state = fixture();
+  const unreachableTown = state.towns[0];
+  unreachableTown.x = 99;
+  unreachableTown.y = 99;
+  const reachableTown = createTown({
+    id: 'reachable-replacement', owner: 0, name: 'Replacement', x: 5, y: 4
+  });
+  state.towns.push(reachableTown);
+
+  const selected = chooseForcedTownAssaultTarget(state, 1, state.heroes, unreachableTown.id);
+  assert.equal(selected?.id, reachableTown.id);
+});
+
 test('forced target selection prefers an on-time town over a weaker town that cannot be reached by the deadline', () => {
   const state = fixture();
   const hero = state.heroes[0];

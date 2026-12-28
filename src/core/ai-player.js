@@ -84,13 +84,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const playerKey = String(playerId);
   const lastTownLossDay = getAiLastTownLossDay(state, playerId);
   const lostLastTown = ownTowns.length === 0 && lastTownLossDay != null;
-  const forcedTownTarget = lostLastTown
-    ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
-    : null;
-  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
   const storedForcedAssault = state.aiForcedTownAssaults?.[playerKey];
   const previousForcedAssault = storedForcedAssault?.lostDay === lastTownLossDay
     ? storedForcedAssault : null;
+  const forcedTownTarget = lostLastTown
+    ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes, previousForcedAssault?.targetId)
+    : null;
+  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
   const recoveryTaskCommitted = lostLastTown && forcedTownTargetId != null
     && (getAiTaskSnapshot(state, playerId)?.tasks ?? []).some(task =>
       String(task.targetId) === forcedTownTargetId

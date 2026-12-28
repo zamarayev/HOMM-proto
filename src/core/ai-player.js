@@ -543,10 +543,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         assignedObjectiveIds.add(forcedTownTargetId);
       }
     }
-    // A rejected reservation must never be followed by an untracked route.
-    // The return leg of a persisted excursion is the only temporary route
-    // that intentionally has no new strategic assignment.
-    if (!taskPlan.hasAssignment(h.id) && target.objectiveType !== 'town_excursion_return') continue;
+    // A rejected reservation or a stale resumed task must never authorize a
+    // route to a different objective. The return leg of a persisted excursion
+    // is the only temporary route that intentionally has no task assignment.
+    const routeTaskTargetId = target.objectiveType === 'regroup'
+      ? target.regroupAssignment?.hero?.id
+      : target.id;
+    if (target.objectiveType !== 'town_excursion_return'
+      && !taskPlan.hasAssignmentForTarget(h.id, routeTaskTargetId)) continue;
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) {

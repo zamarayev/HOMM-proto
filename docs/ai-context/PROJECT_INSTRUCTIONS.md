@@ -104,8 +104,8 @@ The project uses package scripts in `package.json`; inspect them rather than ass
 Read `PROJECT_KNOWLEDGE.md` for detailed decisions. The core principles are:
 
 - AI is a kingdom-wide system: hero operations, town development, recruitment, and defense must support shared strategic goals.
-- Current gameplay is one hero per side, but task/assignment/reservation design should not block future multi-hero play. Do not prematurely add multi-hero complexity to current behavior.
-- A sole hero may carry compatible responsibilities; the `defender` role is meaningful now because the one hero is the only mobile defender.
+- The current demo fixture has two player-side heroes and one AI hero; the normal AI opponent still operates with one hero. Keep the current AI behavior one-hero-correct, while task/assignment/reservation design remains extensible to future multi-hero play.
+- The AI's sole hero may carry compatible responsibilities; the `defender` role is meaningful because that hero is the only mobile defender.
 - Strategic planning owns objectives and commitments; tactical threat assessment may interrupt only when evidence justifies it. Proximity alone is not a critical threat.
 - Avoid oscillation, stale task locks, endless castle camping, and repeated low-value mine/resource detours.
 - Preserve useful commitments while making progress; allow replanning after real stagnation.

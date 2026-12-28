@@ -155,13 +155,22 @@ export function createAiGlobalTaskPlan(heroes = [], options = {}) {
       return new Set(manager.getTasks().filter(task => types.has(task.type)).map(task => task.targetId));
     },
     hasAssignment(heroId) { return assignments.has(String(heroId)); },
+    hasAssignmentForTarget(heroId, targetId) {
+      const task = this.getTask(heroId);
+      return Boolean(task && targetId != null && task.targetId === String(targetId));
+    },
     reconcile(isTargetValid) {
       let changed = false;
-      for (const [heroId, assignment] of assignments) {
-        const task = manager.getTask(assignment.taskId);
-        if (!task || typeof isTargetValid !== 'function' || isTargetValid(task)) continue;
-        if (manager.invalidateTask(task.id)) changed = true;
-        assignments.delete(heroId);
+      // Inspect every live task, not only active facade assignments: paused tasks
+      // are absent from that map but survive save/load and retain reservations.
+      for (const task of manager.getTasks()) {
+        if (typeof isTargetValid !== 'function' || isTargetValid(task)) continue;
+        if (!manager.invalidateTask(task.id)) continue;
+        changed = true;
+        const heroId = task.assignedHeroId;
+        if (heroId != null && assignments.get(heroId)?.taskId === task.id) {
+          assignments.delete(heroId);
+        }
       }
       if (changed) persist();
       return changed;

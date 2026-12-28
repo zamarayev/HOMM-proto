@@ -73,6 +73,11 @@ jobs:
       - name: Install pinned Vercel CLI
         run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
 
+      - name: Install Bun required by bun.lock
+        run: |
+          npm install --global "bun@1.4.0"
+          bun --version
+
       - name: Pull Preview environment
         run: vercel pull --yes --environment=preview
         env:

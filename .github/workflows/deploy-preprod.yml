@@ -104,6 +104,15 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
+      - name: Assign stable Stage alias
+        shell: bash
+        run: |
+          set -euo pipefail
+          vercel alias set "${{ steps.deploy.outputs.url }}" "homm-proto-ivan-4c58.vercel.app"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
       - name: Deployment summary
         run: |
+          echo "Stage URL: https://homm-proto-ivan-4c58.vercel.app/"
           echo "Stage Preview URL: ${{ steps.deploy.outputs.url }}"

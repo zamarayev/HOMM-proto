@@ -5,7 +5,6 @@ on:
     branches:
       - develop
       - main
-      - preprod
   push:
     branches:
       - develop

@@ -20,6 +20,21 @@ test('scenario registry creates the original classic map without changing its di
   assert.equal(state.towns.filter(town => town.owner === 1).length, 1);
 });
 
+test('AI last-town loss is detected when its only town is captured before its first turn', () => {
+  const state = createScenarioState('classic');
+  const aiTown = state.towns.find(town => town.owner === 1);
+  assert.ok(aiTown);
+  assert.equal(state.aiTownOwnershipSnapshots?.['1']?.[aiTown.id], 1,
+    'new scenarios must seed the AI ownership baseline before any AI turn');
+
+  state.day = 4;
+  aiTown.owner = 0;
+  runAiTurn(state, 1);
+
+  assert.equal(getAiLastTownLossDay(state, 1), 4,
+    'the first AI turn must detect the loss against the scenario-start ownership snapshot');
+});
+
 test('large scenario starts two heroes and two towns per side on a 56x40 map', () => {
   const state = createScenarioState('large');
   assert.equal(state.map.width, 56);

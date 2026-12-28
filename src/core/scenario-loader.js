@@ -15,6 +15,11 @@ export function createScenarioState(scenarioId = 'classic', seed) {
   const state = seed === undefined ? scenario.createState() : scenario.createState(seed);
   state.scenarioId = scenario.id;
   state.scenarioVersion = scenario.version;
+  // Seed AI ownership snapshots at scenario creation so a town captured before
+  // the AI's first turn is still recognized as a real last-town loss.
+  for (const player of state.players ?? []) {
+    if (player?.isAI && player.id != null) updateAiTownRecoveryState(state, player.id);
+  }
   return state;
 }
 

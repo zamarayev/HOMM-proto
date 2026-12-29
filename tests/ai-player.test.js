@@ -2308,3 +2308,93 @@ test('defeated AI player does not execute another turn', () => {
   assert.deepEqual(result.recruited, []);
   assert.equal(JSON.stringify(state), before);
 });
+
+
+test('runAiTurn pauses an expedition for town defense and replaces its stale target after save/load', () => {
+  const state = fixture();
+  const hero = state.heroes.find(entry => entry.id === 'ai-hero');
+  const town = state.towns[0];
+  state.heroes = [hero];
+  state.map = createTileMap(22, 5, 0);
+  town.x = 1;
+  town.y = 2;
+  town.builtToday = true;
+  town.buildings = {
+    village_hall: true, town_hall: true, city_hall: true, capitol: true
+  };
+  town.dwellings = {};
+  town.garrison = Array(7).fill(null);
+  hero.x = town.x;
+  hero.y = town.y;
+  hero.movementMax = 1500;
+  hero.movementPoints = 150;
+  hero.army[0] = createCreatureStack('spearman', 1000, CREATURES.spearman.hp);
+
+  const expeditionMine = {
+    type: 'mine', id: 'interrupted-expedition-mine',
+    x: 20, y: 2, resource: 'ore', owner: null, dailyIncome: 100
+  };
+  state.map.objects.push(expeditionMine);
+
+  runAiTurn(state, 1);
+
+  const initialTask = state.aiTaskSnapshots?.['1']?.tasks?.find(task =>
+    task.status === 'active' && task.targetId === expeditionMine.id);
+  assert.ok(initialTask, 'the first turn should assign the long-range mine expedition');
+  assert.notDeepEqual({ x: hero.x, y: hero.y }, { x: town.x, y: town.y },
+    'the hero should leave town and begin the expedition');
+  assert.equal(expeditionMine.owner, null, 'the long-range mine must remain uncaptured');
+
+  const enemy = createHero({
+    id: 'town-invader', owner: 0, name: 'Town Invader',
+    x: town.x, y: town.y, attack: 10, defense: 10, movementPoints: 0
+  });
+  enemy.army[0] = createCreatureStack('spearman', 500, CREATURES.spearman.hp);
+  state.heroes.push(enemy);
+  state.day = 2;
+  hero.movementPoints = 1500;
+
+  const threat = assessTownThreat(state, town, 1);
+  assert.ok(['high', 'critical'].includes(threat.level),
+    'the invading hero must create a real High/Critical town threat');
+
+  runAiTurn(state, 1);
+
+  const defenseSnapshot = state.aiTaskSnapshots?.['1'];
+  const pausedExpedition = defenseSnapshot?.tasks?.find(task => task.id === initialTask.id);
+  assert.equal(pausedExpedition?.status, 'paused',
+    'the urgent defense should pause rather than erase the strategic expedition');
+  assert.ok(defenseSnapshot.tasks.some(task =>
+    task.type === 'defend_town' && task.targetId === town.id && task.status === 'active'),
+  'the hero should receive an active town-defense task');
+
+  // Simulate an ordinary JSON save/load. The old mine disappears while the
+  // defense threat also ends before the next AI turn.
+  const restored = JSON.parse(JSON.stringify(state));
+  restored.map.objects = restored.map.objects.filter(object => object.id !== expeditionMine.id);
+  restored.heroes = restored.heroes.filter(entry => entry.id === hero.id);
+  restored.day = 3;
+  restored.heroes[0].movementPoints = 1500;
+  const replacement = {
+    type: 'resource', id: 'replacement-after-defense',
+    x: 10, y: 2, resource: 'gold', amount: 5000
+  };
+  restored.map.objects.push(replacement);
+
+  runAiTurn(restored, 1);
+
+  const resumedSnapshot = restored.aiTaskSnapshots?.['1'];
+  const invalidatedExpedition = resumedSnapshot?.tasks?.find(task => task.id === initialTask.id);
+  assert.equal(invalidatedExpedition?.status, 'invalid',
+    'reconciliation must invalidate the paused expedition whose target disappeared');
+  const releasedDefense = resumedSnapshot?.tasks?.find(task =>
+    task.type === 'defend_town' && task.targetId === town.id);
+  assert.equal(releasedDefense?.status, 'invalid',
+    'the expired defense task must release the hero before new objective assignment');
+  const replacementTask = resumedSnapshot?.tasks?.find(task =>
+    task.status === 'active' && task.targetId === replacement.id);
+  assert.ok(replacementTask,
+    'the AI should claim a fresh valid objective instead of remaining stuck on the paused task');
+  assert.ok(restored.heroes[0].x > town.x,
+    'the hero should resume movement toward the replacement objective');
+});

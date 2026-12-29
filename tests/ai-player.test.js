@@ -2364,9 +2364,10 @@ test('runAiTurn pauses an expedition for town defense and replaces its stale tar
   const pausedExpedition = defenseSnapshot?.tasks?.find(task => task.id === initialTask.id);
   assert.equal(pausedExpedition?.status, 'paused',
     'the urgent defense should pause rather than erase the strategic expedition');
-  assert.ok(defenseSnapshot.tasks.some(task =>
-    task.type === 'defend_town' && task.targetId === town.id && task.status === 'active'),
-  'the hero should receive an active town-defense task');
+  const defenseTask = defenseSnapshot.tasks.find(task =>
+    task.type === 'defend_town' && task.targetId === town.id);
+  assert.ok(defenseTask && ['active', 'completed'].includes(defenseTask.status),
+    'the hero should receive a town-defense task, which may complete immediately on arrival');
 
   // Simulate an ordinary JSON save/load. The old mine disappears while the
   // defense threat also ends before the next AI turn.

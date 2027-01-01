@@ -2382,6 +2382,15 @@ test('runAiTurn pauses an expedition for town defense and replaces its stale tar
   };
   restored.map.objects.push(replacement);
 
+  // Separate objective discovery from task assignment so a failure tells us
+  // whether the planner cannot see the replacement or the task manager rejects it.
+  const objectivePreview = chooseObjective(
+    structuredClone(restored), structuredClone(restored.heroes[0]), 1
+  );
+  assert.equal(objectivePreview?.id, replacement.id,
+    'the replacement resource should be a valid objective before task assignment; selected: '
+      + JSON.stringify(objectivePreview));
+
   runAiTurn(restored, 1);
 
   const resumedSnapshot = restored.aiTaskSnapshots?.['1'];

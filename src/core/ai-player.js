@@ -84,13 +84,13 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
   const playerKey = String(playerId);
   const lastTownLossDay = getAiLastTownLossDay(state, playerId);
   const lostLastTown = ownTowns.length === 0 && lastTownLossDay != null;
-  const forcedTownTarget = lostLastTown
-    ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes)
-    : null;
-  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
   const storedForcedAssault = state.aiForcedTownAssaults?.[playerKey];
   const previousForcedAssault = storedForcedAssault?.lostDay === lastTownLossDay
     ? storedForcedAssault : null;
+  const forcedTownTarget = lostLastTown
+    ? chooseForcedTownAssaultTarget(state, playerId, ownHeroes, previousForcedAssault?.targetId)
+    : null;
+  const forcedTownTargetId = forcedTownTarget?.id == null ? null : String(forcedTownTarget.id);
   const recoveryTaskCommitted = lostLastTown && forcedTownTargetId != null
     && (getAiTaskSnapshot(state, playerId)?.tasks ?? []).some(task =>
       String(task.targetId) === forcedTownTargetId
@@ -543,10 +543,14 @@ function* runAiTurnSteps(state, playerId, tacticalBattles = false) {
         assignedObjectiveIds.add(forcedTownTargetId);
       }
     }
-    // A rejected reservation must never be followed by an untracked route.
-    // The return leg of a persisted excursion is the only temporary route
-    // that intentionally has no new strategic assignment.
-    if (!taskPlan.hasAssignment(h.id) && target.objectiveType !== 'town_excursion_return') continue;
+    // A rejected reservation or a stale resumed task must never authorize a
+    // route to a different objective. The return leg of a persisted excursion
+    // is the only temporary route that intentionally has no task assignment.
+    const routeTaskTargetId = target.objectiveType === 'regroup'
+      ? target.regroupAssignment?.hero?.id
+      : target.id;
+    if (target.objectiveType !== 'town_excursion_return'
+      && !taskPlan.hasAssignmentForTarget(h.id, routeTaskTargetId)) continue;
     const blocked = getAdventureBlockers(state, h);
     const directPath = findPath(state.map, { x: h.x, y: h.y }, target, blocked);
     if (!directPath?.tiles?.length) {

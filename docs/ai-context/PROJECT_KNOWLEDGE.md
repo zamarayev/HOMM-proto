@@ -41,7 +41,7 @@ Do not assume these modules are the complete call graph; trace imports and calle
 - **CONFIRMED owner decision:** any captured city/town counts as a castle. There is no requirement to recapture an original-faction town or build a special structure.
 - Town recruitment uses the town's native faction/creature dwellings; hero armies and town garrisons can contain mixed creature stacks.
 - A town has a seven-slot garrison. A hero also has a seven-slot army.
-- Current normal scenario has one hero per side. Multiple heroes are a future direction (e.g. tavern recruitment), not a reason to burden every current change with multi-hero edge cases.
+- The current demo fixture has two player-side heroes (Orin and Nastenka) and one AI hero (Vargard). The normal AI opponent currently operates with one hero; future tavern recruitment may add more. Keep current AI behavior one-hero-correct while ensuring task assignments/reservations remain extensible to multiple AI heroes.
 - Existing saves are version 4. Optional AI metadata should initialize lazily and remain JSON-compatible.
 - The user has used Orin (`h1`) and Nastenka (`h2-demo-nastenka`) as player-side heroes in observed save scenarios; do not move them to AI ownership.
 
@@ -66,7 +66,7 @@ Roles are responsibilities and priority weights, not exclusive commands:
 - `support`: reinforcement and coordinated operations.
 - `reinforcement`: Recruitment and Defense.
 
-A single hero may have compatible roles simultaneously. The defender role matters now because the sole hero is the only mobile defender. Roles should be extensible to multiple heroes later, but must not prohibit off-role actions; they should mainly break ties and adjust priorities.
+A single hero may have compatible roles simultaneously. The defender role matters now because the AI currently has one mobile hero serving as its only defender. Roles should remain extensible to multiple AI heroes later, but must not prohibit off-role actions; they should mainly break ties and adjust priorities.
 
 The strategic design doc proposes a modest role multiplier (initial target 1.2 for aligned categories, otherwise 1.0; for multiple roles use the maximum applicable multiplier, not a product). Verify the live implementation before treating the exact multiplier as current runtime behavior.
 
@@ -77,8 +77,10 @@ The task manager is a lifecycle/reservation layer, not itself a global optimizer
 - Targets should be reserved to avoid duplicate independent assignments.
 - Coordinated force-concentration participants may share a target with an explicit group ID.
 - Task states include proposed, assigned, active, paused, completed, invalid, cancelled, and failed.
+- Active and paused task snapshots are serializable and persist through normal save/load; paused tasks retain reservations until resumed or invalidated.
+- Reconciliation checks every live task, including paused tasks, against current target validity before resumption.
+- Movement is allowed only when the active task target matches the route selected for that hero.
 - Strategic selection/scoring, movement execution, combat, and defense selectors remain separate authorities.
-- Persisted task snapshots must be serializable and survive save/load where intended.
 
 The `ai-global-task-planner` module is a compatibility facade delegating to the central task manager. Do not assume every planning decision has been moved into one global optimizer.
 

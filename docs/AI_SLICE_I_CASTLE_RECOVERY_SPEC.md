@@ -2,10 +2,11 @@
 
 ## Status
 
-- Scope: specification only; no gameplay implementation.
-- Base: `develop` at `0aa43568550e60f84ff5e5cdcffb53940b5c8ae2` (after Slice H / PR #53).
-- This document formalizes the owner-confirmed requirement that any player (human or AI) who loses their last town must capture any town within seven in-game days or be defeated.
-- No Production changes.
+- Scope: global human-and-AI last-town recovery lifecycle and its AI strategic integration.
+- **Partially implemented on `develop`; this is not a statement of Production or Stage availability.**
+- The current `develop` source contains shared recovery records, day-boundary countdown/defeat processing, town capture/loss transitions, AI recovery prioritization, and regression tests.
+- Remaining gaps include AI defeat presentation/victory handling and legacy version-4 saves that are already townless but contain no ownership-history metadata.
+- No Production release is implied by this implementation status.
 
 ## Goal
 
@@ -76,13 +77,15 @@ The recovery override must not:
 - The player must capture any town by the end of day 7. If day 7 fully elapses and the player still owns no town, defeat is triggered.
 - Capturing any town immediately clears recovery; losing the last town again later starts a fresh seven-day window.
 
-## Remaining implementation decisions
+## Remaining implementation gaps and verification boundaries
 
-- Confirm the exact existing game event/day boundary where the day-7 deadline should be evaluated, so a capture on day 7 is always allowed before defeat.
+- The canonical day-boundary lifecycle is implemented in `develop`; retain tests proving that capture on day 7 prevents defeat and that defeat is applied only after day 7 has elapsed.
 - If no valid route exists, the countdown still continues; defeat occurs at the deadline.
 - AI defense trade-off: recovery should override ordinary objectives, but do not sacrifice another owned town to an avoidable loss unless recovery cannot otherwise proceed.
+- AI defeat currently lacks the complete player-facing victory/defeat presentation path.
+- A legacy version-4 save that is already townless and lacks ownership-history metadata cannot prove whether the player previously owned a town. Do not invent that history; define an explicit compatibility/grace policy before changing this behavior.
 
-## Required tests before implementation
+## Regression tests to retain and extend
 
 - Losing the last town starts exactly one recovery window for both human and AI.
 - Losing a town while at least one other town remains does not start or reset the window.
@@ -109,4 +112,4 @@ The recovery override must not:
 
 ## Approval boundary
 
-This PR records the owner-confirmed rules and remaining technical boundary decisions. It does not implement a countdown, defeat rule, AI recovery override, or save migration.
+The implementation described above exists on `develop` only unless a later release snapshot explicitly proves otherwise. This specification records the intended global rules and the remaining gaps; it does not authorize Stage or Production promotion, a save-format migration, or a change to the established defeat boundary.

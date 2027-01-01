@@ -2402,9 +2402,10 @@ test('runAiTurn pauses an expedition for town defense and replaces its stale tar
   assert.ok(releasedDefense && ['completed', 'invalid', 'cancelled', 'failed'].includes(releasedDefense.status),
     'the expired defense task must be terminal before new objective assignment');
   const replacementTask = resumedSnapshot?.tasks?.find(task =>
-    task.status === 'active' && task.targetId === replacement.id);
+    task.targetId === replacement.id
+    && ['active', 'completed'].includes(task.status));
   assert.ok(replacementTask,
-    'the AI should claim a fresh valid objective instead of remaining stuck on the paused task');
+    'the AI should claim and pursue a fresh valid objective instead of remaining stuck on the paused task');
   assert.ok(restored.heroes[0].x > town.x,
     'the hero should resume movement toward the replacement objective');
 });

@@ -108,7 +108,21 @@ export function shouldBeginForcedTownAssault(state, playerId, day, target, heroe
  * @param {number} playerId
  * @param {any[]} heroes
  */
-export function chooseForcedTownAssaultTarget(state, playerId, heroes) {
+export function chooseForcedTownAssaultTarget(state, playerId, heroes, preferredTargetId = null) {
+  // Once an emergency assault has started, retain its target while it remains
+  // an enemy town reachable by at least one living AI hero. Re-scoring every
+  // turn can otherwise redirect an already committed multi-day march.
+  const viableHeroes = (heroes ?? []).filter(hero =>
+    String(hero.owner) === String(playerId) && armyAlive(hero.army));
+  if (preferredTargetId != null) {
+    const preferredTown = (state?.towns ?? []).find(town =>
+      town?.owner !== playerId && String(town.id) === String(preferredTargetId));
+    if (preferredTown && viableHeroes.some(hero =>
+      getTownAssaultArrivalDays(state, hero, preferredTown) !== Number.MAX_SAFE_INTEGER)) {
+      return { ...preferredTown, objectiveType: 'recapture_town' };
+    }
+  }
+
   const candidates = [];
   const lostDay = getStoredTownLossDay(state, playerId);
   const deadlineDay = Number.isInteger(lostDay) && lostDay > 0 ? lostDay + 6 : Number(state?.day ?? 1);
